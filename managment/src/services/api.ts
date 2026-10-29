@@ -12,28 +12,84 @@ import type {
 } from '../core/lifepackTypes';
 
 const API_BASE = '/api';
+const DEFAULT_TIMEOUT_MS = 15000;
+const UPLOAD_TIMEOUT_MS = 60000;
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${url}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {}),
-    },
-  });
+let adminToken: string =
+  (typeof window !== 'undefined' && window.localStorage?.getItem('lifepack_admin_token')) ||
+  (import.meta.env.VITE_ADMIN_API_TOKEN as string) ||
+  '';
 
-  if (!res.ok) {
-    let errMessage = `HTTP error ${res.status}`;
-    try {
-      const err = await res.json();
-      if (err.error) errMessage = err.error;
-    } catch {
-      // fallback
+export function setAdminToken(token: string) {
+  adminToken = token.trim();
+  if (typeof window !== 'undefined' && window.localStorage) {
+    if (adminToken) {
+      window.localStorage.setItem('lifepack_admin_token', adminToken);
+    } else {
+      window.localStorage.removeItem('lifepack_admin_token');
     }
-    throw new Error(errMessage);
+  }
+}
+
+export function getAdminToken(): string {
+  return adminToken;
+}
+
+interface RequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+async function request<T>(url: string, options?: RequestOptions): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+
+  if (adminToken) {
+    headers['x-lifepack-admin-token'] = adminToken;
   }
 
-  return res.json() as Promise<T>;
+  try {
+    const res = await fetch(`${API_BASE}${url}`, {
+      ...options,
+      headers,
+      signal: options?.signal || controller.signal,
+    });
+
+    if (!res.ok) {
+      let errMessage = `HTTP error ${res.status}`;
+      try {
+        const err = await res.json();
+        if (err.error) {
+          errMessage = err.error;
+          if (Array.isArray(err.details) && err.details.length > 0) {
+            errMessage += `: ${err.details.join('; ')}`;
+          } else if (Array.isArray(err.references) && err.references.length > 0) {
+            const summary = err.references
+              .map((r: any) => `${r.sourceType}「${r.sourceName}」`)
+              .join('、');
+            errMessage += ` (被以下资源使用: ${summary})`;
+          }
+        }
+      } catch {
+        // fallback
+      }
+      throw new Error(errMessage);
+    }
+
+    return (await res.json()) as T;
+  } catch (error: any) {
+    if (error.name === 'AbortError') {
+      throw new Error(`请求超时 (${Math.round(timeoutMs / 1000)}s)，请检查网络或服务状态`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 export const api = {
@@ -191,17 +247,42 @@ export const api = {
     formData.append('assetType', assetType);
     if (name) formData.append('name', name);
 
-    const res = await fetch(`${API_BASE}/assets/upload`, {
-      method: 'POST',
-      body: formData,
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `上传失败: ${res.status}`);
+    const headers: Record<string, string> = {};
+    if (adminToken) {
+      headers['x-lifepack-admin-token'] = adminToken;
     }
 
-    return res.json();
+    try {
+      const res = await fetch(`${API_BASE}/assets/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        let errMessage = `上传失败: HTTP ${res.status}`;
+        try {
+          const err = await res.json();
+          if (err.error) errMessage = err.error;
+        } catch {
+          // ignore
+        }
+        throw new Error(errMessage);
+      }
+
+      return res.json();
+    } catch (error: any) {
+      if (error.name === 'AbortError') {
+        throw new Error(`文件上传超时 (${Math.round(UPLOAD_TIMEOUT_MS / 1000)}s)`);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   },
 
   async uploadAssetDataUrl(dataUrl: string, name: string, assetType: AssetType = 'PREVIEW'): Promise<AssetRecord> {

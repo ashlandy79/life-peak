@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   AssetRecord,
   CardDefinition,
@@ -13,16 +14,30 @@ import type {
 } from '../src/core/lifepackTypes';
 import { DEFAULT_LIFE_SEAL_META, DEFAULT_TCG_PARAMETERS } from '../src/core/parameters';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+// 确保目录路径基准固定，绝不受当前终端启动目录 (process.cwd()) 影响
+const currentModuleDir =
+  typeof __dirname !== 'undefined'
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
+
+const DATA_DIR = process.env.LIFEPACK_DATA_DIR
+  ? path.resolve(process.env.LIFEPACK_DATA_DIR)
+  : path.resolve(currentModuleDir, '../data');
+
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const DB_FILE = path.resolve(DATA_DIR, 'db.json');
+const DB_BACKUP_FILE = path.resolve(DATA_DIR, 'db.bak.json');
+const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
 
-// 确保数据和上传目录存在
+// 确保数据、上传和备份目录存在
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+if (!fs.existsSync(BACKUPS_DIR)) {
+  fs.mkdirSync(BACKUPS_DIR, { recursive: true });
 }
 
 export interface DatabaseSchema {
@@ -407,13 +422,251 @@ export function loadDatabase(): DatabaseSchema {
   return dbCache;
 }
 
+/**
+ * 安全的原子化数据库写入
+ * 1. 先写入带进程 PID 和时间戳的临时文件
+ * 2. 备份当前已有数据至 db.bak.json
+ * 3. 使用 renameSync 完成原子替换，防止断电或进程中断造成数据损毁
+ */
 export function saveDatabase(data: DatabaseSchema): void {
   dbCache = data;
+  const tmpFile = `${DB_FILE}.tmp.${process.pid}.${Date.now()}`;
   try {
-    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    const serialized = JSON.stringify(data, null, 2);
+    fs.writeFileSync(tmpFile, serialized, 'utf-8');
+
+    // 如果原数据库存在，更新快速恢复备份
+    if (fs.existsSync(DB_FILE)) {
+      try {
+        fs.copyFileSync(DB_FILE, DB_BACKUP_FILE);
+      } catch (backupErr) {
+        console.warn('[DB] 更新本地快照失败 (非致命):', backupErr);
+      }
+    }
+
+    // 原子重命名替换
+    try {
+      fs.renameSync(tmpFile, DB_FILE);
+    } catch (renameErr) {
+      // 针对 Windows 平台下文件锁定的兼容重试与降级
+      fs.copyFileSync(tmpFile, DB_FILE);
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {}
+    }
   } catch (err) {
-    console.error('保存 db.json 失败:', err);
+    console.error('原子保存 db.json 失败:', err);
+    if (fs.existsSync(tmpFile)) {
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {}
+    }
+    throw err;
   }
 }
 
-export { DATA_DIR, UPLOADS_DIR };
+/**
+ * 创建全量独立快照文件，用于高风险操作（如导入覆盖）前的安全回滚
+ */
+export function createDatabaseSnapshot(): string {
+  const snapshotPath = path.resolve(BACKUPS_DIR, `snapshot-${Date.now()}-${process.pid}.json`);
+  const currentDb = loadDatabase();
+  fs.writeFileSync(snapshotPath, JSON.stringify(currentDb, null, 2), 'utf-8');
+  return snapshotPath;
+}
+
+/**
+ * 从快照安全回滚数据库
+ */
+export function rollbackFromSnapshot(snapshotPath: string): boolean {
+  try {
+    if (fs.existsSync(snapshotPath)) {
+      const content = fs.readFileSync(snapshotPath, 'utf-8');
+      const data = JSON.parse(content);
+      saveDatabase(data);
+      console.log(`[DB] 成功从快照回滚数据库: ${snapshotPath}`);
+      return true;
+    }
+  } catch (err) {
+    console.error(`[DB] 从快照回滚失败:`, err);
+  }
+  return false;
+}
+
+export interface AssetReferenceItem {
+  resourceType: 'card' | 'pack' | 'template';
+  id: string;
+  code: string;
+  title: string;
+  field: string;
+}
+
+/**
+ * 全量集中检查某个素材是否被卡片、卡包或模板所引用
+ */
+export function findAssetReferences(db: DatabaseSchema, assetId: string): AssetReferenceItem[] {
+  const matches: AssetReferenceItem[] = [];
+
+  // 1. 卡片引用检查
+  for (const c of db.cards || []) {
+    const v = c.visual || ({} as any);
+    if (v.backgroundAssetId === assetId) {
+      matches.push({ resourceType: 'card', id: c.id, code: c.cardCode, title: c.title, field: '背景素材 (backgroundAssetId)' });
+    }
+    if (v.subjectAssetId === assetId) {
+      matches.push({ resourceType: 'card', id: c.id, code: c.cardCode, title: c.title, field: '主体立绘 (subjectAssetId)' });
+    }
+    if (v.foregroundOccluderAssetId === assetId) {
+      matches.push({ resourceType: 'card', id: c.id, code: c.cardCode, title: c.title, field: '前景遮罩 (foregroundOccluderAssetId)' });
+    }
+    if (v.foregroundAccentAssetId === assetId) {
+      matches.push({ resourceType: 'card', id: c.id, code: c.cardCode, title: c.title, field: '前景装饰 (foregroundAccentAssetId)' });
+    }
+    if (v.compositePreviewAssetId === assetId) {
+      matches.push({ resourceType: 'card', id: c.id, code: c.cardCode, title: c.title, field: '合成预览图 (compositePreviewAssetId)' });
+    }
+    if (v.backLiningAssetId === assetId) {
+      matches.push({ resourceType: 'card', id: c.id, code: c.cardCode, title: c.title, field: '卡背衬底 (backLiningAssetId)' });
+    }
+  }
+
+  // 2. 卡包引用检查
+  for (const p of db.packs || []) {
+    if (p.packBaseAssetId === assetId) {
+      matches.push({ resourceType: 'pack', id: p.id, code: p.packCode, title: p.title, field: '卡包包装底图 (packBaseAssetId)' });
+    }
+    if (p.packFrontArtworkAssetId === assetId) {
+      matches.push({ resourceType: 'pack', id: p.id, code: p.packCode, title: p.title, field: '卡包封面原画 (packFrontArtworkAssetId)' });
+    }
+    if (p.packLogoAssetId === assetId) {
+      matches.push({ resourceType: 'pack', id: p.id, code: p.packCode, title: p.title, field: '卡包LOGO徽标 (packLogoAssetId)' });
+    }
+    if (p.frontCompositeAssetId === assetId) {
+      matches.push({ resourceType: 'pack', id: p.id, code: p.packCode, title: p.title, field: '卡包正面合成效果 (frontCompositeAssetId)' });
+    }
+  }
+
+  // 3. 模板引用检查
+  for (const t of db.frames || []) {
+    if (t.frameAssetId === assetId) {
+      matches.push({ resourceType: 'template', id: t.id, code: t.templateCode || t.frameCode || '', title: t.name, field: '边框贴图 (frameAssetId)' });
+    }
+  }
+
+  return matches;
+}
+
+export interface BackupValidationResult {
+  valid: boolean;
+  errors: string[];
+  normalizedData?: DatabaseSchema;
+  stats?: {
+    cards: number;
+    packs: number;
+    frames: number;
+    assets: number;
+  };
+}
+
+/**
+ * 完整校验导入备份数据的 Schema、必需字段和引用完整性
+ */
+export function validateBackupDatabase(raw: any): BackupValidationResult {
+  const errors: string[] = [];
+
+  if (!raw || typeof raw !== 'object') {
+    return { valid: false, errors: ['备份数据必须为 JSON 对象'] };
+  }
+
+  // 允许直接传入全量 database 结构，也兼容被包装在 { exportedAt, version, data } 下的结构
+  const data = raw.data && typeof raw.data === 'object' && Array.isArray(raw.data.cards) ? raw.data : raw;
+
+  if (!Array.isArray(data.cards)) {
+    errors.push('缺少必需的数据集合: cards 必须为数组');
+  }
+  if (!Array.isArray(data.packs)) {
+    errors.push('缺少必需的数据集合: packs 必须为数组');
+  }
+  if (!Array.isArray(data.frames)) {
+    errors.push('缺少必需的数据集合: frames 必须为数组');
+  }
+  if (!Array.isArray(data.assets)) {
+    errors.push('缺少必需的数据集合: assets 必须为数组');
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors };
+  }
+
+  // 校验卡片数据完整性与编号唯一性
+  const seenCardCodes = new Set<string>();
+  for (let i = 0; i < data.cards.length; i++) {
+    const c = data.cards[i];
+    if (!c || typeof c !== 'object') {
+      errors.push(`cards[${i}] 不是合法的对象结构`);
+      continue;
+    }
+    if (!c.id || typeof c.id !== 'string') {
+      errors.push(`cards[${i}] 缺少必需的唯一 id`);
+    }
+    if (!c.cardCode || typeof c.cardCode !== 'string') {
+      errors.push(`cards[${i}] 缺少必需的业务编号 cardCode`);
+    } else {
+      const lower = c.cardCode.toLowerCase();
+      if (seenCardCodes.has(lower)) {
+        errors.push(`cards[${i}] 存在重复的业务编号: ${c.cardCode}`);
+      }
+      seenCardCodes.add(lower);
+    }
+    if (!c.title || typeof c.title !== 'string') {
+      errors.push(`cards[${i}] 缺少卡片标题 title`);
+    }
+  }
+
+  // 校验卡包数据完整性
+  for (let i = 0; i < data.packs.length; i++) {
+    const p = data.packs[i];
+    if (!p || typeof p !== 'object' || !p.id || !p.packCode || !p.title) {
+      errors.push(`packs[${i}] 缺少必需的 id、packCode 或 title 字段`);
+    }
+  }
+
+  // 校验模板数据完整性
+  for (let i = 0; i < data.frames.length; i++) {
+    const f = data.frames[i];
+    if (!f || typeof f !== 'object' || !f.id || !f.name) {
+      errors.push(`frames[${i}] 缺少必需的 id 或 name 字段`);
+    }
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors: errors.slice(0, 15) }; // 最多返回前 15 条主要错误
+  }
+
+  // 规范化与默认兜底补全
+  const normalized: DatabaseSchema = {
+    cards: data.cards,
+    packs: data.packs,
+    frames: data.frames,
+    templates: data.frames,
+    assets: data.assets,
+    series: Array.isArray(data.series) ? data.series : [...DEFAULT_SERIES],
+    categories: Array.isArray(data.categories) ? data.categories : [...DEFAULT_CATEGORIES],
+    characters: Array.isArray(data.characters) ? data.characters : [...DEFAULT_CHARACTERS],
+    tags: Array.isArray(data.tags) && data.tags.length > 0 ? data.tags : [...DEFAULT_TAG_LIBRARY],
+  };
+
+  return {
+    valid: true,
+    errors: [],
+    normalizedData: normalized,
+    stats: {
+      cards: normalized.cards.length,
+      packs: normalized.packs.length,
+      frames: normalized.frames.length,
+      assets: normalized.assets.length,
+    },
+  };
+}
+
+export { DATA_DIR, UPLOADS_DIR, DB_FILE, BACKUPS_DIR };

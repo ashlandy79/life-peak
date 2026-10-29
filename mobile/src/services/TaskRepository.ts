@@ -44,6 +44,10 @@ class TaskRepositoryImpl {
   }
 
   async toggleTask(taskId: string): Promise<TaskItem[]> {
+    return this.toggleTaskCompletion(taskId);
+  }
+
+  async toggleTaskCompletion(taskId: string): Promise<TaskItem[]> {
     await this.init();
     const task = this.tasks.find((t) => t.id === taskId);
     if (!task) return [...this.tasks];
@@ -77,6 +81,15 @@ class TaskRepositoryImpl {
   async getPuzzleState(): Promise<PuzzleState> {
     await this.init();
     return { ...this.puzzle };
+  }
+
+  /**
+   * 安全重置任务与拼图状态（绝不抹除用户配置）
+   */
+  async resetProgression(): Promise<void> {
+    this.tasks = [...MOCK_DAILY_TASKS];
+    this.puzzle = { ...MOCK_PUZZLE_STATE };
+    await this.persist();
   }
 
   private async persist() {

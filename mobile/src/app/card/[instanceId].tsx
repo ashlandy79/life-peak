@@ -25,6 +25,7 @@ import { ShinyPillButton } from '../../components/cosmic/ShinyPillButton';
 import { renderPolaroidTexture } from '../../utils/renderPolaroidTexture';
 import { PolaroidEditModal } from '../../components/PolaroidEditModal';
 import { SharePosterModal } from '../../components/SharePosterModal';
+import { SettingsRepository } from '../../services/SettingsRepository';
 import type { CardRarityTier } from '../../core/tcgTypes';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -38,6 +39,7 @@ export default function CardDetailCosmicScreen() {
 
   const [instance, setInstance] = useState<UserCardInstance | null>(null);
   const [card, setCard] = useState<CardDefinition | null>(null);
+  const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [triggerSlashBurst, setTriggerSlashBurst] = useState(false);
   const [currentTier, setCurrentTier] = useState<CardRarityTier>('rare');
@@ -52,42 +54,60 @@ export default function CardDetailCosmicScreen() {
   const [shareModalVisible, setShareModalVisible] = useState(false);
 
   const tcgCardRef = useRef<TcgHoloCardRef | null>(null);
+  const burstTimerRef = useRef<any>(null);
+  const polaroidTimerRef = useRef<any>(null);
 
   const loadData = useCallback(async () => {
-    if (!instanceId) return;
-    let inst = await CollectionRepository.getInstanceById(instanceId);
-    let cardDef: CardDefinition | null = null;
-    if (inst) {
-      cardDef = (await CardRepository.getCardById(inst.cardId)) || null;
-    } else {
-      cardDef = (await CardRepository.getCardById(instanceId)) || null;
-      if (cardDef) {
-        inst = {
-          instanceId: `inst-${cardDef.id}`,
-          cardId: cardDef.id,
-          status: 'COLLECTED',
-          obtainedAt: new Date().toISOString(),
-          unsealedAt: new Date().toISOString(),
-        } as UserCardInstance;
-      }
+    if (!instanceId) {
+      setLoading(false);
+      return;
     }
-    if (inst && cardDef) {
-      setInstance(inst);
-      setCard(cardDef);
-      if (cardDef.tier) {
-        setCurrentTier(cardDef.tier as CardRarityTier);
+    try {
+      let inst = await CollectionRepository.getInstanceById(instanceId);
+      let cardDef: CardDefinition | null = null;
+      if (inst) {
+        cardDef = (await CardRepository.getCardById(inst.cardId)) || null;
+      } else {
+        cardDef = (await CardRepository.getCardById(instanceId)) || null;
+        if (cardDef) {
+          inst = {
+            instanceId: `inst-${cardDef.id}`,
+            cardId: cardDef.id,
+            status: 'COLLECTED',
+            obtainedAt: new Date().toISOString(),
+            unsealedAt: new Date().toISOString(),
+          } as UserCardInstance;
+        }
       }
+      if (inst && cardDef) {
+        setInstance(inst);
+        setCard(cardDef);
+        if (cardDef.tier) {
+          setCurrentTier(cardDef.tier as CardRarityTier);
+        }
+      }
+    } catch (err) {
+      console.warn('[CardDetail] Failed to load card:', err);
+    } finally {
+      setLoading(false);
     }
   }, [instanceId]);
 
   useEffect(() => {
     loadData();
+    return () => {
+      if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+      if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
+    };
   }, [loadData]);
 
-  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium) => {
+  const triggerHaptic = async (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium) => {
     if (Platform.OS !== 'web') {
       try {
-        Haptics.impactAsync(style);
+        const settings = await SettingsRepository.getSettings();
+        if (settings.hapticsEnabled) {
+          Haptics.impactAsync(style);
+        }
       } catch {
         // ignore
       }
@@ -117,8 +137,9 @@ export default function CardDetailCosmicScreen() {
   const handleConfirmRecord = (option: UnsealRecordOption, content?: string) => {
     setModalVisible(false);
 
-    // 1. 触发动漫斩击补刀特效
-    setTimeout(() => {
+    // 1. 触发动漫斩击补刀特效（受控定时器，卸载时安全清理）
+    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+    burstTimerRef.current = setTimeout(() => {
       setTriggerSlashBurst(true);
     }, 120);
 
@@ -142,9 +163,10 @@ export default function CardDetailCosmicScreen() {
     const nextMode = !isPolaroidMode;
     setIsPolaroidMode(nextMode);
 
-    // 触发流光扫过视觉特效
+    // 触发流光扫过视觉特效（受控定时器）
     setPolaroidEffectActive(true);
-    setTimeout(() => {
+    if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
+    polaroidTimerRef.current = setTimeout(() => {
       setPolaroidEffectActive(false);
     }, 850);
 
@@ -203,10 +225,30 @@ export default function CardDetailCosmicScreen() {
     return `${month}月${date}日  ${day}`;
   };
 
-  if (!card || !instance) {
+  if (loading) {
     return (
       <View style={[styles.screen, styles.center]}>
         <Text style={styles.loadingText}>卡片加载中...</Text>
+      </View>
+    );
+  }
+
+  if (!card || !instance) {
+    return (
+      <View style={[styles.screen, styles.center]}>
+        <Text style={[styles.loadingText, { marginBottom: 8, fontSize: 16, fontWeight: '700' }]}>
+          未找到该卡片记录
+        </Text>
+        <Text style={[styles.loadingText, { marginBottom: 20, fontSize: 13 }]}>
+          卡片可能已被移除或编号不存在
+        </Text>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={handleSafeBack}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.closeText}>← 返回</Text>
+        </TouchableOpacity>
       </View>
     );
   }

@@ -21,6 +21,7 @@ import { colors } from '../theme/colors';
 import { DoodleCat, DoodleSparkle, DoodleStar, DoodlePlanet } from './DoodleDeco';
 import { CardDefinition } from '../types/card';
 import { StaticCardView } from './StaticCardView';
+import { SettingsRepository } from '../services/SettingsRepository';
 
 interface HolographicPackCardProps {
   onOpenPack: () => void;
@@ -47,25 +48,38 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
   onPressCard,
 }) => {
   const translateY = useSharedValue(0);
-  const tiltDeg = useSharedValue(-0.5);
+  const tiltDeg = useSharedValue(0);
 
   useEffect(() => {
-    translateY.value = withRepeat(
-      withSequence(
-        withTiming(-6, { duration: 2400, easing: Easing.inOut(Easing.quad) }),
-        withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.quad) })
-      ),
-      -1,
-      true
-    );
-    tiltDeg.value = withRepeat(
-      withSequence(
-        withTiming(0.8, { duration: 3200, easing: Easing.inOut(Easing.quad) }),
-        withTiming(-0.8, { duration: 3200, easing: Easing.inOut(Easing.quad) })
-      ),
-      -1,
-      true
-    );
+    let mounted = true;
+    SettingsRepository.getSettings().then((settings) => {
+      if (!mounted) return;
+      if (settings.reduceMotion) {
+        translateY.value = 0;
+        tiltDeg.value = 0;
+      } else {
+        translateY.value = withRepeat(
+          withSequence(
+            withTiming(-6, { duration: 2400, easing: Easing.inOut(Easing.quad) }),
+            withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.quad) })
+          ),
+          -1,
+          true
+        );
+        tiltDeg.value = withRepeat(
+          withSequence(
+            withTiming(0.8, { duration: 3200, easing: Easing.inOut(Easing.quad) }),
+            withTiming(-0.8, { duration: 3200, easing: Easing.inOut(Easing.quad) })
+          ),
+          -1,
+          true
+        );
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const animatedPackStyle = useAnimatedStyle(() => {
@@ -79,7 +93,8 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
 
   const handlePress = async () => {
     try {
-      if (Platform.OS !== 'web') {
+      const settings = await SettingsRepository.getSettings();
+      if (settings.hapticsEnabled && Platform.OS !== 'web') {
         await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       }
     } catch {

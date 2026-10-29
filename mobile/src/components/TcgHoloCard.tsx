@@ -19,6 +19,7 @@ import {
 } from '../core/tcgParameters';
 import { renderLifeSealUiLayer } from '../utils/lifeSealUiRenderer';
 import type { CardDefinition } from '../types/card';
+import { PearlBlueFoilCard } from './PearlBlueFoilCard';
 
 export interface TcgHoloCardRef {
   getHandle: () => ExtendedTcgCardHandle | null;
@@ -335,9 +336,16 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
     }, [effectiveTier]);
 
     if (Platform.OS !== 'web') {
+      const w = cardWidth || 320;
+      const h = Math.round(w * 1.33);
       return (
-        <View style={[styles.fallbackContainer, style]}>
-          <Text style={styles.fallbackText}>3D Holographic Card (Web Only)</Text>
+        <View style={[styles.wrapper, style]}>
+          <PearlBlueFoilCard
+            card={card || undefined}
+            isSealed={isSealed}
+            width={w}
+            height={h}
+          />
         </View>
       );
     }

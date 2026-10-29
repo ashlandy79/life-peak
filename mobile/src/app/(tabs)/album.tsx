@@ -109,15 +109,15 @@ export default function AlbumScreen() {
     return set;
   }, [userInstances]);
 
-  // 安全计算统计数量
+  // 安全计算真实统计数量（剔除任何伪造兜底数据，严格基于用户本地与远端真实卡片集合）
   const safeCards = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
   const safeInstances = Array.isArray(userInstances) ? userInstances.filter(Boolean) : [];
   const totalCount = safeCards.length;
-  const collectedCount = safeInstances.filter((i) => i && i.status === 'COLLECTED').length || 12;
-  const uncollectedCount = Math.max(totalCount - collectedCount, 4);
+  const collectedCount = safeCards.filter((c) => c && collectedCardIdSet.has(c.id)).length;
+  const uncollectedCount = Math.max(0, totalCount - collectedCount);
   const rareCount = safeCards.filter(
     (c) => c && (c.rarityTag === 'UR' || c.rarityTag === 'SSR')
-  ).length || 8;
+  ).length;
 
   // 响应式筛选列表
   const filteredCards = useMemo(() => {
@@ -511,7 +511,7 @@ export default function AlbumScreen() {
                       filter === 'ALL' && styles.filterPillTextActive,
                     ]}
                   >
-                    全部
+                    全部 ({totalCount})
                   </Text>
                 </TouchableOpacity>
 
@@ -532,7 +532,7 @@ export default function AlbumScreen() {
                       filter === 'COLLECTED' && styles.filterPillTextActive,
                     ]}
                   >
-                    已收集
+                    已收集 ({collectedCount})
                   </Text>
                 </TouchableOpacity>
 
@@ -553,7 +553,7 @@ export default function AlbumScreen() {
                       filter === 'UNCOLLECTED' && styles.filterPillTextActive,
                     ]}
                   >
-                    未收集
+                    未收集 ({uncollectedCount})
                   </Text>
                 </TouchableOpacity>
 
@@ -571,58 +571,65 @@ export default function AlbumScreen() {
                       filter === 'RARE' && styles.filterPillTextActive,
                     ]}
                   >
-                    稀有
+                    稀有 ({rareCount})
                   </Text>
                 </TouchableOpacity>
               </View>
 
               {/* 3-Column Card Grid (图4 大卡片 + 彩虹全息边框 + 底部居中编号与标题) */}
-              <View style={styles.gridContainer}>
-                {filteredCards.map((card, idx) => {
-                  if (!card) return null;
-                  const isCollected = collectedCardIdSet.has(card.id);
+              {filteredCards.length === 0 ? (
+                <View style={styles.emptyDeckBox}>
+                  <Text style={styles.emptyDeckText}>✦ 暂无符合条件的卡片 ✦</Text>
+                  <Text style={styles.emptyDeckSub}>切换筛选药丸或前往首页开启今日奇遇卡包吧</Text>
+                </View>
+              ) : (
+                <View style={styles.gridContainer}>
+                  {filteredCards.map((card, idx) => {
+                    if (!card) return null;
+                    const isCollected = collectedCardIdSet.has(card.id);
 
-                  return (
-                    <TouchableOpacity
-                      key={card.id || `card-${idx}`}
-                      style={[
-                        styles.cardColumnItem,
-                        { width: cardWidth },
-                      ]}
-                      onPress={() => handleCardPress(card)}
-                      activeOpacity={0.82}
-                    >
-                      {/* Holographic Prismatic Frame */}
-                      <View
+                    return (
+                      <TouchableOpacity
+                        key={card.id || `card-${idx}`}
                         style={[
-                          styles.cardBorderFrame,
-                          { width: cardWidth, height: cardHeight },
+                          styles.cardColumnItem,
+                          { width: cardWidth },
                         ]}
+                        onPress={() => handleCardPress(card)}
+                        activeOpacity={0.82}
                       >
-                        {/* Thumbnail Artwork with safe fallback */}
-                        <Image
-                          source={card.previewImage || require('../../../assets/cards/album/card_01.png')}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                        />
+                        {/* Holographic Prismatic Frame */}
+                        <View
+                          style={[
+                            styles.cardBorderFrame,
+                            { width: cardWidth, height: cardHeight },
+                          ]}
+                        >
+                          {/* Thumbnail Artwork with safe fallback */}
+                          <Image
+                            source={card.previewImage || require('../../../assets/cards/album/card_01.png')}
+                            style={StyleSheet.absoluteFill}
+                            contentFit="cover"
+                          />
 
-                        {/* 彩虹流光外框光影遮罩 */}
-                        <div className="holo-rainbow-sheen" />
-                      </View>
+                          {/* 彩虹流光外框光影遮罩 */}
+                          <div className="holo-rainbow-sheen" />
+                        </View>
 
-                      {/* 图4 底部信息排版：上方微缩卡号 #027，下方卡名 */}
-                      <View style={styles.cardBottomMeta}>
-                        <Text style={styles.cardCodeBottomText}>
-                          {card.cardCode || `#0${idx + 1}`}
-                        </Text>
-                        <Text style={styles.cardTitleBottomText} numberOfLines={1}>
-                          {card.title || '神秘奇遇'}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                        {/* 图4 底部信息排版：上方微缩卡号 #027，下方卡名 */}
+                        <View style={styles.cardBottomMeta}>
+                          <Text style={styles.cardCodeBottomText}>
+                            {card.cardCode || `#0${idx + 1}`}
+                          </Text>
+                          <Text style={styles.cardTitleBottomText} numberOfLines={1}>
+                            {card.title || '神秘奇遇'}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           )}
         </View>

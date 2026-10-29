@@ -69,8 +69,12 @@ class CollectionRepositoryImpl {
     if (instance) {
       instance.status = 'COLLECTED';
       instance.completedAt = new Date().toISOString();
-      if (memoryText) instance.memoryText = memoryText;
-      if (memoryPhotoUri) instance.memoryPhotoUri = memoryPhotoUri;
+      if (memoryText) {
+        instance.memoryText = memoryText;
+      }
+      if (memoryPhotoUri) {
+        instance.memoryPhotoUri = memoryPhotoUri;
+      }
       await this.persist();
     }
     return instance;
@@ -79,6 +83,10 @@ class CollectionRepositoryImpl {
   async getLatestSealedOrActiveInstance(): Promise<UserCardInstance | undefined> {
     await this.init();
     return this.instances.find((i) => i.status === 'SEALED' || i.status === 'ACTIVE');
+  }
+
+  async getActiveTaskInstance(): Promise<UserCardInstance | undefined> {
+    return this.getLatestSealedOrActiveInstance();
   }
 
   async unsealInstance(
@@ -107,6 +115,14 @@ class CollectionRepositoryImpl {
       await this.persist();
     }
     return instance;
+  }
+
+  /**
+   * 安全重置用户收集卡片状态（仅重置卡片实例，绝不抹除用户配置与其它核心数据）
+   */
+  async resetProgression(): Promise<void> {
+    this.instances = [...INITIAL_USER_INSTANCES];
+    await this.persist();
   }
 
   private async persist() {

@@ -25,6 +25,8 @@ import { colors } from '../../theme/colors';
 import { DoodleSparkle, DoodleStar } from '../../components/DoodleDeco';
 import { PearlBlueFoilCard } from '../../components/PearlBlueFoilCard';
 
+import { SettingsRepository } from '../../services/SettingsRepository';
+
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = Math.min(SCREEN_WIDTH - 64, 320);
 const CARD_HEIGHT = CARD_WIDTH * (4 / 3);
@@ -36,36 +38,60 @@ export default function CardRevealScreen() {
 
   const [card, setCard] = useState<CardDefinition | null>(null);
   const [instance, setInstance] = useState<UserCardInstance | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  // Entrance spring animation
+  // Entrance animation values
   const scale = useSharedValue(0.85);
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(30);
 
   useEffect(() => {
+    let mounted = true;
+
     async function load() {
-      if (params.cardId) {
-        const c = await CardRepository.getCardById(params.cardId);
-        if (c) setCard(c);
-      }
-      if (params.instanceId) {
-        const inst = await CollectionRepository.getInstanceById(params.instanceId);
-        if (inst) setInstance(inst);
-      }
-    }
-    load();
-
-    scale.value = withSpring(1, { damping: 14, stiffness: 100 });
-    opacity.value = withTiming(1, { duration: 400 });
-    translateY.value = withSpring(0, { damping: 14 });
-
-    if (Platform.OS !== 'web') {
       try {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } catch {
-        // ignore
+        const settings = await SettingsRepository.getSettings();
+
+        if (params.cardId) {
+          const c = await CardRepository.getCardById(params.cardId);
+          if (mounted && c) setCard(c);
+        }
+        if (params.instanceId) {
+          const inst = await CollectionRepository.getInstanceById(params.instanceId);
+          if (mounted && inst) setInstance(inst);
+        }
+
+        if (!mounted) return;
+
+        if (settings.reduceMotion) {
+          scale.value = 1;
+          opacity.value = 1;
+          translateY.value = 0;
+        } else {
+          scale.value = withSpring(1, { damping: 14, stiffness: 100 });
+          opacity.value = withTiming(1, { duration: 400 });
+          translateY.value = withSpring(0, { damping: 14 });
+        }
+
+        if (settings.hapticsEnabled && Platform.OS !== 'web') {
+          try {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          } catch {
+            // ignore
+          }
+        }
+      } catch (err) {
+        console.warn('[CardReveal] Failed to load reveal card:', err);
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
+
+    void load();
+
+    return () => {
+      mounted = false;
+    };
   }, [params.cardId, params.instanceId]);
 
   const animatedCardStyle = useAnimatedStyle(() => ({
@@ -90,10 +116,22 @@ export default function CardRevealScreen() {
     router.replace('/(tabs)');
   };
 
-  if (!card) {
+  if (loading) {
     return (
       <View style={[styles.screen, styles.center]}>
         <Text style={styles.loadingText}>正在揭晓卡片...</Text>
+      </View>
+    );
+  }
+
+  if (!card) {
+    return (
+      <View style={[styles.screen, styles.center]}>
+        <Text style={styles.errorTitle}>未找到该卡片数据</Text>
+        <Text style={styles.errorSub}>卡片编号可能无效或尚未收录</Text>
+        <TouchableOpacity style={styles.errorButton} onPress={handleGoHome} activeOpacity={0.8}>
+          <Text style={styles.errorButtonText}>返回首页</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -161,6 +199,28 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 14,
     color: colors.inkMuted,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.ink,
+    marginBottom: 8,
+  },
+  errorSub: {
+    fontSize: 13,
+    color: colors.inkMuted,
+    marginBottom: 20,
+  },
+  errorButton: {
+    backgroundColor: colors.moss,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 20,
+  },
+  errorButtonText: {
+    color: '#FAF7F2',
+    fontSize: 14,
+    fontWeight: '700',
   },
   headerPill: {
     flexDirection: 'row',

@@ -20,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { DrawService, DrawResult } from '../../services/DrawService';
+import { SettingsRepository } from '../../services/SettingsRepository';
 import { DoodleSparkle, DoodleCat, DoodleStar } from '../../components/DoodleDeco';
 import { TcgHoloCard, TcgHoloCardRef } from '../../components/TcgHoloCard';
 import { ThreePackStage } from '../../components/ThreePackStage';
@@ -46,6 +47,8 @@ export default function PackOpeningScreen() {
   const [drawResult, setDrawResult] = useState<DrawResult | null>(null);
   const lastReportedProgressRef = useRef<number>(0);
   const tcgCardRef = useRef<TcgHoloCardRef | null>(null);
+  const flipStartTimerRef = useRef<any>(null);
+  const flipFinishTimerRef = useRef<any>(null);
 
   const handleTearProgress = useCallback((p: number) => {
     const rounded = Math.round(p * 10) / 10;
@@ -65,16 +68,26 @@ export default function PackOpeningScreen() {
   const controlsTranslateY = useSharedValue(24);
 
   useEffect(() => {
+    let mounted = true;
     // Preload draw result from card pool
     DrawService.drawFromPack('pack-series-01').then((res) => {
-      setDrawResult(res);
+      if (mounted) setDrawResult(res);
     });
+
+    return () => {
+      mounted = false;
+      if (flipStartTimerRef.current) clearTimeout(flipStartTimerRef.current);
+      if (flipFinishTimerRef.current) clearTimeout(flipFinishTimerRef.current);
+    };
   }, []);
 
-  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Heavy) => {
+  const triggerHaptic = async (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Heavy) => {
     if (Platform.OS !== 'web') {
       try {
-        Haptics.impactAsync(style);
+        const settings = await SettingsRepository.getSettings();
+        if (settings.hapticsEnabled) {
+          Haptics.impactAsync(style);
+        }
       } catch {
         // ignore
       }
@@ -137,17 +150,18 @@ export default function PackOpeningScreen() {
   // Three.js 物理撕开完成：卡包滑落溶解，无缝露出居中卡背与能量法阵，随后顺畅翻转
   const handleThreeTearComplete = useCallback(() => {
     setStage('CARD_BACK');
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
 
     // 卡包消散，卡片以背面平滑淡入浮现 (240ms)
     cardOpacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.quad) });
     cardScale.value = withSpring(1.0, { damping: 15, stiffness: 90 });
     cardTranslateY.value = withSpring(0, { damping: 15, stiffness: 85 });
 
-    // 稍作停顿 (160ms) 感知真实卡背与法阵，随后立即触发 180° -> 0° 顺畅 3D 翻转
-    setTimeout(() => {
+    // 稍作停顿 (160ms) 感知真实卡背与法阵，随后触发 180° -> 0° 顺畅 3D 翻转
+    if (flipStartTimerRef.current) clearTimeout(flipStartTimerRef.current);
+    flipStartTimerRef.current = setTimeout(async () => {
       setIsFlipping(true);
-      runOnJS(triggerHaptic)(Haptics.ImpactFeedbackStyle.Medium);
+      void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
       let isFinished = false;
       const finishReveal = () => {
@@ -155,20 +169,24 @@ export default function PackOpeningScreen() {
         isFinished = true;
         setIsFlipping(false);
         setStage('REVEALED');
-        runOnJS(triggerHaptic)(Haptics.ImpactFeedbackStyle.Light);
+        void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
 
         // 翻转完成，揭晓页底部操作按钮与提示平滑升起浮现
         controlsOpacity.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) });
         controlsTranslateY.value = withSpring(0, { damping: 14 });
       };
 
+      const settings = await SettingsRepository.getSettings();
+      const flipDuration = settings.reduceMotion ? 150 : 850;
+
       // 触发 3D 翻转至正面
       if (tcgCardRef.current?.flipToFront) {
-        tcgCardRef.current.flipToFront(850, finishReveal);
+        tcgCardRef.current.flipToFront(flipDuration, finishReveal);
       }
-      setTimeout(finishReveal, 900);
+      if (flipFinishTimerRef.current) clearTimeout(flipFinishTimerRef.current);
+      flipFinishTimerRef.current = setTimeout(finishReveal, flipDuration + 50);
     }, 160);
-  }, [triggerHaptic]);
+  }, []);
 
   const animatedCardContainerStyle = useAnimatedStyle(() => ({
     opacity: cardOpacity.value,

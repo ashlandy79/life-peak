@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,29 +10,109 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from 'expo-router';
 import { MOCK_USER } from '../../data/mockUser';
 import { colors } from '../../theme/colors';
 import { DoodleCat, DoodleSparkle } from '../../components/DoodleDeco';
+import { SettingsRepository, DEFAULT_USER_SETTINGS } from '../../services/SettingsRepository';
+import { CollectionRepository } from '../../services/CollectionRepository';
+import { TaskRepository } from '../../services/TaskRepository';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const [reduceMotion, setReduceMotion] = useState(MOCK_USER.settings.reduceMotion);
-  const [hapticsEnabled, setHapticsEnabled] = useState(MOCK_USER.settings.hapticsEnabled);
-  const [soundEnabled, setSoundEnabled] = useState(MOCK_USER.settings.soundEnabled);
+  const [reduceMotion, setReduceMotion] = useState(DEFAULT_USER_SETTINGS.reduceMotion);
+  const [hapticsEnabled, setHapticsEnabled] = useState(DEFAULT_USER_SETTINGS.hapticsEnabled);
+  const [soundEnabled, setSoundEnabled] = useState(DEFAULT_USER_SETTINGS.soundEnabled);
+
+  // 动态真实用户统计
+  const [collectedCount, setCollectedCount] = useState<number>(0);
+  const [completedTaskCount, setCompletedTaskCount] = useState<number>(0);
+  const [memoryCount, setMemoryCount] = useState<number>(0);
+
+  // 加载持久化设置
+  useEffect(() => {
+    let mounted = true;
+    SettingsRepository.getSettings().then((s) => {
+      if (!mounted) return;
+      setReduceMotion(s.reduceMotion);
+      setHapticsEnabled(s.hapticsEnabled);
+      setSoundEnabled(s.soundEnabled);
+    });
+
+    const unsubscribe = SettingsRepository.subscribe((s) => {
+      if (!mounted) return;
+      setReduceMotion(s.reduceMotion);
+      setHapticsEnabled(s.hapticsEnabled);
+      setSoundEnabled(s.soundEnabled);
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // 页面聚焦时刷新真实收集与任务统计
+  const refreshStats = useCallback(async () => {
+    try {
+      const [instances, tasks] = await Promise.all([
+        CollectionRepository.getUserCardInstances(),
+        TaskRepository.getDailyTasks(),
+      ]);
+
+      const realCollected = instances.filter((i) => i && i.status === 'COLLECTED').length;
+      const realTasks = tasks.filter((t) => t && t.status === 'COMPLETED').length;
+      const realMemories = instances.filter((i) => i && (i.memoryText || i.memoryPhotoUri)).length;
+
+      setCollectedCount(realCollected);
+      setCompletedTaskCount(realTasks);
+      setMemoryCount(realMemories);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshStats();
+    }, [refreshStats])
+  );
+
+  const handleToggleReduceMotion = async (val: boolean) => {
+    setReduceMotion(val);
+    await SettingsRepository.updateSettings({ reduceMotion: val });
+  };
+
+  const handleToggleHaptics = async (val: boolean) => {
+    setHapticsEnabled(val);
+    await SettingsRepository.updateSettings({ hapticsEnabled: val });
+  };
+
+  const handleToggleSound = async (val: boolean) => {
+    setSoundEnabled(val);
+    await SettingsRepository.updateSettings({ soundEnabled: val });
+  };
 
   const handleResetData = () => {
     Alert.alert(
       '重置本地体验数据',
-      '确认清空本地任务进度与收藏卡片状态并恢复初始体验吗？',
+      '确认清空本地任务进度与已收集卡片状态，并恢复初始演示状态吗？\n（系统偏好设置与连接配置将被完好保留）',
       [
         { text: '取消', style: 'cancel' },
         {
           text: '确定重置',
           style: 'destructive',
           onPress: async () => {
-            await AsyncStorage.clear();
-            Alert.alert('已重置', '本地缓存已清空，返回首页重新加载体验即可。');
+            try {
+              await Promise.all([
+                CollectionRepository.resetProgression(),
+                TaskRepository.resetProgression(),
+              ]);
+              await refreshStats();
+              Alert.alert('已重置', '本地任务与卡片进度已重置回初始状态，您的偏好设置已保留。');
+            } catch (err: any) {
+              Alert.alert('重置异常', err?.message || '重置过程中发生错误');
+            }
           },
         },
       ]
@@ -59,21 +139,21 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Stats Row */}
+        {/* Stats Row - 真实统计数据 */}
         <View style={styles.statsCard}>
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{MOCK_USER.totalCollectedCards}</Text>
-            <Text style={styles.statLabel}>已收藏卡片</Text>
+            <Text style={styles.statNumber}>{collectedCount}</Text>
+            <Text style={styles.statLabel}>已正式入册</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{MOCK_USER.totalCompletedTasks}</Text>
+            <Text style={styles.statNumber}>{completedTaskCount}</Text>
             <Text style={styles.statLabel}>完成小事</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{MOCK_USER.totalMemoryEntries}</Text>
-            <Text style={styles.statLabel}>手账记忆</Text>
+            <Text style={styles.statNumber}>{memoryCount}</Text>
+            <Text style={styles.statLabel}>留存手账</Text>
           </View>
         </View>
 
@@ -87,7 +167,7 @@ export default function ProfileScreen() {
             </View>
             <Switch
               value={reduceMotion}
-              onValueChange={setReduceMotion}
+              onValueChange={handleToggleReduceMotion}
               trackColor={{ false: '#DDD5C7', true: colors.moss }}
               thumbColor="#FFFFFF"
             />
@@ -102,7 +182,7 @@ export default function ProfileScreen() {
             </View>
             <Switch
               value={hapticsEnabled}
-              onValueChange={setHapticsEnabled}
+              onValueChange={handleToggleHaptics}
               trackColor={{ false: '#DDD5C7', true: colors.moss }}
               thumbColor="#FFFFFF"
             />
@@ -117,7 +197,7 @@ export default function ProfileScreen() {
             </View>
             <Switch
               value={soundEnabled}
-              onValueChange={setSoundEnabled}
+              onValueChange={handleToggleSound}
               trackColor={{ false: '#DDD5C7', true: colors.moss }}
               thumbColor="#FFFFFF"
             />
@@ -251,7 +331,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: '#EAE3D6',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   settingItem: {
     flexDirection: 'row',
@@ -260,31 +340,31 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   settingTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: colors.ink,
+    marginBottom: 2,
   },
   settingDesc: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.inkMuted,
-    marginTop: 2,
   },
   settingDivider: {
     height: 1,
-    backgroundColor: '#F3EDE4',
+    backgroundColor: '#F2ECE1',
   },
   infoCard: {
-    backgroundColor: '#FFFBF2',
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#EDE3CB',
+    borderColor: '#EAE3D6',
     marginBottom: 24,
   },
   infoTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     marginBottom: 8,
   },
   infoTitle: {
@@ -293,17 +373,22 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   infoText: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.inkMuted,
-    lineHeight: 18,
+    lineHeight: 20,
   },
   resetButton: {
     alignItems: 'center',
-    paddingVertical: 12,
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5D6C5',
+    backgroundColor: '#F5EFE6',
   },
   resetText: {
-    fontSize: 13,
-    color: '#B08378',
+    fontSize: 14,
     fontWeight: '600',
+    color: colors.inkMuted,
   },
 });

@@ -10,7 +10,7 @@ class CardRepositoryImpl {
     try {
       const baseUrl = await getApiBaseUrl();
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
 
       const res = await fetch(`${baseUrl}/api/cards`, {
         signal: controller.signal,
@@ -20,42 +20,71 @@ class CardRepositoryImpl {
       if (res.ok) {
         const remoteCards: any[] = await res.json();
         if (Array.isArray(remoteCards) && remoteCards.length > 0) {
-          const mappedCards: CardDefinition[] = remoteCards.map((rc) => {
+          const mappedCards: CardDefinition[] = remoteCards.map((rc, idx) => {
             const visual = rc.visual || {};
             const bgUrl = resolveAssetUrl(visual.backgroundAssetId || visual.renderConfig?.backgroundUrl);
             const subUrl = resolveAssetUrl(visual.subjectAssetId || visual.renderConfig?.subjectUrl);
             const prevUrl = resolveAssetUrl(visual.compositePreviewAssetId || visual.thumbnailAssetId);
 
+            // 统一管理端与移动端稀有度契约
+            let rarityTag: 'UR' | 'SSR' | 'SR' | 'R' = 'SR';
+            let tier: 'advanced' | 'rare' | 'common' = 'rare';
+
+            const rawRarity = String(rc.rarity || rc.rarityTag || '').toUpperCase();
+            if (rawRarity === 'SECRET' || rawRarity === 'UR') {
+              rarityTag = 'UR';
+              tier = 'advanced';
+            } else if (rawRarity === 'SUPER_RARE' || rawRarity === 'SSR') {
+              rarityTag = 'SSR';
+              tier = 'advanced';
+            } else if (rawRarity === 'RARE' || rawRarity === 'SR') {
+              rarityTag = 'SR';
+              tier = 'rare';
+            } else if (rawRarity === 'NORMAL' || rawRarity === 'R' || rawRarity === 'COMMON') {
+              rarityTag = 'R';
+              tier = 'common';
+            }
+
+            const id = rc.id || `remote-card-${idx}`;
+            const cardCode = rc.cardCode || `#${String(idx + 1).padStart(3, '0')}`;
+            const title = rc.title || '今日生活奇遇';
+
             return {
-              id: rc.id,
-              cardCode: rc.cardCode || 'LP-0000',
-              title: rc.title || '今日奇遇',
+              id,
+              cardCode,
+              title,
               subtitle: rc.subtitle || rc.task?.description || '',
               seriesId: rc.seriesId || 'series-remote',
               seriesName: rc.internalName || '城市漫游 · 生活奇遇',
-              quote: rc.description || rc.subtitle || '在琐碎日常里，打捞微小的闪光。',
-              taskTitle: rc.task?.title || rc.title || '生活微习惯',
-              taskDescription: rc.task?.description || rc.description || '放慢脚步，感知世界。',
-              taskDurationMinutes: rc.task?.estimatedMinutes || 15,
-              tags: Array.isArray(rc.tags) ? rc.tags : ['生活', '探索'],
+              quote: rc.quote || rc.flavorText || rc.description || '在琐碎日常里，打捞微小的闪光。',
+              taskTitle: rc.task?.title || rc.taskTitle || rc.title || '生活微习惯',
+              taskDescription: rc.task?.description || rc.taskDescription || rc.description || '放慢脚步，感知世界。',
+              taskDurationMinutes: Number(rc.task?.estimatedMinutes || rc.taskDurationMinutes) || 15,
+              tags: Array.isArray(rc.tags) && rc.tags.length > 0 ? rc.tags : ['生活', '探索'],
               previewImage: prevUrl ? { uri: prevUrl } : require('../../assets/cards/link_subject.png'),
               backgroundImage: bgUrl ? { uri: bgUrl } : require('../../assets/cards/forest_bg.jpg'),
               subjectImage: subUrl ? { uri: subUrl } : require('../../assets/cards/link_subject.png'),
               backLiningImage: require('../../assets/packs/inner_lining_texture.png'),
-              tier: rc.visual?.renderConfig?.rimColor === 'gold' ? 'advanced' : 'rare',
+              tier,
+              rarityTag,
             };
           });
 
-          // Combine with mock cards so default high-quality Link cards are also preserved
+          // 严格去重与安全合并：双重校验 id 与 cardCode，避免卡册与详情展示重复或错乱
+          const existingIds = new Set(mappedCards.map((c) => c.id));
           const existingCodes = new Set(mappedCards.map((c) => c.cardCode));
-          const uniqueMocks = MOCK_CARDS.filter((m) => !existingCodes.has(m.cardCode));
+
+          const uniqueMocks = MOCK_CARDS.filter(
+            (m) => !existingIds.has(m.id) && !existingCodes.has(m.cardCode)
+          );
+
           this.cards = [...mappedCards, ...uniqueMocks];
           this.hasFetchedRemote = true;
           return [...this.cards];
         }
       }
     } catch {
-      // Backend not yet reachable or offline -> fallback to local cards
+      // 远端离线或超时时安全降级至本地 Mock 卡片
     } finally {
       this.hasFetchedRemote = true;
     }
