@@ -9,22 +9,21 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
   withTiming,
-  Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { CardRepository } from '../../services/CardRepository';
 import { CollectionRepository } from '../../services/CollectionRepository';
 import { CardDefinition, UserCardInstance } from '../../types/card';
-import { colors } from '../../theme/colors';
-import { DoodleSparkle, DoodleStar } from '../../components/DoodleDeco';
+import { DoodleSparkle } from '../../components/DoodleDeco';
 import { PearlBlueFoilCard } from '../../components/PearlBlueFoilCard';
-
+import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
+import { useTheme } from '../../theme/ThemeContext';
+import { componentSizes, typography } from '../../theme/tokens';
 import { SettingsRepository } from '../../services/SettingsRepository';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -34,6 +33,7 @@ const CARD_HEIGHT = CARD_WIDTH * (4 / 3);
 export default function CardRevealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const params = useLocalSearchParams<{ instanceId: string; cardId: string }>();
 
   const [card, setCard] = useState<CardDefinition | null>(null);
@@ -106,7 +106,6 @@ export default function CardRevealScreen() {
     if (params.instanceId) {
       await CollectionRepository.acceptTask(params.instanceId);
     }
-    // Navigate to card detail or task detail
     router.replace({
       pathname: `/card/${params.instanceId}` as any,
     });
@@ -119,7 +118,8 @@ export default function CardRevealScreen() {
   if (loading) {
     return (
       <View style={[styles.screen, styles.center]}>
-        <Text style={styles.loadingText}>正在揭晓卡片...</Text>
+        <FullscreenThemeBackground />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>正在揭晓卡片...</Text>
       </View>
     );
   }
@@ -127,22 +127,51 @@ export default function CardRevealScreen() {
   if (!card) {
     return (
       <View style={[styles.screen, styles.center]}>
-        <Text style={styles.errorTitle}>未找到该卡片数据</Text>
-        <Text style={styles.errorSub}>卡片编号可能无效或尚未收录</Text>
-        <TouchableOpacity style={styles.errorButton} onPress={handleGoHome} activeOpacity={0.8}>
+        <FullscreenThemeBackground />
+        <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>未找到该卡片数据</Text>
+        <Text style={[styles.errorSub, { color: colors.textSecondary }]}>卡片编号可能无效或尚未收录</Text>
+        <TouchableOpacity
+          style={[styles.errorButton, { backgroundColor: colors.brand }]}
+          onPress={handleGoHome}
+          activeOpacity={0.8}
+        >
           <Text style={styles.errorButtonText}>返回首页</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
+  const surfaceBg = isDark ? 'rgba(16, 38, 64, 0.90)' : 'rgba(255, 253, 247, 0.94)';
+
   return (
-    <View style={[styles.screen, { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) }]}>
-      {/* Header Tag */}
-      <View style={styles.headerPill}>
-        <DoodleSparkle size={16} color={colors.bronze} />
-        <Text style={styles.headerPillText}>今日奇遇卡片揭晓</Text>
-        <DoodleSparkle size={16} color={colors.bronze} />
+    <View
+      style={[
+        styles.screen,
+        {
+          paddingTop: Math.max(insets.top, 20),
+          paddingBottom: Math.max(insets.bottom, 20),
+          paddingHorizontal: componentSizes.pageHorizontalPadding, // 20 px
+        },
+      ]}
+    >
+      {/* 独立全屏双主题背景 */}
+      <FullscreenThemeBackground />
+
+      {/* Header Tag: 胶囊高度 32 px */}
+      <View
+        style={[
+          styles.headerPill,
+          {
+            backgroundColor: surfaceBg,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <DoodleSparkle size={14} color={colors.gold} />
+        <Text style={[styles.headerPillText, { color: colors.textPrimary }]}>
+          今日奇遇卡片揭晓
+        </Text>
+        <DoodleSparkle size={14} color={colors.gold} />
       </View>
 
       {/* Main Card */}
@@ -154,19 +183,40 @@ export default function CardRevealScreen() {
         />
       </Animated.View>
 
-      {/* Task Preview Box */}
-      <View style={styles.taskBox}>
+      {/* Task Preview Box: 大面板圆角 22 px */}
+      <View
+        style={[
+          styles.taskBox,
+          {
+            backgroundColor: surfaceBg,
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <View style={styles.taskBoxHeader}>
-          <Text style={styles.taskBoxLabel}>关联生活奇遇任务</Text>
-          <Text style={styles.taskBoxDuration}>约 {card.taskDurationMinutes} 分钟</Text>
+          <Text style={[styles.taskBoxLabel, { color: colors.textSecondary }]}>
+            关联生活奇遇任务
+          </Text>
+          <Text style={[styles.taskBoxDuration, { color: colors.gold }]}>
+            约 {card.taskDurationMinutes} 分钟
+          </Text>
         </View>
-        <Text style={styles.taskBoxTitle}>{card.taskTitle}</Text>
+        <Text style={[styles.taskBoxTitle, { color: colors.textPrimary }]}>
+          {card.taskTitle}
+        </Text>
       </View>
 
-      {/* Action Buttons */}
+      {/* Action Buttons: 主按钮高度 50px, 次按钮高度 46px */}
       <View style={styles.actionRow}>
         <TouchableOpacity
-          style={styles.acceptButton}
+          style={[
+            styles.acceptButton,
+            {
+              backgroundColor: isDark ? '#163E70' : '#24445C',
+              borderColor: isDark ? 'rgba(101, 189, 242, 0.45)' : 'rgba(214, 174, 114, 0.45)',
+              shadowColor: isDark ? colors.holoBlue : colors.gold,
+            },
+          ]}
           onPress={handleAcceptTask}
           activeOpacity={0.85}
         >
@@ -174,11 +224,19 @@ export default function CardRevealScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.secondaryButton}
+          style={[
+            styles.secondaryButton,
+            {
+              borderColor: colors.border,
+              backgroundColor: isDark ? 'rgba(16, 38, 64, 0.7)' : 'rgba(255, 253, 247, 0.85)',
+            },
+          ]}
           onPress={handleGoHome}
           activeOpacity={0.7}
         >
-          <Text style={styles.secondaryButtonText}>稍后再做 · 回到首页</Text>
+          <Text style={[styles.secondaryButtonText, { color: colors.textSecondary }]}>
+            稍后再做 · 回到首页
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -188,34 +246,31 @@ export default function CardRevealScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.paper,
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    overflow: 'hidden',
+    position: 'relative',
   },
   center: {
     justifyContent: 'center',
   },
   loadingText: {
     fontSize: 14,
-    color: colors.inkMuted,
+    fontWeight: '500',
   },
   errorTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: colors.ink,
     marginBottom: 8,
   },
   errorSub: {
     fontSize: 13,
-    color: colors.inkMuted,
     marginBottom: 20,
   },
   errorButton: {
-    backgroundColor: colors.moss,
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 20,
+    borderRadius: componentSizes.buttonPrimaryRadius, // 25 px
   },
   errorButtonText: {
     color: '#FAF7F2',
@@ -226,127 +281,82 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 18,
+    height: componentSizes.buttonPillHeight, // 32 px
+    borderRadius: componentSizes.buttonPillRadius, // 16 px
     borderWidth: 1,
-    borderColor: '#E8E1D5',
-    shadowColor: '#2D2823',
+    marginTop: 8,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 2,
-    marginTop: 8,
   },
   headerPillText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: colors.ink,
     letterSpacing: 0.5,
   },
   cardContainer: {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
+    borderRadius: componentSizes.cardRadius, // 16 px
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: '#EAE1D3',
-    shadowColor: '#2D2823',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
+    shadowOpacity: 0.25,
+    shadowRadius: 18,
     elevation: 6,
     position: 'relative',
   },
-  cardImage: {
-    width: '100%',
-    height: '100%',
-  },
-  cardFooter: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(235, 228, 218, 0.8)',
-  },
-  cardCodeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  cardCode: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.moss,
-  },
-  seriesName: {
-    fontSize: 11,
-    color: colors.inkMuted,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.ink,
-    marginTop: 2,
-  },
-  cardQuote: {
-    fontSize: 12,
-    color: colors.inkMuted,
-    marginTop: 4,
-    fontStyle: 'italic',
-  },
   taskBox: {
-    width: CARD_WIDTH,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
+    width: '100%',
+    padding: 16,
+    borderRadius: componentSizes.panelRadius, // 22 px
     borderWidth: 1.2,
-    borderColor: '#EDE7DC',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 2,
   },
   taskBoxHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   taskBoxLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    color: colors.moss,
   },
   taskBoxDuration: {
-    fontSize: 11,
-    color: colors.inkMuted,
+    fontSize: 12,
+    fontWeight: '700',
   },
   taskBoxTitle: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.ink,
+    letterSpacing: 0.4,
   },
   actionRow: {
     width: '100%',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   acceptButton: {
     width: '100%',
-    backgroundColor: colors.moss,
-    paddingVertical: 15,
-    borderRadius: 24,
+    height: componentSizes.buttonPrimaryHeight, // 严格规范 50 px
+    borderRadius: componentSizes.buttonPrimaryRadius, // 严格规范 25 px
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.moss,
+    borderWidth: 1.5,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.3,
     shadowRadius: 10,
-    elevation: 3,
+    elevation: 4,
   },
   acceptButtonText: {
     color: '#FAF7F2',
@@ -355,11 +365,15 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   secondaryButton: {
-    paddingVertical: 8,
+    width: '100%',
+    height: componentSizes.buttonSecondaryHeight, // 严格规范 46 px
+    borderRadius: componentSizes.buttonSecondaryRadius, // 严格规范 23 px
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.2,
   },
   secondaryButtonText: {
     fontSize: 13,
-    color: colors.inkMuted,
     fontWeight: '600',
   },
 });

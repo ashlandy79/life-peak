@@ -7,6 +7,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   reduceMotion: false,
   soundEnabled: true,
   hapticsEnabled: true,
+  themeMode: 'night',
 };
 
 type SettingsListener = (settings: UserSettings) => void;

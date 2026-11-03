@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import { DoodleCat, DoodleSparkle, DoodlePuzzlePiece } from './DoodleDeco';
 import { PuzzleState } from '../types/task';
+import { componentSizes, typography } from '../theme/tokens';
 
 interface PuzzlePreviewPanelProps {
   puzzleState: PuzzleState;
@@ -13,34 +14,56 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
   puzzleState,
   onPress,
 }) => {
+  const { colors, isDark } = useTheme();
   const { totalPieces, collectedPieceIndices, name } = puzzleState;
   const collectedCount = collectedPieceIndices.length;
   const remainingCount = Math.max(0, totalPieces - collectedCount);
 
+  const containerBg = isDark
+    ? 'rgba(16, 38, 64, 0.88)'
+    : 'rgba(255, 253, 247, 0.92)';
+  const accentGold = colors.gold;
+
   return (
     <TouchableOpacity
-      style={styles.container}
+      style={[
+        styles.container,
+        {
+          backgroundColor: containerBg,
+          borderColor: colors.border,
+          marginHorizontal: componentSizes.pageHorizontalPadding, // 严格规范 20 px
+        },
+      ]}
       onPress={onPress}
       activeOpacity={0.85}
     >
-      {/* 顶部金色流光层 */}
-      <div className="golden-sheen-beam" />
+      {/* 顶部微光 */}
+      {isDark && <div className="golden-sheen-beam-night" />}
+      {!isDark && <div className="golden-sheen-beam-day" />}
 
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <DoodleSparkle size={16} color="#FDE047" style={styles.sparkleIcon} />
-          <Text style={styles.titleText}>今日拼图</Text>
+          <DoodleSparkle size={16} color={accentGold} style={styles.sparkleIcon} />
+          <Text style={[styles.titleText, { color: colors.textPrimary }]}>今日拼图</Text>
         </View>
 
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
+        <View
+          style={[
+            styles.badge,
+            {
+              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(36, 68, 92, 0.08)',
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(36, 68, 92, 0.15)',
+            },
+          ]}
+        >
+          <Text style={[styles.badgeText, { color: isDark ? colors.textPrimary : colors.brand }]}>
             {collectedCount}/{totalPieces}
           </Text>
         </View>
       </View>
 
-      <Text style={styles.subtitleText}>{name}</Text>
+      <Text style={[styles.subtitleText, { color: colors.textSecondary }]}>{name}</Text>
 
       {/* Main Puzzle Row with Slots & Mascot */}
       <View style={styles.contentRow}>
@@ -53,18 +76,32 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
                 key={index}
                 style={[
                   styles.slotBox,
-                  isUnlocked ? styles.slotBoxUnlocked : styles.slotBoxLocked,
+                  isUnlocked
+                    ? [
+                        styles.slotBoxUnlocked,
+                        {
+                          backgroundColor: colors.brand,
+                          borderColor: colors.gold,
+                        },
+                      ]
+                    : [
+                        styles.slotBoxLocked,
+                        {
+                          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.04)',
+                          borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)',
+                        },
+                      ],
                 ]}
               >
                 <DoodlePuzzlePiece
-                  size={18}
-                  color={isUnlocked ? '#FFFFFF' : '#64748B'}
+                  size={16}
+                  color={isUnlocked ? '#FFFFFF' : colors.textSecondary}
                   filled={isUnlocked}
                 />
                 <Text
                   style={[
                     styles.slotIndexText,
-                    isUnlocked ? styles.slotTextUnlocked : styles.slotTextLocked,
+                    { color: isUnlocked ? '#FFFFFF' : colors.textSecondary },
                   ]}
                 >
                   {index + 1}
@@ -76,12 +113,25 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
 
         {/* Mascot Cat & Bubble */}
         <View style={styles.mascotContainer}>
-          <View style={styles.mascotBubble}>
-            <Text style={styles.bubbleText}>
+          <View
+            style={[
+              styles.mascotBubble,
+              {
+                backgroundColor: isDark ? 'rgba(101, 189, 242, 0.18)' : 'rgba(214, 174, 114, 0.18)',
+                borderColor: isDark ? 'rgba(101, 189, 242, 0.35)' : 'rgba(214, 174, 114, 0.35)',
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.bubbleText,
+                { color: isDark ? colors.holoBlue : colors.brand },
+              ]}
+            >
               {remainingCount === 0 ? '已集齐✨' : `还差 ${remainingCount} 片~`}
             </Text>
           </View>
-          <DoodleCat size={32} color="#FAF7F2" />
+          <DoodleCat size={28} color={colors.textPrimary} />
         </View>
       </View>
     </TouchableOpacity>
@@ -90,20 +140,17 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    marginHorizontal: 16,
-    marginVertical: 10,
-    marginBottom: 20,
-    backgroundColor: 'rgba(10, 19, 35, 0.88)',
-    borderRadius: 22,
+    marginVertical: 4,
+    marginBottom: 16,
+    borderRadius: componentSizes.panelRadius, // 22 px
     padding: 18,
     borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
     position: 'relative',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 3,
   },
   headerRow: {
     flexDirection: 'row',
@@ -118,30 +165,27 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   titleText: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#FAF7F2',
+    fontSize: typography.sectionTitle.fontSize, // 18 px
+    fontWeight: '600',
+    lineHeight: typography.sectionTitle.lineHeight, // 26 px
     letterSpacing: 0.5,
   },
   badge: {
-    backgroundColor: 'rgba(253, 224, 71, 0.12)',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(253, 224, 71, 0.25)',
   },
   badgeText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#FDE047',
   },
   subtitleText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 4,
+    fontSize: typography.caption.fontSize, // 12 px
+    lineHeight: typography.caption.lineHeight,
+    marginTop: 2,
     marginBottom: 14,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   contentRow: {
     flexDirection: 'row',
@@ -151,57 +195,43 @@ const styles = StyleSheet.create({
   slotsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
   },
   slotBox: {
-    width: 44,
+    width: 38,
     height: 48,
-    borderRadius: 11,
+    borderRadius: componentSizes.cardRadius, // 12–16 px
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 4,
   },
   slotBoxUnlocked: {
-    backgroundColor: '#F59E0B',
     shadowColor: '#FDE047',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.25,
     shadowRadius: 6,
-    elevation: 4,
+    elevation: 2,
   },
-  slotBoxLocked: {
-    backgroundColor: 'rgba(255, 255, 255, 0.035)',
-    borderWidth: 1.2,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-  },
+  slotBoxLocked: {},
   slotIndexText: {
     fontSize: 10,
     fontWeight: '700',
     marginTop: 2,
   },
-  slotTextUnlocked: {
-    color: '#FFFFFF',
-  },
-  slotTextLocked: {
-    color: '#64748B',
-  },
   mascotContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 8,
   },
   mascotBubble: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
     marginBottom: 4,
   },
   bubbleText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#FAF7F2',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
 });

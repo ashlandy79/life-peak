@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import { BadgeService } from '../services/BadgeService';
 
 interface TabItem {
@@ -27,6 +27,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   onSelectTab,
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const [hasAlbumBadge, setHasAlbumBadge] = useState(BadgeService.getAlbumBadge());
 
   useEffect(() => {
@@ -51,7 +52,9 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   };
 
   const renderIcon = (key: string, active: boolean) => {
-    const iconColor = active ? '#FAF7F2' : '#7E8B9B';
+    const activeColor = isDark ? colors.textPrimary : colors.brand;
+    const inactiveColor = colors.textSecondary;
+    const iconColor = active ? activeColor : inactiveColor;
     const strokeWidth = active ? '2.2' : '1.8';
 
     switch (key) {
@@ -60,32 +63,9 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
           <Svg width={24} height={24} viewBox="0 0 24 24">
             <Path
               d="M12 3 L2.5 11.5 H6 V20.5 C6 21 6.5 21.5 7 21.5 H10.5 V15.5 H13.5 V21.5 H17 C17.5 21.5 18 21 18 20.5 V11.5 H21.5 Z"
-              fill={active ? '#FAF7F2' : 'none'}
+              fill={active ? (isDark ? 'rgba(244, 241, 233, 0.2)' : 'rgba(36, 68, 92, 0.15)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
-              strokeLinejoin="round"
-            />
-          </Svg>
-        );
-      case 'tasks':
-        return (
-          <Svg width={24} height={24} viewBox="0 0 24 24">
-            <Rect
-              x="4"
-              y="4"
-              width="16"
-              height="16"
-              rx="4"
-              fill={active ? 'rgba(250, 247, 242, 0.15)' : 'none'}
-              stroke={iconColor}
-              strokeWidth={strokeWidth}
-            />
-            <Path
-              d="M8.5 12 L11 14.5 L15.5 9.5"
-              fill="none"
-              stroke={iconColor}
-              strokeWidth={strokeWidth}
-              strokeLinecap="round"
               strokeLinejoin="round"
             />
           </Svg>
@@ -102,14 +82,14 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
             />
             <Path
               d="M6.5 2.5 H20 V21.5 H6.5 C5.1 21.5 4 20.4 4 19 V5 C4 3.6 5.1 2.5 6.5 2.5 Z"
-              fill={active ? 'rgba(250, 247, 242, 0.15)' : 'none'}
+              fill={active ? (isDark ? 'rgba(244, 241, 233, 0.2)' : 'rgba(36, 68, 92, 0.15)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
               strokeLinejoin="round"
             />
             <Path
               d="M11.5 5.5 V10 L13.5 8.5 L15.5 10 V5.5"
-              fill={active ? '#FAF7F2' : 'none'}
+              fill={active ? iconColor : 'none'}
               stroke={iconColor}
               strokeWidth="1.6"
               strokeLinejoin="round"
@@ -123,7 +103,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               cx="12"
               cy="8"
               r="4.2"
-              fill={active ? 'rgba(250, 247, 242, 0.15)' : 'none'}
+              fill={active ? (isDark ? 'rgba(244, 241, 233, 0.2)' : 'rgba(36, 68, 92, 0.15)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
             />
@@ -145,11 +125,18 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
     <View
       style={[
         styles.barContainer,
-        { paddingBottom: Math.max(insets.bottom, 12) },
+        {
+          backgroundColor: isDark ? 'rgba(16, 38, 64, 0.94)' : 'rgba(255, 253, 247, 0.95)',
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(insets.bottom, 12),
+        },
       ]}
     >
       {TABS.map((tab) => {
         const isActive = currentTab === tab.key;
+        const activeTextColor = isDark ? colors.textPrimary : colors.brand;
+        const inactiveTextColor = colors.textSecondary;
+
         return (
           <TouchableOpacity
             key={tab.key}
@@ -160,12 +147,18 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
             <View style={styles.iconWrapper}>
               {renderIcon(tab.key, isActive)}
               {tab.key === 'album' && hasAlbumBadge && (
-                <View style={styles.albumBadge}>
+                <View style={[styles.albumBadge, { borderColor: isDark ? '#102640' : '#FFFDF7' }]}>
                   <Text style={styles.albumBadgeText}>1</Text>
                 </View>
               )}
             </View>
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+            <Text
+              style={[
+                styles.tabLabel,
+                { color: isActive ? activeTextColor : inactiveTextColor },
+                isActive && styles.tabLabelActive,
+              ]}
+            >
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -178,15 +171,13 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 const styles = StyleSheet.create({
   barContainer: {
     flexDirection: 'row',
-    backgroundColor: '#050B16',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
     paddingTop: 8,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 12,
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 10,
   },
   tabButton: {
     flex: 1,
@@ -202,13 +193,11 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#7E8B9B',
     marginTop: 4,
     letterSpacing: 0.3,
   },
   tabLabelActive: {
     fontWeight: '700',
-    color: '#FAF7F2',
   },
   albumBadge: {
     position: 'absolute',
@@ -222,7 +211,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: '#050B16',
     shadowColor: '#EF4444',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.4,

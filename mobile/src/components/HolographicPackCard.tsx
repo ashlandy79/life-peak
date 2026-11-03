@@ -17,11 +17,11 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { colors } from '../theme/colors';
-import { DoodleCat, DoodleSparkle, DoodleStar, DoodlePlanet } from './DoodleDeco';
 import { CardDefinition } from '../types/card';
 import { StaticCardView } from './StaticCardView';
 import { SettingsRepository } from '../services/SettingsRepository';
+import { useTheme } from '../theme/ThemeContext';
+import { componentSizes } from '../theme/tokens';
 
 interface HolographicPackCardProps {
   onOpenPack: () => void;
@@ -47,6 +47,7 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
   sealedCard,
   onPressCard,
 }) => {
+  const { colors, isDark } = useTheme();
   const translateY = useSharedValue(0);
   const tiltDeg = useSharedValue(0);
 
@@ -107,6 +108,15 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
     }
   };
 
+  const btnBg = isDark
+    ? 'rgba(16, 38, 64, 0.88)'
+    : 'rgba(255, 253, 247, 0.92)';
+  const btnBorder = isDark
+    ? 'rgba(101, 189, 242, 0.55)'
+    : 'rgba(214, 174, 114, 0.7)';
+  const btnTextColor = isDark ? '#F4F1E9' : colors.brand;
+  const accentColor = isDark ? colors.holoBlue : colors.gold;
+
   return (
     <View style={styles.cardContainer}>
       {/* Central Floating Element: Sealed Card OR Sealed Foil Pack */}
@@ -132,36 +142,62 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
             />
           )}
           {/* Soft shadow */}
-          <View style={styles.packShadow} />
+          <View
+            style={[
+              styles.packShadow,
+              { backgroundColor: isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(38, 56, 74, 0.18)' },
+            ]}
+          />
         </Animated.View>
       </TouchableOpacity>
 
-      {/* Primary Frosted Glass CTA Button (图1 毛玻璃药丸按钮) */}
+      {/* 主操作毛玻璃药丸按钮: 规范高度 50px, 圆角 25px */}
       <TouchableOpacity
-        style={[styles.ctaButton, { className: 'frosted-pill-btn' } as any]}
+        style={[
+          styles.ctaButton,
+          {
+            backgroundColor: btnBg,
+            borderColor: btnBorder,
+            shadowColor: accentColor,
+          },
+          { className: isDark ? 'frosted-pill-btn-night' : 'frosted-pill-btn-day' } as any,
+        ]}
         onPress={handlePress}
-        activeOpacity={0.85}
+        activeOpacity={0.82}
       >
-        <Text style={styles.ctaSparkle}>✦</Text>
-        <Text style={styles.ctaButtonText}>
+        <Text style={[styles.ctaSparkle, { color: accentColor }]}>✦</Text>
+        <Text style={[styles.ctaButtonText, { color: btnTextColor }]}>
           {isSealedCard ? '查看封印卡片' : '拆开看看'}
         </Text>
-        <Text style={styles.ctaArrow}>→</Text>
+        <Text style={[styles.ctaArrow, { color: accentColor }]}>→</Text>
       </TouchableOpacity>
 
       <style>{`
-        .frosted-pill-btn {
-          backdrop-filter: blur(18px) saturate(180%);
-          -webkit-backdrop-filter: blur(18px) saturate(180%);
-          background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(230, 240, 255, 0.78) 100%) !important;
-          box-shadow: 0 8px 30px rgba(103, 232, 249, 0.32), 0 2px 10px rgba(0, 0, 0, 0.3) !important;
+        .frosted-pill-btn-night {
+          backdrop-filter: blur(16px) saturate(180%);
+          -webkit-backdrop-filter: blur(16px) saturate(180%);
+          box-shadow: 0 8px 24px rgba(101, 189, 242, 0.35), 0 2px 10px rgba(0, 0, 0, 0.4) !important;
           transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.2s ease;
         }
-        .frosted-pill-btn:hover {
+        .frosted-pill-btn-night:hover {
           transform: scale(1.02);
-          box-shadow: 0 10px 36px rgba(103, 232, 249, 0.45), 0 2px 12px rgba(0, 0, 0, 0.35) !important;
+          box-shadow: 0 10px 30px rgba(101, 189, 242, 0.5), 0 2px 12px rgba(0, 0, 0, 0.5) !important;
         }
-        .frosted-pill-btn:active {
+        .frosted-pill-btn-night:active {
+          transform: scale(0.97);
+        }
+
+        .frosted-pill-btn-day {
+          backdrop-filter: blur(16px) saturate(180%);
+          -webkit-backdrop-filter: blur(16px) saturate(180%);
+          box-shadow: 0 8px 20px rgba(214, 174, 114, 0.28), 0 2px 8px rgba(36, 68, 92, 0.12) !important;
+          transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.2s ease;
+        }
+        .frosted-pill-btn-day:hover {
+          transform: scale(1.02);
+          box-shadow: 0 10px 24px rgba(214, 174, 114, 0.4), 0 2px 10px rgba(36, 68, 92, 0.16) !important;
+        }
+        .frosted-pill-btn-day:active {
           transform: scale(0.97);
         }
       `}</style>
@@ -174,8 +210,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     backgroundColor: 'transparent',
-    paddingTop: 8,
-    paddingBottom: 16,
+    paddingTop: 4,
+    paddingBottom: 14,
     position: 'relative',
   },
   touchableCenter: {
@@ -199,41 +235,34 @@ const styles = StyleSheet.create({
     width: PACK_WIDTH * 0.7,
     height: 14,
     borderRadius: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
     zIndex: -1,
   },
   ctaButton: {
+    height: componentSizes.buttonPrimaryHeight, // 严格遵照规范 50 px
+    borderRadius: componentSizes.buttonPrimaryRadius, // 严格遵照规范 25 px
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    paddingVertical: 13,
-    paddingHorizontal: 32,
-    borderRadius: 28,
+    paddingHorizontal: 36,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
-    shadowColor: '#67E8F9',
-    shadowOffset: { width: 0, height: 6 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 8,
-    marginTop: 20,
-    minWidth: 190,
+    shadowRadius: 14,
+    elevation: 6,
+    marginTop: 18,
+    minWidth: 200,
   },
   ctaSparkle: {
-    color: '#18181B',
     fontSize: 15,
     fontWeight: '800',
     marginRight: 8,
   },
   ctaButtonText: {
-    color: '#18181B',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 1.2,
   },
   ctaArrow: {
-    color: '#18181B',
     fontSize: 16,
     fontWeight: '800',
     marginLeft: 8,

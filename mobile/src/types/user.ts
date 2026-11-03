@@ -1,7 +1,10 @@
+export type ThemeMode = 'day' | 'night';
+
 export interface UserSettings {
   reduceMotion: boolean;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  themeMode: ThemeMode;
 }
 
 export interface UserProfile {

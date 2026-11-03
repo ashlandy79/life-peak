@@ -30,6 +30,10 @@ import { PrismBeam } from '../../components/cosmic/PrismBeam';
 import { GroundEnergyRing } from '../../components/cosmic/GroundEnergyRing';
 import { ShinyPillButton } from '../../components/cosmic/ShinyPillButton';
 
+import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
+import { useTheme } from '../../theme/ThemeContext';
+import { componentSizes, typography } from '../../theme/tokens';
+
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const PACK_WIDTH = Math.min(SCREEN_WIDTH * 0.78, 320);
 const PACK_HEIGHT = Math.round(PACK_WIDTH * (924 / 565));
@@ -41,6 +45,7 @@ const SLOT_HEIGHT = Math.max(PACK_HEIGHT, CARD_HEIGHT);
 export default function PackOpeningScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const [tearProgress, setTearProgress] = useState<number>(0);
   const [stage, setStage] = useState<'SEALED' | 'CARD_BACK' | 'REVEALED'>('SEALED');
   const [isFlipping, setIsFlipping] = useState<boolean>(false);
@@ -213,33 +218,36 @@ export default function PackOpeningScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 1. 深色星空基础底图 */}
-      <Image
-        source={require('../../../assets/draw_bg.png')}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-      />
+      {/* 1. 独立全屏双主题背景：严格遵照《背景图片使用规则》，覆盖页面容器，不拉伸 */}
+      <FullscreenThemeBackground />
 
-      {/* 2. 宇宙全景：宽幅对角线虹彩棱镜光束 (图1至图3全程连贯常驻) */}
-      <PrismBeam />
+      {/* 2. 宇宙全景光束与粒子（黑夜模式专属全息特效） */}
+      {isDark && (
+        <>
+          <PrismBeam />
+          <CosmicParticles particleCount={stage === 'REVEALED' ? 55 : 40} />
+          <CosmicBackdropOverlay opacity={stage === 'SEALED' ? 0.85 : 1.0} />
+        </>
+      )}
 
-      {/* 3. 宇宙全景：漂浮星尘粒子与四角菱形星芒 (图1至图3全程连贯常驻) */}
-      <CosmicParticles particleCount={stage === 'REVEALED' ? 55 : 42} />
-
-      {/* 4. 宇宙全景：深空天体轨道环与光束纹理 (图1至图3全程连贯常驻) */}
-      <CosmicBackdropOverlay opacity={stage === 'SEALED' ? 0.9 : 1.0} />
-
-      {/* 5. 顶部状态栏与品牌区（全阶段固定高度基准） */}
+      {/* 3. 顶部状态栏与品牌区（全阶段固定高度基准） */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
         {stage !== 'REVEALED' ? (
-          // 撕包阶段与卡背展示阶段（图1 & 图2）：安全返回按钮
+          // 撕包阶段与卡背展示阶段（图1 & 图2）：安全返回按钮 (触控区域 >= 44x44px)
           <View style={styles.tearTopBar}>
             <TouchableOpacity
-              style={styles.closeButton}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.72)' : 'rgba(255, 253, 247, 0.85)',
+                  borderColor: colors.border,
+                },
+              ]}
               onPress={handleSafeBack}
               activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.closeText}>✕</Text>
+              <Text style={[styles.closeText, { color: colors.textPrimary }]}>✕</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -247,32 +255,51 @@ export default function PackOpeningScreen() {
           <View style={styles.revealTopBar}>
             {/* 左侧：LIFE PACK 手绘气泡 + 日期 */}
             <View style={styles.brandDateGroup}>
-              <View style={styles.brandBubbleRow}>
-                <View style={styles.lifePackBubble}>
-                  <Text style={styles.lifePackText}>LIFE PACK</Text>
+              <View
+                style={[
+                  styles.brandBubbleRow,
+                  {
+                    backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.88)',
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand }]}>
+                  <Text style={[styles.lifePackText, { color: isDark ? '#F4F1E9' : '#FFFFFF' }]}>
+                    LIFE PACK
+                  </Text>
                 </View>
-                <span className="brand-bubble-sparkles">✧ ✧</span>
+                <span className="brand-bubble-sparkles" style={{ color: colors.gold }}>✧ ✧</span>
               </View>
-              <Text style={styles.dateSubtitleText}>{getFormattedDate()}</Text>
+              <Text style={[styles.dateSubtitleText, { color: colors.textSecondary }]}>
+                {getFormattedDate()}
+              </Text>
             </View>
 
             {/* 右侧：新卡片已解锁 / 01 + 小猫手绘 */}
             <View style={styles.unlockGroup}>
               <View style={styles.unlockTextWrapper}>
-                <Text style={styles.unlockText}>新卡片已解锁  /  01</Text>
-                <div className="unlock-underline" />
+                <Text style={[styles.unlockText, { color: colors.textPrimary }]}>
+                  新卡片已解锁  /  01
+                </Text>
+                <div
+                  className="unlock-underline"
+                  style={{
+                    background: `linear-gradient(90deg, ${colors.gold}, transparent)`,
+                  }}
+                />
               </View>
               <View style={styles.catWithSparkles}>
-                <DoodleCat size={26} color="#FAF7F2" />
-                <DoodleSparkle size={10} color="#FDE047" style={styles.catSparkle1} />
-                <DoodleSparkle size={8} color="#67E8F9" style={styles.catSparkle2} />
+                <DoodleCat size={26} color={colors.textPrimary} />
+                <DoodleSparkle size={10} color={colors.gold} style={styles.catSparkle1} />
+                <DoodleSparkle size={8} color={colors.holoBlue} style={styles.catSparkle2} />
               </View>
             </View>
           </View>
         )}
       </View>
 
-      {/* 6. 撕包中提示 Pill (图1 & 图2 阶段：绝对浮动定位，零占用流式高度，保证舞台几何中心全程不动) */}
+      {/* 4. 撕包中提示胶囊 (规范四: 小型胶囊按钮高度 30–34 px，此处 32px，圆角 16px) */}
       {stage !== 'REVEALED' && (
         <View
           style={[
@@ -280,9 +307,17 @@ export default function PackOpeningScreen() {
             { top: Math.max(insets.top, 14) + 54 },
           ]}
         >
-          <View style={styles.instructionPill}>
-            <DoodleSparkle size={16} color="#67E8F9" />
-            <Text style={styles.instructionText}>
+          <View
+            style={[
+              styles.instructionPill,
+              {
+                backgroundColor: isDark ? 'rgba(16, 38, 64, 0.78)' : 'rgba(255, 253, 247, 0.88)',
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <DoodleSparkle size={14} color={colors.gold} />
+            <Text style={[styles.instructionText, { color: colors.textPrimary }]}>
               {tearProgress >= 1
                 ? '卡包已撕开 ✧'
                 : tearProgress > 0
@@ -293,7 +328,7 @@ export default function PackOpeningScreen() {
         </View>
       )}
 
-      {/* 7. 中央舞台区域：卡包与卡片共享严格同一锚点容器 cardAndPackSlot，消除任何位置漂移 */}
+      {/* 5. 中央舞台区域：卡包与卡片共享严格同一锚点容器 cardAndPackSlot，消除任何位置漂移 */}
       <View style={styles.stageArea}>
         <View style={styles.cardAndPackSlot}>
           {/* 常驻中央全息卡片舞台：提前预热挂载，拆包前 opacity: 0 隐形，拆开瞬间平滑淡入 */}
@@ -326,9 +361,11 @@ export default function PackOpeningScreen() {
             {/* 卡片下方全息提示语（绝对定位挂载，完全不挤压卡片流式中心） */}
             {stage === 'REVEALED' && (
               <View style={styles.holoHintRow}>
-                <Text style={styles.holoHintSparkle}>✧</Text>
-                <Text style={styles.holoHintText}>轻触卡片查看全息效果</Text>
-                <Text style={styles.holoHintSparkle}>✧</Text>
+                <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
+                <Text style={[styles.holoHintText, { color: colors.textSecondary }]}>
+                  轻触卡片查看全息效果
+                </Text>
+                <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
               </View>
             )}
           </Animated.View>
@@ -350,7 +387,7 @@ export default function PackOpeningScreen() {
         </View>
       </View>
 
-      {/* 8. 统一高度与垂直基准的底部区域：完全固定尺寸，卡包与卡片垂直中心全程恒定不动 */}
+      {/* 6. 统一高度与垂直基准的底部区域：完全固定尺寸，卡包与卡片垂直中心全程恒定不动 */}
       <View
         style={[
           styles.bottomFixedContainer,
@@ -358,55 +395,57 @@ export default function PackOpeningScreen() {
         ]}
       >
         {stage !== 'REVEALED' ? (
+          /* 图3 02 撕卡页底部规范文案：“每一次撕开，都是新的故事。” */
           <View style={styles.preRevealContent}>
-            <Text style={styles.preRevealQuoteLine1}>今天也没啥事。</Text>
+            <Text style={[styles.preRevealQuoteLine1, { color: colors.textPrimary }]}>
+              每一次撕开，
+            </Text>
             <View style={styles.preRevealQuoteRow}>
-              <Text style={styles.preRevealQuoteLine2}>那就抽一张吧。</Text>
-              <Text style={styles.quoteSparkle}>✧</Text>
-              <View style={styles.preRevealLine} />
+              <Text style={[styles.preRevealQuoteLine2, { color: colors.textPrimary }]}>
+                都是新的故事。
+              </Text>
+              <Text style={[styles.quoteSparkle, { color: colors.gold }]}>✧</Text>
             </View>
             <View style={styles.preRevealCatCorner}>
-              <DoodleCat size={32} color="#CBD5E1" />
-              <Text style={styles.lifePackTinyText}>LIFE PACK</Text>
+              <DoodleCat size={32} color={colors.textSecondary} />
             </View>
           </View>
         ) : (
           <Animated.View style={[styles.bottomRevealArea, animatedControlsStyle]}>
-            {/* 主按钮：收下这张卡 -> */}
-            <ShinyPillButton
-              label="收下这张卡 →"
+            {/* 主按钮：收下这张卡 -> (规范主按钮: 高度 50px, 圆角 25px) */}
+            <TouchableOpacity
+              style={[
+                styles.mainActionBtnPill,
+                {
+                  backgroundColor: isDark ? '#163E70' : '#24445C',
+                  borderColor: isDark ? 'rgba(101, 189, 242, 0.45)' : 'rgba(214, 174, 114, 0.45)',
+                  shadowColor: isDark ? colors.holoBlue : colors.gold,
+                },
+              ]}
               onPress={handleAcceptCard}
-              style={styles.mainActionBtn}
-            />
+              activeOpacity={0.82}
+            >
+              <Text style={[styles.mainActionBtnText, { color: '#FAF7F2' }]}>
+                收下这张卡 →
+              </Text>
+            </TouchableOpacity>
 
-            {/* 次级链接：再抽一张 */}
+            {/* 次级按钮：再抽一张 (规范次按钮: 高度 46px, 圆角 23px) */}
             <TouchableOpacity
               onPress={handleDrawAgain}
               activeOpacity={0.75}
-              style={styles.albumLinkBtn}
+              style={[
+                styles.secondaryDrawBtn,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
+                },
+              ]}
             >
-              <Text style={styles.albumLinkText}>再抽一张</Text>
-              <div className="album-link-underline" />
+              <Text style={[styles.secondaryDrawBtnText, { color: colors.textPrimary }]}>
+                再抽一张
+              </Text>
             </TouchableOpacity>
-
-            {/* 底部角落装饰 */}
-            <View style={styles.footerCornerGroup} pointerEvents="none">
-              {/* 左下小猫咪涂鸦 */}
-              <View style={styles.footerLeftCat}>
-                <DoodleCat size={28} color="#CBD5E1" />
-                <DoodleSparkle size={10} color="#FDE047" style={{ position: 'absolute', top: -4, right: -6 }} />
-              </View>
-
-              {/* 右下生活寄语 */}
-              <View style={styles.footerRightQuote}>
-                <Text style={styles.footerQuoteLine}>一张卡</Text>
-                <Text style={styles.footerQuoteLine}>就是一次</Text>
-                <View style={styles.quoteLastRow}>
-                  <Text style={styles.footerQuoteLine}>小小的出发。</Text>
-                  <Text style={styles.quoteSparkle}>✧</Text>
-                </View>
-              </View>
-            </View>
           </Animated.View>
         )}
       </View>
@@ -733,6 +772,39 @@ const styles = StyleSheet.create({
   },
   mainActionBtn: {
     marginBottom: 14,
+  },
+  mainActionBtnPill: {
+    height: componentSizes.buttonPrimaryHeight, // 严格规范 50 px
+    borderRadius: componentSizes.buttonPrimaryRadius, // 严格规范 25 px
+    paddingHorizontal: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    minWidth: 220,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  mainActionBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  secondaryDrawBtn: {
+    height: componentSizes.buttonSecondaryHeight, // 严格规范 46 px
+    borderRadius: componentSizes.buttonSecondaryRadius, // 严格规范 23 px
+    paddingHorizontal: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.2,
+    marginTop: 10,
+    minWidth: 160,
+  },
+  secondaryDrawBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.8,
   },
   albumLinkBtn: {
     alignItems: 'center',

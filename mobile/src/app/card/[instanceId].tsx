@@ -26,6 +26,8 @@ import { renderPolaroidTexture } from '../../utils/renderPolaroidTexture';
 import { PolaroidEditModal } from '../../components/PolaroidEditModal';
 import { SharePosterModal } from '../../components/SharePosterModal';
 import { SettingsRepository } from '../../services/SettingsRepository';
+import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
+import { useTheme } from '../../theme/ThemeContext';
 import type { CardRarityTier } from '../../core/tcgTypes';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -34,6 +36,7 @@ const CARD_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 345);
 export default function CardDetailCosmicScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const { instanceId, from } = useLocalSearchParams<{ instanceId: string; from?: string }>();
   const isFromAlbum = from === 'album';
 
@@ -257,55 +260,77 @@ export default function CardDetailCosmicScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 1. 深色星空基础底图 */}
-      <Image
-        source={require('../../../assets/draw_bg.png')}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-      />
+      {/* 1. 独立全屏双主题背景 */}
+      <FullscreenThemeBackground />
 
-      {/* 2. 宇宙揭晓页：宽幅对角线虹彩棱镜光束 (Prism Beam) */}
-      <PrismBeam />
+      {/* 2. 宇宙揭晓页光效与星尘粒子 (黑夜模式专属) */}
+      {isDark && (
+        <>
+          <PrismBeam />
+          <CosmicParticles particleCount={55} />
+        </>
+      )}
 
-      {/* 3. 宇宙揭晓页：漂浮星尘粒子与四角菱形星芒 (Cosmic Particles) */}
-      <CosmicParticles particleCount={55} />
-
-      {/* 4. 顶部状态栏与品牌区 (1:1 复刻设计稿) */}
+      {/* 3. 顶部状态栏与品牌区 (1:1 复刻设计稿) */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
         <View style={styles.revealTopBar}>
           {/* 左侧：返回按钮 + LIFE PACK 手绘气泡 + 日期 */}
           <View style={styles.leftNavGroup}>
             <TouchableOpacity
-              style={styles.closeButton}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.72)' : 'rgba(255, 253, 247, 0.85)',
+                  borderColor: colors.border,
+                },
+              ]}
               onPress={handleSafeBack}
               activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.closeText}>←</Text>
+              <Text style={[styles.closeText, { color: colors.textPrimary }]}>←</Text>
             </TouchableOpacity>
 
             <View style={styles.brandDateGroup}>
-              <View style={styles.brandBubbleRow}>
-                <View style={styles.lifePackBubble}>
-                  <Text style={styles.lifePackText}>LIFE PACK</Text>
+              <View
+                style={[
+                  styles.brandBubbleRow,
+                  {
+                    backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.88)',
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand }]}>
+                  <Text style={[styles.lifePackText, { color: isDark ? '#F4F1E9' : '#FFFFFF' }]}>
+                    LIFE PACK
+                  </Text>
                 </View>
-                <span className="brand-bubble-sparkles">✧ ✧</span>
+                <span className="brand-bubble-sparkles" style={{ color: colors.gold }}>✧ ✧</span>
               </View>
-              <Text style={styles.dateSubtitleText}>{getFormattedDate()}</Text>
+              <Text style={[styles.dateSubtitleText, { color: colors.textSecondary }]}>
+                {getFormattedDate()}
+              </Text>
             </View>
           </View>
 
           {/* 右侧：卡片状态 / 01 + 小猫手绘 */}
           <View style={styles.unlockGroup}>
             <View style={styles.unlockTextWrapper}>
-              <Text style={styles.unlockText}>
+              <Text style={[styles.unlockText, { color: colors.textPrimary }]}>
                 {isFromAlbum ? '卡片珍藏鉴赏' : isSealedState ? '封印中的奇遇' : '已解封纪念'}
               </Text>
-              <div className="unlock-underline" />
+              <div
+                className="unlock-underline"
+                style={{
+                  background: `linear-gradient(90deg, ${colors.gold}, transparent)`,
+                }}
+              />
             </View>
             <View style={styles.catWithSparkles}>
-              <DoodleCat size={26} color="#FAF7F2" />
-              <DoodleSparkle size={10} color="#FDE047" style={styles.catSparkle1} />
-              <DoodleSparkle size={8} color="#67E8F9" style={styles.catSparkle2} />
+              <DoodleCat size={26} color={colors.textPrimary} />
+              <DoodleSparkle size={10} color={colors.gold} style={styles.catSparkle1} />
+              <DoodleSparkle size={8} color={colors.holoBlue} style={styles.catSparkle2} />
             </View>
           </View>
         </View>

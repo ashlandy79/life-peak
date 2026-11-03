@@ -17,6 +17,8 @@ import { CollectionRepository } from '../../services/CollectionRepository';
 import { CardDefinition, UserCardInstance } from '../../types/card';
 import { DoodleSparkle, DoodleCat } from '../../components/DoodleDeco';
 import { CosmicParticles } from '../../components/cosmic/CosmicParticles';
+import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
+import { useTheme } from '../../theme/ThemeContext';
 import { MOCK_CARDS } from '../../data/mockCards';
 
 const { width: WINDOW_WIDTH } = Dimensions.get('window');
@@ -47,6 +49,7 @@ const CATEGORY_DIMENSIONS: { key: CategoryDimension; label: string }[] = [
 export default function AlbumScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
 
   const [topTab, setTopTab] = useState<TopNavTab>('album');
   const [viewMode, setViewMode] = useState<'timeline' | 'grid'>('timeline');
@@ -220,15 +223,11 @@ export default function AlbumScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 1. 深色星空基础底图 */}
-      <Image
-        source={require('../../../assets/draw_bg.png')}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-      />
+      {/* 1. 独立全屏双主题背景：白天手账水彩 / 黑夜深邃星空 */}
+      <FullscreenThemeBackground />
 
-      {/* 2. Twinkling cosmic particles */}
-      <CosmicParticles particleCount={36} />
+      {/* 2. Twinkling cosmic particles (黑夜模式专属) */}
+      {isDark && <CosmicParticles particleCount={36} />}
 
       {/* 3. Main Scrollable Container */}
       <ScrollView
@@ -246,39 +245,75 @@ export default function AlbumScreen() {
           {/* Header Bar (图4 大标题卡册 + 寄语 + 右侧星芒) */}
           <View style={styles.headerBar}>
             <View style={styles.headerTitleGroup}>
-              <Text style={styles.albumMainTitle}>卡册</Text>
-              <Text style={styles.albumSubtitle}>收藏每一个值得纪念的瞬间</Text>
+              <Text style={[styles.albumMainTitle, { color: colors.textPrimary }]}>卡册</Text>
+              <Text style={[styles.albumSubtitle, { color: colors.textSecondary }]}>收藏每一个值得纪念的瞬间</Text>
             </View>
 
             <View style={styles.headerRightSparkle}>
-              <Text style={styles.bigSparkleIcon}>✦</Text>
+              <Text style={[styles.bigSparkleIcon, { color: colors.gold }]}>✦</Text>
             </View>
           </View>
 
           {/* Mode Switcher: 漫游时光 (探探式时间线) vs 网格图鉴 (3列展示) */}
-          <View style={styles.modeSwitchRow}>
+          <View
+            style={[
+              styles.modeSwitchRow,
+              {
+                backgroundColor: isDark ? 'rgba(16, 38, 64, 0.65)' : 'rgba(255, 253, 247, 0.85)',
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <TouchableOpacity
-              style={[styles.modeSwitchBtn, viewMode === 'timeline' && styles.modeSwitchBtnActive]}
+              style={[
+                styles.modeSwitchBtn,
+                viewMode === 'timeline' && {
+                  backgroundColor: isDark ? colors.holoBlue : colors.brand,
+                },
+              ]}
               onPress={() => {
                 triggerHaptic();
                 setViewMode('timeline');
               }}
               activeOpacity={0.8}
             >
-              <Text style={[styles.modeSwitchText, viewMode === 'timeline' && styles.modeSwitchTextActive]}>
+              <Text
+                style={[
+                  styles.modeSwitchText,
+                  { color: colors.textSecondary },
+                  viewMode === 'timeline' && {
+                    color: isDark ? '#061326' : '#FFFDF7',
+                    fontWeight: '800',
+                  },
+                ]}
+              >
                 🎴 漫游时光
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.modeSwitchBtn, viewMode === 'grid' && styles.modeSwitchBtnActive]}
+              style={[
+                styles.modeSwitchBtn,
+                viewMode === 'grid' && {
+                  backgroundColor: isDark ? colors.holoBlue : colors.brand,
+                },
+              ]}
               onPress={() => {
                 triggerHaptic();
                 setViewMode('grid');
               }}
               activeOpacity={0.8}
             >
-              <Text style={[styles.modeSwitchText, viewMode === 'grid' && styles.modeSwitchTextActive]}>
+              <Text
+                style={[
+                  styles.modeSwitchText,
+                  { color: colors.textSecondary },
+                  viewMode === 'grid' && {
+                    color: isDark ? '#061326' : '#FFFDF7',
+                    fontWeight: '800',
+                  },
+                ]}
+              >
                 ⊞ 网格图鉴
               </Text>
             </TouchableOpacity>
@@ -458,7 +493,13 @@ export default function AlbumScreen() {
             <View style={styles.gridModeContainer}>
               {/* Featured Showcase Banner (图4 本期精选 3D玻璃钟罩展台) */}
               <TouchableOpacity
-                style={styles.showcaseBanner}
+                style={[
+                  styles.showcaseBanner,
+                  {
+                    backgroundColor: isDark ? 'rgba(16, 38, 64, 0.82)' : 'rgba(255, 253, 247, 0.92)',
+                    borderColor: isDark ? 'rgba(101, 189, 242, 0.28)' : colors.border,
+                  },
+                ]}
                 onPress={handleBannerPress}
                 activeOpacity={0.88}
               >
@@ -473,114 +514,109 @@ export default function AlbumScreen() {
 
                 {/* 右侧：本期精选 / 夜间漫步 / 标签 / 诗意寄语 / 查看详情 */}
                 <View style={styles.showcaseRight}>
-                  <Text style={styles.showcaseTopTag}>本期精选</Text>
-                  <Text style={styles.showcaseCardTitle}>夜间漫步</Text>
+                  <Text style={[styles.showcaseTopTag, { color: colors.textSecondary }]}>本期精选</Text>
+                  <Text style={[styles.showcaseCardTitle, { color: colors.textPrimary }]}>夜间漫步</Text>
 
                   <View style={styles.showcasePillRow}>
-                    <View style={styles.pillGold}>
-                      <Text style={styles.pillGoldText}>限定</Text>
+                    <View style={[styles.pillGold, { borderColor: colors.gold }]}>
+                      <Text style={[styles.pillGoldText, { color: colors.gold }]}>限定</Text>
                     </View>
-                    <View style={styles.pillDark}>
-                      <Text style={styles.pillDarkText}>SSR</Text>
+                    <View
+                      style={[
+                        styles.pillDark,
+                        {
+                          backgroundColor: isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(36, 68, 92, 0.08)',
+                          borderColor: isDark ? '#64748B' : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.pillDarkText,
+                          { color: isDark ? '#E2E8F0' : colors.brand },
+                        ]}
+                      >
+                        SSR
+                      </Text>
                     </View>
                   </View>
 
-                  <Text style={styles.showcaseQuoteText}>
+                  <Text style={[styles.showcaseQuoteText, { color: colors.textSecondary }]}>
                     在星光下，{'\n'}把所有的烦恼{'\n'}都变成星星。
                   </Text>
 
-                  <View style={styles.showcaseActionBtn}>
-                    <Text style={styles.showcaseActionBtnText}>查看详情 →</Text>
+                  <View
+                    style={[
+                      styles.showcaseActionBtn,
+                      {
+                        backgroundColor: isDark ? 'rgba(101, 189, 242, 0.14)' : 'rgba(36, 68, 92, 0.08)',
+                        borderColor: isDark ? colors.holoBlue : colors.brand,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.showcaseActionBtnText,
+                        { color: isDark ? colors.holoBlue : colors.brand },
+                      ]}
+                    >
+                      查看详情 →
+                    </Text>
                   </View>
                 </View>
               </TouchableOpacity>
 
               {/* Filter Pills (图4 4个圆角胶囊药丸：全部 / 已收集 / 未收集 / 稀有) */}
               <View style={styles.filterRow}>
-                <TouchableOpacity
-                  style={[styles.filterPill, filter === 'ALL' && styles.filterPillActive]}
-                  onPress={() => {
-                    triggerHaptic();
-                    setFilter('ALL');
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.filterPillText,
-                      filter === 'ALL' && styles.filterPillTextActive,
-                    ]}
-                  >
-                    全部 ({totalCount})
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.filterPill,
-                    filter === 'COLLECTED' && styles.filterPillActive,
-                  ]}
-                  onPress={() => {
-                    triggerHaptic();
-                    setFilter('COLLECTED');
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.filterPillText,
-                      filter === 'COLLECTED' && styles.filterPillTextActive,
-                    ]}
-                  >
-                    已收集 ({collectedCount})
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.filterPill,
-                    filter === 'UNCOLLECTED' && styles.filterPillActive,
-                  ]}
-                  onPress={() => {
-                    triggerHaptic();
-                    setFilter('UNCOLLECTED');
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.filterPillText,
-                      filter === 'UNCOLLECTED' && styles.filterPillTextActive,
-                    ]}
-                  >
-                    未收集 ({uncollectedCount})
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.filterPill, filter === 'RARE' && styles.filterPillActive]}
-                  onPress={() => {
-                    triggerHaptic();
-                    setFilter('RARE');
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.filterPillText,
-                      filter === 'RARE' && styles.filterPillTextActive,
-                    ]}
-                  >
-                    稀有 ({rareCount})
-                  </Text>
-                </TouchableOpacity>
+                {[
+                  { key: 'ALL', label: `全部 (${totalCount})` },
+                  { key: 'COLLECTED', label: `已收集 (${collectedCount})` },
+                  { key: 'UNCOLLECTED', label: `未收集 (${uncollectedCount})` },
+                  { key: 'RARE', label: `稀有 (${rareCount})` },
+                ].map((item) => {
+                  const isActive = filter === item.key;
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={[
+                        styles.filterPill,
+                        {
+                          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 253, 247, 0.85)',
+                          borderColor: colors.border,
+                        },
+                        isActive && {
+                          backgroundColor: isDark ? colors.textPrimary : colors.brand,
+                          borderColor: isDark ? colors.textPrimary : colors.brand,
+                        },
+                      ]}
+                      onPress={() => {
+                        triggerHaptic();
+                        setFilter(item.key as FilterType);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.filterPillText,
+                          { color: colors.textSecondary },
+                          isActive && {
+                            color: isDark ? '#102640' : '#FFFDF7',
+                            fontWeight: '800',
+                          },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
               {/* 3-Column Card Grid (图4 大卡片 + 彩虹全息边框 + 底部居中编号与标题) */}
               {filteredCards.length === 0 ? (
                 <View style={styles.emptyDeckBox}>
-                  <Text style={styles.emptyDeckText}>✦ 暂无符合条件的卡片 ✦</Text>
-                  <Text style={styles.emptyDeckSub}>切换筛选药丸或前往首页开启今日奇遇卡包吧</Text>
+                  <Text style={[styles.emptyDeckText, { color: colors.textPrimary }]}>✦ 暂无符合条件的卡片 ✦</Text>
+                  <Text style={[styles.emptyDeckSub, { color: colors.textSecondary }]}>切换筛选药丸或前往首页开启今日奇遇卡包吧</Text>
                 </View>
               ) : (
                 <View style={styles.gridContainer}>
@@ -602,7 +638,12 @@ export default function AlbumScreen() {
                         <View
                           style={[
                             styles.cardBorderFrame,
-                            { width: cardWidth, height: cardHeight },
+                            {
+                              width: cardWidth,
+                              height: cardHeight,
+                              backgroundColor: isDark ? '#102640' : '#FFFDF7',
+                              borderColor: isDark ? 'rgba(101, 189, 242, 0.35)' : 'rgba(217, 203, 183, 0.8)',
+                            },
                           ]}
                         >
                           {/* Thumbnail Artwork with safe fallback */}
@@ -618,10 +659,10 @@ export default function AlbumScreen() {
 
                         {/* 图4 底部信息排版：上方微缩卡号 #027，下方卡名 */}
                         <View style={styles.cardBottomMeta}>
-                          <Text style={styles.cardCodeBottomText}>
+                          <Text style={[styles.cardCodeBottomText, { color: colors.textSecondary }]}>
                             {card.cardCode || `#0${idx + 1}`}
                           </Text>
-                          <Text style={styles.cardTitleBottomText} numberOfLines={1}>
+                          <Text style={[styles.cardTitleBottomText, { color: colors.textPrimary }]} numberOfLines={1}>
                             {card.title || '神秘奇遇'}
                           </Text>
                         </View>
@@ -655,7 +696,7 @@ export default function AlbumScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#060C17',
+    backgroundColor: 'transparent',
   },
   scroll: {
     flex: 1,

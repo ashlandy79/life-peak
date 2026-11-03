@@ -15,6 +15,7 @@ import { HolographicPackCard } from '../../components/HolographicPackCard';
 import { DailyTasksPanel } from '../../components/DailyTasksPanel';
 import { PuzzlePreviewPanel } from '../../components/PuzzlePreviewPanel';
 import { FlyingStarToAlbum } from '../../components/FlyingStarToAlbum';
+import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { TaskRepository } from '../../services/TaskRepository';
 import { PackRepository } from '../../services/PackRepository';
 import { CollectionRepository } from '../../services/CollectionRepository';
@@ -23,11 +24,14 @@ import { BadgeService } from '../../services/BadgeService';
 import { TaskItem, PuzzleState } from '../../types/task';
 import { PackDefinition } from '../../types/pack';
 import { CardDefinition, UserCardInstance } from '../../types/card';
-import { colors } from '../../theme/colors';
+import { useTheme } from '../../theme/ThemeContext';
+import { componentSizes, typography } from '../../theme/tokens';
 
 export default function HomeScreen() {
   const router = useRouter();
   const searchParams = useLocalSearchParams<{ flyStar?: string }>();
+  const { colors, isDark } = useTheme();
+
   const [pack, setPack] = useState<PackDefinition | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [puzzleState, setPuzzleState] = useState<PuzzleState | null>(null);
@@ -116,29 +120,19 @@ export default function HomeScreen() {
   const handleFlyingStarComplete = () => {
     setShowFlyingStar(false);
     BadgeService.setAlbumBadge(true);
-    // Clear the flyStar query parameter without re-rendering or navigating away
     router.setParams({ flyStar: undefined } as any);
   };
 
   return (
     <View style={styles.screen}>
-      {/* 1. 首页上半部分背景：图2 深空宇宙轨道与水面涟漪 (仅占约1/2位置) */}
-      <View style={styles.cosmicTopBgContainer}>
-        <Image
-          source={require('../../../assets/home_cosmic_bg.jpg')}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          contentPosition="top center"
-        />
-        {/* 底部平滑渐变过度至下半部分深蓝色底色 */}
-        <div className="cosmic-bg-fade-mask" />
-      </View>
+      {/* 1. 独立全屏背景：严格按照《背景图片使用规则》覆盖全屏容器，不烘焙前景 */}
+      <FullscreenThemeBackground />
 
-      {/* 2. 顶部手绘品牌与日期状态栏 */}
+      {/* 2. 顶部手绘品牌与日期状态栏 (适配安全区) */}
       <BrandHeader
-        dateText="9月20日 星期日"
+        dateText="10月27日 星期二"
         onPressNotification={() => {
-          Alert.alert('每日奇遇提醒', '今天还有 2 个微习惯小事未完成，卡包等待开启！');
+          Alert.alert('每日奇遇提醒', '今天还有微习惯小事未完成，卡包等待开启！');
         }}
       />
 
@@ -150,11 +144,11 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#67E8F9"
+            tintColor={colors.holoBlue}
           />
         }
       >
-        {/* Main Central Card: switches dynamically between unopened foil pack & sealed card */}
+        {/* 3. 中间区域：居中卡包与毛玻璃操作区域 */}
         <HolographicPackCard
           onOpenPack={handleOpenPack}
           packImage={pack?.sealedImage}
@@ -165,7 +159,7 @@ export default function HomeScreen() {
           onPressCard={handlePressSealedCard}
         />
 
-        {/* Daily Tasks Panel */}
+        {/* 4. 每日小事任务面板 (左右 20px 边距，圆角 22px) */}
         <DailyTasksPanel
           tasks={tasks}
           onToggleTask={handleToggleTask}
@@ -179,7 +173,7 @@ export default function HomeScreen() {
           }}
         />
 
-        {/* Puzzle Progress Preview Panel */}
+        {/* 5. 今日拼图进度预览 */}
         {puzzleState && (
           <PuzzlePreviewPanel
             puzzleState={puzzleState}
@@ -187,13 +181,27 @@ export default function HomeScreen() {
           />
         )}
 
-        {/* 今日抽卡快捷长条卡片 (图3 快捷入口) */}
+        {/* 6. 今日抽卡快捷入口长条 (圆角 18px，左右 20px) */}
         <TouchableOpacity
-          style={styles.todayDrawBanner}
+          style={[
+            styles.todayDrawBanner,
+            {
+              backgroundColor: isDark
+                ? 'rgba(16, 38, 64, 0.88)'
+                : 'rgba(255, 253, 247, 0.92)',
+              borderColor: colors.border,
+              marginHorizontal: componentSizes.pageHorizontalPadding, // 20 px
+            },
+          ]}
           onPress={handleOpenPack}
           activeOpacity={0.85}
         >
-          <View style={styles.todayDrawLeft}>
+          <View
+            style={[
+              styles.todayDrawLeft,
+              { borderColor: colors.gold },
+            ]}
+          >
             <Image
               source={require('../../../assets/today_draw_minicard.png')}
               style={styles.todayDrawMiniCard}
@@ -201,11 +209,27 @@ export default function HomeScreen() {
             />
           </View>
           <View style={styles.todayDrawContent}>
-            <Text style={styles.todayDrawTitle}>今日抽卡</Text>
-            <Text style={styles.todayDrawSubtitle}>让生活成为一种收藏</Text>
+            <Text style={[styles.todayDrawTitle, { color: colors.textPrimary }]}>
+              今日抽卡
+            </Text>
+            <Text style={[styles.todayDrawSubtitle, { color: colors.textSecondary }]}>
+              让生活成为一种收藏
+            </Text>
           </View>
-          <View style={styles.todayDrawArrowBtn}>
-            <Text style={styles.todayDrawArrow}>›</Text>
+          <View
+            style={[
+              styles.todayDrawArrowBtn,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(255, 255, 255, 0.08)'
+                  : 'rgba(36, 68, 92, 0.08)',
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.todayDrawArrow, { color: colors.textPrimary }]}>
+              ›
+            </Text>
           </View>
         </TouchableOpacity>
       </ScrollView>
@@ -214,22 +238,6 @@ export default function HomeScreen() {
       {showFlyingStar && (
         <FlyingStarToAlbum onComplete={handleFlyingStarComplete} />
       )}
-
-      {/* 渐变遮罩动画与微光 */}
-      <style>{`
-        .cosmic-bg-fade-mask {
-          position: absolute;
-          inset: 0;
-          pointer-events: none;
-          background: linear-gradient(
-            180deg,
-            rgba(6, 12, 23, 0) 0%,
-            rgba(6, 12, 23, 0) 65%,
-            rgba(6, 12, 23, 0.75) 88%,
-            #060c17 100%
-          );
-        }
-      `}</style>
     </View>
   );
 }
@@ -237,43 +245,30 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#060C17',
     overflow: 'hidden',
     position: 'relative',
-  },
-  cosmicTopBgContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '52%',
-    overflow: 'hidden',
-    zIndex: 0,
   },
   scrollView: {
     flex: 1,
     zIndex: 10,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 36,
   },
   todayDrawBanner: {
-    marginHorizontal: 16,
-    marginTop: 4,
+    marginTop: 2,
     marginBottom: 20,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 18,
-    backgroundColor: 'rgba(13, 23, 42, 0.88)',
+    borderRadius: componentSizes.cardRadius, // 16–18 px
     borderWidth: 1.2,
-    borderColor: 'rgba(103, 232, 249, 0.22)',
     flexDirection: 'row',
     alignItems: 'center',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 3,
   },
   todayDrawLeft: {
     width: 44,
@@ -281,11 +276,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: 'rgba(253, 224, 71, 0.6)',
-    shadowColor: '#FDE047',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 6,
   },
   todayDrawMiniCard: {
     width: '100%',
@@ -296,29 +286,24 @@ const styles = StyleSheet.create({
     marginLeft: 14,
   },
   todayDrawTitle: {
-    color: '#FAF7F2',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   todayDrawSubtitle: {
-    color: '#94A3B8',
     fontSize: 12,
-    marginTop: 3,
-    letterSpacing: 0.3,
+    marginTop: 2,
+    letterSpacing: 0.2,
   },
   todayDrawArrowBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   todayDrawArrow: {
-    color: '#E2E8F0',
     fontSize: 20,
     fontWeight: '700',
     marginTop: -2,
