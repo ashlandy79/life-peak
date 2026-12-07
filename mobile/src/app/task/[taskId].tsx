@@ -14,12 +14,14 @@ import { TaskRepository } from '../../services/TaskRepository';
 import { CardRepository } from '../../services/CardRepository';
 import { TaskItem } from '../../types/task';
 import { CardDefinition } from '../../types/card';
-import { colors } from '../../theme/colors';
+import { useTheme } from '../../theme/ThemeContext';
+import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { DoodleSparkle, DoodlePuzzlePiece } from '../../components/DoodleDeco';
 
 export default function TaskDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
   const { taskId } = useLocalSearchParams<{ taskId: string }>();
 
   const [task, setTask] = useState<TaskItem | null>(null);
@@ -56,16 +58,19 @@ export default function TaskDetailScreen() {
 
     if (task.status !== 'COMPLETED') {
       router.push({
-        pathname: `/task/complete/temp-${task.id}` as any,
+        pathname: `/task/complete/${task.associatedCardId || `task-${task.id}`}` as any,
         params: { title: task.title },
       });
     }
   };
 
+  const panelBg = isDark ? 'rgba(17, 19, 27, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+
   if (!task) {
     return (
-      <View style={[styles.screen, styles.center]}>
-        <Text style={styles.loadingText}>任务加载中...</Text>
+      <View style={[styles.screen, styles.center, { backgroundColor: colors.bg }]}>
+        <FullscreenThemeBackground />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>任务加载中...</Text>
       </View>
     );
   }
@@ -73,15 +78,16 @@ export default function TaskDetailScreen() {
   const isDone = task.status === 'COMPLETED';
 
   return (
-    <View style={[styles.screen, { paddingTop: Math.max(insets.top, 16) }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: Math.max(insets.top, 16) }]}>
+      <FullscreenThemeBackground />
       {/* Top Bar */}
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
           activeOpacity={0.7}
         >
-          <Text style={styles.backButtonText}>← 返回</Text>
+          <Text style={[styles.backButtonText, { color: colors.textPrimary }]}>← 返回</Text>
         </TouchableOpacity>
       </View>
 
@@ -91,55 +97,68 @@ export default function TaskDetailScreen() {
       >
         {/* Category & Duration */}
         <View style={styles.metaRow}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{task.categoryLabel}</Text>
+          <View style={[styles.badge, { backgroundColor: isDark ? 'rgba(124, 232, 255, 0.14)' : 'rgba(14, 165, 233, 0.12)' }]}>
+            <Text style={[styles.badgeText, { color: colors.holoBlue }]}>{task.categoryLabel}</Text>
           </View>
-          <Text style={styles.durationText}>预计用时：{task.durationMinutes} 分钟</Text>
+          <Text style={[styles.durationText, { color: colors.textSecondary }]}>预计用时：{task.durationMinutes} 分钟</Text>
         </View>
 
         {/* Title */}
-        <Text style={styles.title}>{task.title}</Text>
-        {task.subtitle && <Text style={styles.subtitle}>{task.subtitle}</Text>}
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{task.title}</Text>
+        {task.subtitle && <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{task.subtitle}</Text>}
 
         {/* Description Card */}
-        <View style={styles.descCard}>
-          <Text style={styles.descLabel}>体验指引</Text>
-          <Text style={styles.descText}>{task.description}</Text>
+        <View style={[styles.descCard, { backgroundColor: panelBg, borderColor: colors.border }]}>
+          <Text style={[styles.descLabel, { color: colors.gold }]}>体验指引</Text>
+          <Text style={[styles.descText, { color: colors.textPrimary }]}>{task.description}</Text>
         </View>
 
         {/* Reward Card */}
-        <View style={styles.rewardCard}>
+        <View style={[styles.rewardCard, { backgroundColor: panelBg, borderColor: colors.border }]}>
           <View style={styles.rewardHeader}>
-            <DoodlePuzzlePiece size={18} color={colors.bronze} filled />
-            <Text style={styles.rewardTitle}>完成奖励</Text>
+            <DoodlePuzzlePiece size={18} color={colors.gold} filled />
+            <Text style={[styles.rewardTitle, { color: colors.textPrimary }]}>完成奖励</Text>
           </View>
-          <Text style={styles.rewardDesc}>
+          <Text style={[styles.rewardDesc, { color: colors.textSecondary }]}>
             今日拼图片段 +1。记录完全自愿，即使不写手账也可以直接收获拼图与卡片。
           </Text>
         </View>
 
         {/* Associated Card preview if any */}
         {associatedCard && (
-          <View style={styles.associatedCardBox}>
+          <TouchableOpacity
+            onPress={() => router.push(`/card/${associatedCard.id}` as any)}
+            activeOpacity={0.82}
+            style={[styles.associatedCardBox, { backgroundColor: panelBg, borderColor: colors.border }]}
+          >
             <View style={styles.associatedHeader}>
-              <DoodleSparkle size={16} color={colors.moss} />
-              <Text style={styles.associatedLabel}>关联限定卡片</Text>
+              <DoodleSparkle size={16} color={colors.holoBlue} />
+              <Text style={[styles.associatedLabel, { color: colors.holoBlue }]}>关联限定卡片 · 点击鉴赏</Text>
             </View>
-            <Text style={styles.associatedCardTitle}>
+            <Text style={[styles.associatedCardTitle, { color: colors.textPrimary }]}>
               {associatedCard.cardCode} · {associatedCard.title}
             </Text>
-          </View>
+          </TouchableOpacity>
         )}
       </ScrollView>
 
       {/* Action Footer */}
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+      <View style={[styles.footer, { backgroundColor: panelBg, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 20) }]}>
         <TouchableOpacity
-          style={[styles.primaryButton, isDone && styles.primaryButtonDone]}
+          style={[
+            styles.primaryButton,
+            { backgroundColor: isDark ? '#F4F6FA' : '#0D1017' },
+            isDone && { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(13,16,23,0.08)' },
+          ]}
           onPress={handleToggleComplete}
           activeOpacity={0.85}
         >
-          <Text style={[styles.buttonText, isDone && styles.buttonTextDone]}>
+          <Text
+            style={[
+              styles.buttonText,
+              { color: isDone ? colors.gold : isDark ? '#08090D' : '#F4F6FA' },
+            ]}
+          >
             {isDone ? '已完成这个小事 ✓' : '标记已完成体验 →'}
           </Text>
         </TouchableOpacity>
@@ -151,7 +170,7 @@ export default function TaskDetailScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.paper,
+    position: 'relative',
   },
   center: {
     alignItems: 'center',
@@ -159,7 +178,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14,
-    color: colors.inkMuted,
   },
   topBar: {
     paddingHorizontal: 20,
@@ -171,7 +189,6 @@ const styles = StyleSheet.create({
   backButtonText: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.ink,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -185,7 +202,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   badge: {
-    backgroundColor: '#F3EFE8',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
@@ -193,49 +209,39 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.moss,
   },
   durationText: {
     fontSize: 12,
-    color: colors.inkMuted,
   },
   title: {
     fontSize: 26,
     fontWeight: '800',
-    color: colors.ink,
     letterSpacing: 0.5,
   },
   subtitle: {
     fontSize: 14,
-    color: colors.inkMuted,
     marginTop: 4,
     marginBottom: 20,
   },
   descCard: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 18,
     borderWidth: 1.2,
-    borderColor: '#ECE5D8',
     marginBottom: 16,
   },
   descLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.moss,
     marginBottom: 8,
   },
   descText: {
     fontSize: 14,
     lineHeight: 22,
-    color: colors.ink,
   },
   rewardCard: {
-    backgroundColor: '#FFFBF2',
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#EDE3CB',
     marginBottom: 16,
   },
   rewardHeader: {
@@ -247,19 +253,15 @@ const styles = StyleSheet.create({
   rewardTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: colors.ink,
   },
   rewardDesc: {
     fontSize: 12,
-    color: colors.inkMuted,
     lineHeight: 18,
   },
   associatedCardBox: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#ECE5D8',
   },
   associatedHeader: {
     flexDirection: 'row',
@@ -270,42 +272,31 @@ const styles = StyleSheet.create({
   associatedLabel: {
     fontSize: 11,
     fontWeight: '600',
-    color: colors.moss,
   },
   associatedCardTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: colors.ink,
   },
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,
-    backgroundColor: colors.paper,
     borderTopWidth: 1,
-    borderTopColor: '#ECE5D8',
   },
   primaryButton: {
-    backgroundColor: colors.moss,
     paddingVertical: 14,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.moss,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 3,
   },
-  primaryButtonDone: {
-    backgroundColor: '#E6DFC8',
-  },
+  primaryButtonDone: {},
   buttonText: {
-    color: '#FAF7F2',
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: 1,
   },
-  buttonTextDone: {
-    color: colors.moss,
-  },
+  buttonTextDone: {},
 });

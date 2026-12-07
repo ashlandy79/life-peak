@@ -1,12 +1,62 @@
 import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
+import Svg, { Ellipse, Defs, LinearGradient as SvgGradient, RadialGradient, Stop } from 'react-native-svg';
 
 export const GroundEnergyRing: React.FC<{
   width?: number;
   height?: number;
   style?: any;
 }> = ({ width = 340, height = 90, style }) => {
-  if (Platform.OS !== 'web') return null;
+  if (Platform.OS !== 'web') {
+    return (
+      <View style={[styles.container, { width, height }, style]} pointerEvents="none">
+        <Svg width={width} height={height} viewBox="0 0 340 90">
+          <Defs>
+            <RadialGradient id="energyPoolNative" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#38BDF8" stopOpacity="0.42" />
+              <Stop offset="48%" stopColor="#A855F7" stopOpacity="0.22" />
+              <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </RadialGradient>
+            <SvgGradient id="energyRingGradNative" x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop offset="0%" stopColor="#67E8F9" stopOpacity="0.9" />
+              <Stop offset="35%" stopColor="#F472B6" stopOpacity="0.85" />
+              <Stop offset="70%" stopColor="#FBBF24" stopOpacity="0.8" />
+              <Stop offset="100%" stopColor="#67E8F9" stopOpacity="0.9" />
+            </SvgGradient>
+          </Defs>
+          <Ellipse cx="170" cy="45" rx="156" ry="37" fill="url(#energyPoolNative)" />
+          <Ellipse
+            cx="170"
+            cy="45"
+            rx="162"
+            ry="33"
+            fill="none"
+            stroke="url(#energyRingGradNative)"
+            strokeWidth="2"
+          />
+          <Ellipse
+            cx="170"
+            cy="45"
+            rx="150"
+            ry="29"
+            fill="none"
+            stroke="rgba(103, 232, 249, 0.6)"
+            strokeWidth="1.2"
+            strokeDasharray="6 4"
+          />
+          <Ellipse
+            cx="170"
+            cy="45"
+            rx="138"
+            ry="25"
+            fill="none"
+            stroke="rgba(255, 255, 255, 0.85)"
+            strokeWidth="1.3"
+          />
+        </Svg>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { width, height }, style]} pointerEvents="none">

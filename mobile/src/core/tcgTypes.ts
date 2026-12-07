@@ -1,3 +1,27 @@
+import type {
+  CardArtCategory,
+  CardDefinition,
+  CardDimensionScores,
+  CardPoolType,
+  IpCharacterId,
+  UserCardInstance,
+} from '../types/card';
+
+export interface CardDefinitionV12 extends CardDefinition {
+  ipId: IpCharacterId;
+  artCategory: CardArtCategory;
+  poolType: CardPoolType;
+  dimensionScores?: CardDimensionScores;
+}
+
+export interface UserCardInstanceV12 extends UserCardInstance {
+  memoryMediaType?: 'photo' | 'live_photo' | 'video';
+  memoryVideoUri?: string;
+  shareId?: string;
+  sourceType?: 'pack' | 'qr_gift' | 'trade_swap' | 'postcard_copy' | 'draft_pack';
+  fromUserNickname?: string;
+}
+
 export type RimColorType = 'pearl-blue' | 'rainbow' | 'gold' | 'purple' | 'silver';
 
 export type OpticalMaskType =
@@ -25,7 +49,8 @@ export type TagIconType =
   | 'night'
   | 'self'
   | 'emotion'
-  | 'sparkle';
+  | 'sparkle'
+  | 'lock';
 
 export interface AttributePillTag {
   id: string;

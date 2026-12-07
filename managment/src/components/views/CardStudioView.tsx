@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { TcgHoloCard } from '../TcgHoloCard';
+import type { ExtendedTcgCardHandle } from '../../core/tcgHoloRenderer';
 import { CardAttributesPanel } from '../CardAttributesPanel';
 import { ExportModal } from '../ExportModal';
 import { StaticCompositeModal } from '../StaticCompositeModal';
@@ -96,7 +97,7 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
   // 3. WebGL 光学状态 (完全继承自选中的卡片模板)
   const [tcgParameters, setTcgParameters] = useState<TcgHoloParameters>(DEFAULT_TCG_PARAMETERS);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
-  const [tcgCardHandle, setTcgCardHandle] = useState<TcgCardHandle | null>(null);
+  const [tcgCardHandle, setTcgCardHandle] = useState<ExtendedTcgCardHandle | null>(null);
 
   // 4. Tab 与弹窗状态
   const [activeTab, setActiveTab] = useState<StudioTab>('attributes');
@@ -131,11 +132,14 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
           // 恢复其绑定的模板模组与光学参数
           const boundTpl = tplList.find((t) => t.id === existing.frameTemplateId) || tplList[0];
           if (boundTpl) {
+            const savedSealed = existing.visual?.renderConfig?.tcgParameters?.isSealed;
+            const metaSealed = existing.visual?.renderConfig?.lifeSealMeta?.sectorState === 'sealed';
             const initialParams: TcgHoloParameters = {
               ...(boundTpl.renderParameters || DEFAULT_TCG_PARAMETERS),
               rimColor: boundTpl.rimColor,
               structureLightMode: boundTpl.structureLightMode,
               opticalMask: boundTpl.opticalMask,
+              isSealed: savedSealed !== undefined ? savedSealed : metaSealed,
             };
             setTcgParameters(initialParams);
           }
@@ -144,13 +148,33 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
             setLifeSealMeta(existing.visual.renderConfig.lifeSealMeta);
           }
 
-          const sample = await generateSampleCardBundleAsync();
+          const [sample, assetList] = await Promise.all([
+            generateSampleCardBundleAsync(),
+            api.getAssets().catch(() => []),
+          ]);
           if (cancelled) return;
+
+          const resolveAssetUrl = (assetIdOrUrl: string | null | undefined, fallback: string) => {
+            if (!assetIdOrUrl) return fallback;
+            if (assetIdOrUrl.startsWith('data:') || assetIdOrUrl.startsWith('/') || assetIdOrUrl.startsWith('http')) {
+              return assetIdOrUrl;
+            }
+            const found = assetList.find((a) => a.id === assetIdOrUrl);
+            return found?.url || fallback;
+          };
+
+          const resolvedBg = resolveAssetUrl(existing.visual?.backgroundAssetId, sample.backgroundUrl);
+          const resolvedSub = resolveAssetUrl(existing.visual?.subjectAssetId, sample.subjectUrl);
+          const resolvedStruct = resolveAssetUrl(
+            existing.visual?.foregroundOccluderAssetId,
+            existing.visual?.subjectAssetId ? '' : sample.structureUrl
+          );
+
           setLayers({
-            background: { file: null, dataUrl: sample.backgroundUrl, size: sample.size },
-            subject: { file: null, dataUrl: sample.subjectUrl, size: sample.size, hasAlpha: true },
+            background: { file: null, dataUrl: resolvedBg, size: [existing.visual?.canvasWidth || 1080, existing.visual?.canvasHeight || 1440] },
+            subject: { file: null, dataUrl: resolvedSub, size: [existing.visual?.canvasWidth || 1080, existing.visual?.canvasHeight || 1440], hasAlpha: true },
             back: { file: null, dataUrl: sample.backUrl, size: sample.size },
-            structure: { dataUrl: sample.structureUrl },
+            structure: { dataUrl: resolvedStruct },
           });
           setComposedUiUrl(sample.uiUrl);
         } else {
@@ -627,6 +651,24 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
                   handle.setParameters(tcgParameters);
                 }}
                 onFlipChange={setIsFlipped}
+                onUnseal={() => {
+                  // 0ms 瞬间即刻将外层属性、底栏按钮、中央法阵状态同步变为已兑现
+                  setLifeSealMeta((prev) => ({
+                    ...prev,
+                    sectorState: 'redeemed',
+                    sectorCustomText: '已兑现',
+                    showSealCrest: false,
+                  }));
+                }}
+                onUnsealComplete={() => {
+                  // 1400ms 晨雾消散与破晓暖阳完全自然落幕后，固化卡片参数
+                  const nextParams: Partial<TcgHoloParameters> = {
+                    isSealed: false,
+                    frostedBlur: 0.0,
+                    depth: tcgParameters.depth === 0 ? 0.85 : tcgParameters.depth,
+                  };
+                  setTcgParameters((prev) => ({ ...prev, ...nextParams }));
+                }}
               />
 
               {/* 视口底部操作条 */}
@@ -642,21 +684,28 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
 
                   <button
                     onClick={() => {
-                      const willUnseal = tcgParameters.isSealed;
+                      const willUnseal = lifeSealMeta.sectorState === 'sealed' || tcgParameters.isSealed;
                       if (willUnseal) {
-                        const nextParams: Partial<TcgHoloParameters> = {
-                          isSealed: false,
-                          frostedBlur: 0.0,
-                          depth: tcgParameters.depth === 0 ? 0.85 : tcgParameters.depth,
-                        };
-                        setTcgParameters((prev) => ({ ...prev, ...nextParams }));
-                        tcgCardHandle?.setParameters(nextParams);
+                        // 0ms 瞬间：文字和背景色立即同步蜕变！
                         setLifeSealMeta((prev) => ({
                           ...prev,
                           sectorState: 'redeemed',
                           sectorCustomText: '已兑现',
                           showSealCrest: false,
                         }));
+                        const completeUnseal = () => {
+                          const nextParams: Partial<TcgHoloParameters> = {
+                            isSealed: false,
+                            frostedBlur: 0.0,
+                            depth: tcgParameters.depth === 0 ? 0.85 : tcgParameters.depth,
+                          };
+                          setTcgParameters((prev) => ({ ...prev, ...nextParams }));
+                        };
+                        if (tcgCardHandle?.triggerUnsealTransition) {
+                          tcgCardHandle.triggerUnsealTransition(completeUnseal);
+                        } else {
+                          completeUnseal();
+                        }
                       } else {
                         const nextParams: Partial<TcgHoloParameters> = {
                           isSealed: true,
@@ -673,13 +722,13 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
                       }
                     }}
                     className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border transition-all ${
-                      tcgParameters.isSealed
+                      lifeSealMeta.sectorState === 'sealed'
                         ? 'bg-indigo-950/80 border-indigo-500/50 text-indigo-200 shadow-md'
                         : 'bg-emerald-950/80 border-emerald-500/50 text-emerald-200 shadow-md'
                     }`}
                   >
                     <Shield className="w-3.5 h-3.5 text-cyan-400" />
-                    {tcgParameters.isSealed ? '已封印 (点击解封)' : '已兑现 (点击重新封印)'}
+                    {lifeSealMeta.sectorState === 'sealed' ? '已封印 (长按扇形或点击解封)' : '已兑现 (点击重新封印)'}
                   </button>
 
                   <div className="flex items-center gap-1.5">

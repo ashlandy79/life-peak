@@ -4,19 +4,18 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
+  ScrollView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { CardRepository } from '../../services/CardRepository';
 import { CollectionRepository } from '../../services/CollectionRepository';
 import { CardDefinition, UserCardInstance } from '../../types/card';
 import { DoodleSparkle, DoodleCat } from '../../components/DoodleDeco';
 import { UnsealRecordModal, UnsealRecordOption } from '../../components/UnsealRecordModal';
-import { SlashBurstEffect } from '../../components/SlashBurstEffect';
 import { TcgHoloCard, TcgHoloCardRef } from '../../components/TcgHoloCard';
 import { CosmicParticles } from '../../components/cosmic/CosmicParticles';
 import { PrismBeam } from '../../components/cosmic/PrismBeam';
@@ -28,14 +27,22 @@ import { SharePosterModal } from '../../components/SharePosterModal';
 import { SettingsRepository } from '../../services/SettingsRepository';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { useTheme } from '../../theme/ThemeContext';
-import type { CardRarityTier } from '../../core/tcgTypes';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const CARD_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 345);
+import type { CardRarityTier, RimColorType } from '../../core/tcgTypes';
+import {
+  AchievementService,
+  type EquippedRimId,
+  type UnsealSettlementResult,
+} from '../../services/AchievementService';
+import type { PolaroidThemeId } from '../../config/achievements';
+import { showNotice } from '../../services/NoticeService';
 
 export default function CardDetailCosmicScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isDesktop = winWidth >= 920;
+  const cardWidth = isDesktop ? 360 : Math.min(winWidth * 0.8, 336);
+
   const { colors, isDark } = useTheme();
   const { instanceId, from } = useLocalSearchParams<{ instanceId: string; from?: string }>();
   const isFromAlbum = from === 'album';
@@ -44,7 +51,6 @@ export default function CardDetailCosmicScreen() {
   const [card, setCard] = useState<CardDefinition | null>(null);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
-  const [triggerSlashBurst, setTriggerSlashBurst] = useState(false);
   const [currentTier, setCurrentTier] = useState<CardRarityTier>('rare');
   const [isPolaroidMode, setIsPolaroidMode] = useState(false);
   const [polaroidEffectActive, setPolaroidEffectActive] = useState(false);
@@ -55,9 +61,11 @@ export default function CardDetailCosmicScreen() {
   });
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [shareModalVisible, setShareModalVisible] = useState(false);
+  const [equippedRim, setEquippedRim] = useState<EquippedRimId>('default');
+  const [equippedBackTheme, setEquippedBackTheme] = useState<PolaroidThemeId>('classic');
+  const [settlementBanner, setSettlementBanner] = useState<UnsealSettlementResult | null>(null);
 
   const tcgCardRef = useRef<TcgHoloCardRef | null>(null);
-  const burstTimerRef = useRef<any>(null);
   const polaroidTimerRef = useRef<any>(null);
 
   const loadData = useCallback(async () => {
@@ -66,6 +74,10 @@ export default function CardDetailCosmicScreen() {
       return;
     }
     try {
+      const cosmetics = await AchievementService.getEquippedCosmetics();
+      setEquippedRim(cosmetics.rim);
+      setEquippedBackTheme(cosmetics.backTheme);
+
       let inst = await CollectionRepository.getInstanceById(instanceId);
       let cardDef: CardDefinition | null = null;
       if (inst) {
@@ -73,18 +85,25 @@ export default function CardDetailCosmicScreen() {
       } else {
         cardDef = (await CardRepository.getCardById(instanceId)) || null;
         if (cardDef) {
-          inst = {
-            instanceId: `inst-${cardDef.id}`,
-            cardId: cardDef.id,
-            status: 'COLLECTED',
-            obtainedAt: new Date().toISOString(),
-            unsealedAt: new Date().toISOString(),
-          } as UserCardInstance;
+          const matchedInst = (await CollectionRepository.getUserCardInstances()).find(
+            (x) => x.cardId === cardDef!.id
+          );
+          inst =
+            matchedInst ||
+            ({
+              instanceId: `inst-${cardDef.id}`,
+              cardId: cardDef.id,
+              status: 'COLLECTED',
+              obtainedAt: new Date().toISOString(),
+            } as UserCardInstance);
         }
       }
       if (inst && cardDef) {
         setInstance(inst);
         setCard(cardDef);
+        if (inst.memoryText) {
+          setUserNote(inst.memoryText);
+        }
         if (cardDef.tier) {
           setCurrentTier(cardDef.tier as CardRarityTier);
         }
@@ -97,14 +116,15 @@ export default function CardDetailCosmicScreen() {
   }, [instanceId]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
     return () => {
-      if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
       if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
     };
   }, [loadData]);
 
-  const triggerHaptic = async (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium) => {
+  const triggerHaptic = async (
+    style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium
+  ) => {
     if (Platform.OS !== 'web') {
       try {
         const settings = await SettingsRepository.getSettings();
@@ -118,7 +138,7 @@ export default function CardDetailCosmicScreen() {
   };
 
   const handleSafeBack = useCallback(() => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
     try {
       if (isFromAlbum) {
         router.replace('/(tabs)/album');
@@ -132,41 +152,80 @@ export default function CardDetailCosmicScreen() {
     }
   }, [router, isFromAlbum]);
 
-  const handlePressUnseal = () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setModalVisible(true);
-  };
+  // PC Keyboard Shortcut: Escape to go back
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !modalVisible && !editModalVisible && !shareModalVisible) {
+        handleSafeBack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSafeBack, modalVisible, editModalVisible, shareModalVisible]);
 
-  const handleConfirmRecord = (option: UnsealRecordOption, content?: string) => {
+  // Triggered when user finishes 1.2s long press on bottom-left sector corner
+  const handleSectorUnsealComplete = useCallback(async () => {
+    if (!instanceId) return;
+    const updated = await CollectionRepository.unsealInstance(instanceId);
+    if (updated) {
+      setInstance({ ...updated });
+    }
+    const settlement = CollectionRepository.consumeLastUnsealSettlement();
+    if (settlement && (settlement.xpGained > 0 || settlement.newlyUnlocked.length > 0)) {
+      setSettlementBanner(settlement);
+    }
+    showNotice({
+      title: '封印已解除 ✦',
+      subtitle:
+        settlement && settlement.xpGained > 0
+          ? `探索经验 +${settlement.xpGained} XP`
+          : '奇遇已正式收录入册',
+      tone: 'success',
+      icon: '✦',
+    });
+    if (settlement && settlement.newlyUnlocked.length > 0) {
+      showNotice({
+        title: '解锁新成就',
+        subtitle: settlement.newlyUnlocked.map((a) => a.title).join('、'),
+        tone: 'achievement',
+        icon: '🏆',
+      });
+    }
+  }, [instanceId]);
+
+  // Save echo note from UnsealRecordModal (without auto-unsealing a sealed card)
+  const handleConfirmEcho = async (_option: UnsealRecordOption, content?: string) => {
     setModalVisible(false);
-
-    // 1. 触发动漫斩击补刀特效（受控定时器，卸载时安全清理）
-    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
-    burstTimerRef.current = setTimeout(() => {
-      setTriggerSlashBurst(true);
-    }, 120);
-
-    // 2. 触发 3D 全息卡片由封印态原地平滑解封至 2.5D 高光浮动态
-    tcgCardRef.current?.unsealCard();
-  };
-
-  const handleSlashBurstComplete = async () => {
-    setTriggerSlashBurst(false);
-
-    if (instanceId) {
-      const updated = await CollectionRepository.unsealInstance(instanceId);
-      if (updated) {
-        setInstance({ ...updated });
+    const cleaned = content?.trim();
+    if (cleaned) {
+      setUserNote(cleaned);
+      if (instance && instance.status === 'COLLECTED') {
+        const updated = await CollectionRepository.unsealInstance(instance.instanceId, _option, cleaned);
+        if (updated) setInstance({ ...updated });
+      }
+      if (isPolaroidMode && tcgCardRef.current) {
+        const photo = (card as any)?.characterImage || card?.previewImage || '/forest_bg.jpg';
+        const texture = await renderPolaroidTexture({
+          photoUrl: typeof photo === 'string' ? photo : '/forest_bg.jpg',
+          cardTitle: card?.title || '生活奇遇',
+          dateText: recordDate,
+          noteText: cleaned,
+          sealText: '✦ 奇遇发生 ✦',
+          theme: equippedBackTheme,
+        });
+        if (texture) {
+          await tcgCardRef.current.updateBackTexture(texture);
+        }
       }
     }
   };
 
   const handleTogglePolaroid = async () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     const nextMode = !isPolaroidMode;
     setIsPolaroidMode(nextMode);
 
-    // 触发流光扫过视觉特效（受控定时器）
     setPolaroidEffectActive(true);
     if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
     polaroidTimerRef.current = setTimeout(() => {
@@ -174,7 +233,6 @@ export default function CardDetailCosmicScreen() {
     }, 850);
 
     if (nextMode) {
-      // 动态合成拍立得高精卡背贴图
       const photo = (card as any)?.characterImage || card?.previewImage || '/forest_bg.jpg';
       const texture = await renderPolaroidTexture({
         photoUrl: typeof photo === 'string' ? photo : '/forest_bg.jpg',
@@ -182,20 +240,17 @@ export default function CardDetailCosmicScreen() {
         dateText: recordDate,
         noteText: userNote,
         sealText: '✦ 奇遇发生 ✦',
+        theme: equippedBackTheme,
       });
       if (texture && tcgCardRef.current) {
         await tcgCardRef.current.updateBackTexture(texture);
-        // 如果当前是正面，优雅翻转至拍立得卡背
         if (!tcgCardRef.current.isBackFacing()) {
           tcgCardRef.current.flipCard();
         }
       }
-    } else {
-      // 恢复默认经典卡背衬底纹理
-      if (tcgCardRef.current) {
-        const defaultBack = (card as any)?.backLiningImage || '/back.png';
-        await tcgCardRef.current.updateBackTexture(defaultBack);
-      }
+    } else if (tcgCardRef.current) {
+      const defaultBack = (card as any)?.backLiningImage || '/back.png';
+      await tcgCardRef.current.updateBackTexture(defaultBack);
     }
   };
 
@@ -212,6 +267,7 @@ export default function CardDetailCosmicScreen() {
         dateText: newDate,
         noteText: newNote,
         sealText: '✦ 奇遇发生 ✦',
+        theme: equippedBackTheme,
       });
       if (texture) {
         await tcgCardRef.current.updateBackTexture(texture);
@@ -221,16 +277,14 @@ export default function CardDetailCosmicScreen() {
 
   const getFormattedDate = () => {
     const now = new Date();
-    const month = now.getMonth() + 1;
-    const date = now.getDate();
     const dayNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    const day = dayNames[now.getDay()];
-    return `${month}月${date}日  ${day}`;
+    return `${now.getMonth() + 1}月${now.getDate()}日  ${dayNames[now.getDay()]}`;
   };
 
   if (loading) {
     return (
       <View style={[styles.screen, styles.center]}>
+        <FullscreenThemeBackground />
         <Text style={styles.loadingText}>卡片加载中...</Text>
       </View>
     );
@@ -239,17 +293,14 @@ export default function CardDetailCosmicScreen() {
   if (!card || !instance) {
     return (
       <View style={[styles.screen, styles.center]}>
+        <FullscreenThemeBackground />
         <Text style={[styles.loadingText, { marginBottom: 8, fontSize: 16, fontWeight: '700' }]}>
           未找到该卡片记录
         </Text>
         <Text style={[styles.loadingText, { marginBottom: 20, fontSize: 13 }]}>
           卡片可能已被移除或编号不存在
         </Text>
-        <TouchableOpacity
-          style={styles.closeButton}
-          onPress={handleSafeBack}
-          activeOpacity={0.7}
-        >
+        <TouchableOpacity style={styles.closeButton} onPress={handleSafeBack} activeOpacity={0.7}>
           <Text style={styles.closeText}>← 返回</Text>
         </TouchableOpacity>
       </View>
@@ -257,24 +308,146 @@ export default function CardDetailCosmicScreen() {
   }
 
   const isSealedState = isFromAlbum ? false : instance.status === 'SEALED';
+  const surfaceBg = isDark ? 'rgba(17, 19, 27, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+
+  const renderCardStage = () => (
+    <View style={styles.cosmicCardStage}>
+      <View style={styles.groundRingWrapper}>
+        <GroundEnergyRing width={cardWidth * 1.08} height={85} />
+      </View>
+
+      <View style={styles.holoCardContainer}>
+        <TcgHoloCard
+          ref={tcgCardRef}
+          card={card}
+          isSealed={isSealedState}
+          enableSectorUnseal={!isFromAlbum && isSealedState}
+          tier={currentTier}
+          cardWidth={cardWidth}
+          initialParameters={
+            equippedRim !== 'default' ? { rimColor: equippedRim as RimColorType } : undefined
+          }
+          onUnseal={() => {
+            void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+          }}
+          onUnsealComplete={() => {
+            void handleSectorUnsealComplete();
+          }}
+        />
+        {Platform.OS === 'web' && polaroidEffectActive && <div className="polaroid-sparkle-sweep" />}
+      </View>
+
+      <View style={styles.holoHintRow}>
+        <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
+        <Text style={[styles.holoHintText, { color: colors.textSecondary }]}>
+          {isPolaroidMode
+            ? '轻触或翻转查看拍立得时光卡背'
+            : isSealedState
+            ? '长按卡片左下角「已封印」扇形区域 1.2s 解封'
+            : '拖动斜看 2.5D 浮起全息 · 轻触可翻转背面'}
+        </Text>
+        <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
+      </View>
+    </View>
+  );
+
+  const renderToolbar = () => (
+    <View style={styles.cardFloatingToolbar}>
+      <TouchableOpacity
+        style={[
+          styles.floatingPillBtn,
+          {
+            backgroundColor: isDark ? 'rgba(16, 38, 64, 0.86)' : 'rgba(255, 253, 247, 0.92)',
+            borderColor: colors.border,
+          },
+          isPolaroidMode && {
+            borderColor: isDark ? colors.holoBlue : colors.gold,
+            backgroundColor: isDark ? 'rgba(56, 189, 248, 0.22)' : 'rgba(214, 174, 114, 0.2)',
+          },
+        ]}
+        onPress={handleTogglePolaroid}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.floatingPillIcon}>👁️</Text>
+        <Text
+          style={[
+            styles.floatingPillLabel,
+            { color: colors.textPrimary },
+            isPolaroidMode && { color: isDark ? '#FDE047' : colors.brand, fontWeight: '800' },
+          ]}
+        >
+          {isPolaroidMode ? '拍立得背面' : '随手记卡背'}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.floatingPillBtn,
+          {
+            backgroundColor: isDark ? 'rgba(16, 38, 64, 0.86)' : 'rgba(255, 253, 247, 0.92)',
+            borderColor: colors.border,
+          },
+        ]}
+        onPress={() => {
+          void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+          if (isPolaroidMode) {
+            setEditModalVisible(true);
+          } else {
+            setModalVisible(true);
+          }
+        }}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.floatingPillIcon}>{isPolaroidMode ? '✏️' : '💬'}</Text>
+        <Text style={[styles.floatingPillLabel, { color: colors.textPrimary }]}>
+          {isPolaroidMode ? '编辑随笔' : '写奇遇回声'}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.floatingPillBtn,
+          {
+            backgroundColor: isDark ? 'rgba(16, 38, 64, 0.86)' : 'rgba(255, 253, 247, 0.92)',
+            borderColor: colors.border,
+          },
+        ]}
+        onPress={() => {
+          void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+          setShareModalVisible(true);
+        }}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.floatingPillIcon}>✦</Text>
+        <Text style={[styles.floatingPillLabel, { color: colors.textPrimary }]}>生成海报</Text>
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
-    <View style={styles.screen}>
-      {/* 1. 独立全屏双主题背景 */}
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <FullscreenThemeBackground />
 
-      {/* 2. 宇宙揭晓页光效与星尘粒子 (黑夜模式专属) */}
       {isDark && (
         <>
           <PrismBeam />
-          <CosmicParticles particleCount={55} />
+          <CosmicParticles particleCount={50} />
         </>
       )}
 
-      {/* 3. 顶部状态栏与品牌区 (1:1 复刻设计稿) */}
-      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
+      {/* Top Bar */}
+      <View
+        style={[
+          styles.topBar,
+          {
+            paddingTop: Math.max(insets.top, 14),
+            maxWidth: isDesktop ? 1080 : undefined,
+            width: '100%',
+            alignSelf: 'center',
+          },
+        ]}
+      >
         <View style={styles.revealTopBar}>
-          {/* 左侧：返回按钮 + LIFE PACK 手绘气泡 + 日期 */}
           <View style={styles.leftNavGroup}>
             <TouchableOpacity
               style={[
@@ -292,21 +465,13 @@ export default function CardDetailCosmicScreen() {
             </TouchableOpacity>
 
             <View style={styles.brandDateGroup}>
-              <View
-                style={[
-                  styles.brandBubbleRow,
-                  {
-                    backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.88)',
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand }]}>
+              <View style={styles.brandBubbleRow}>
+                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand, borderColor: colors.border }]}>
                   <Text style={[styles.lifePackText, { color: isDark ? '#F4F1E9' : '#FFFFFF' }]}>
                     LIFE PACK
                   </Text>
                 </View>
-                <span className="brand-bubble-sparkles" style={{ color: colors.gold }}>✧ ✧</span>
+                <Text style={{ color: colors.gold, fontSize: 13, marginLeft: 6, letterSpacing: 2 }}>✧ ✧</Text>
               </View>
               <Text style={[styles.dateSubtitleText, { color: colors.textSecondary }]}>
                 {getFormattedDate()}
@@ -314,18 +479,12 @@ export default function CardDetailCosmicScreen() {
             </View>
           </View>
 
-          {/* 右侧：卡片状态 / 01 + 小猫手绘 */}
           <View style={styles.unlockGroup}>
             <View style={styles.unlockTextWrapper}>
               <Text style={[styles.unlockText, { color: colors.textPrimary }]}>
-                {isFromAlbum ? '卡片珍藏鉴赏' : isSealedState ? '封印中的奇遇' : '已解封纪念'}
+                {isFromAlbum ? '卡片珍藏鉴赏' : isSealedState ? '待启封的奇遇' : '已解封纪念'}
               </Text>
-              <div
-                className="unlock-underline"
-                style={{
-                  background: `linear-gradient(90deg, ${colors.gold}, transparent)`,
-                }}
-              />
+              <View style={{ width: 64, height: 1.5, backgroundColor: colors.gold, marginTop: 3, borderRadius: 1 }} />
             </View>
             <View style={styles.catWithSparkles}>
               <DoodleCat size={26} color={colors.textPrimary} />
@@ -336,161 +495,147 @@ export default function CardDetailCosmicScreen() {
         </View>
       </View>
 
-      {/* 5. 中央舞台区域 */}
-      <View style={styles.stageArea}>
-        <View style={styles.cosmicCardStage}>
-          {/* 地面能量光环 */}
-          <View style={styles.groundRingWrapper}>
-            <GroundEnergyRing width={CARD_WIDTH * 1.08} height={85} />
-          </View>
+      {isDesktop ? (
+        /* PC 桌面宽屏双栏典藏鉴赏台 */
+        <ScrollView contentContainerStyle={styles.desktopScroll} showsVerticalScrollIndicator={false}>
+          <View style={styles.desktopSplitContainer}>
+            <View style={styles.desktopLeftStage}>{renderCardStage()}</View>
 
-          {/* 3D 全息卡片本体（封印态或解封态，支持 3D 旋转与翻看） */}
-          <View style={styles.holoCardContainer}>
-            <TcgHoloCard
-              ref={tcgCardRef}
-              card={card}
-              isSealed={isSealedState}
-              tier={currentTier}
-              cardWidth={CARD_WIDTH}
-            />
-            {/* 拍立得模式切换流光扫过特效 */}
-            {polaroidEffectActive && <div className="polaroid-sparkle-sweep" />}
-          </View>
+            <View style={[styles.desktopRightConsole, { backgroundColor: surfaceBg, borderColor: colors.border }]}>
+              <View style={styles.consoleMetaRow}>
+                <Text style={[styles.consoleCode, { color: isDark ? colors.holoBlue : colors.brand }]}>
+                  {card.cardCode} · {card.rarityTag || 'SSR'}
+                </Text>
+                <View style={[styles.consoleStatePill, { borderColor: isSealedState ? '#38BDF8' : colors.gold }]}>
+                  <Text style={[styles.consoleStateText, { color: isSealedState ? '#38BDF8' : colors.gold }]}>
+                    {isSealedState ? '🔒 待长按扇形解封' : '✦ 已解封'}
+                  </Text>
+                </View>
+              </View>
 
-          {/* 悬浮多功能操控栏：眼睛按钮(拍立得卡背切换) + 随笔编辑 + 分享海报 */}
-          <View style={styles.cardFloatingToolbar}>
-            <TouchableOpacity
-              style={[
-                styles.floatingPillBtn,
-                isPolaroidMode && styles.floatingPillBtnActive,
-              ]}
-              onPress={handleTogglePolaroid}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.floatingPillIcon}>👁️</Text>
-              <Text
-                style={[
-                  styles.floatingPillLabel,
-                  isPolaroidMode && styles.floatingPillLabelActive,
-                ]}
-              >
-                {isPolaroidMode ? '拍立得背面' : '随手记卡背'}
+              <Text style={[styles.consoleTitle, { color: colors.textPrimary }]}>
+                {card.title}
               </Text>
-            </TouchableOpacity>
+              <Text style={[styles.consoleTaskTitle, { color: colors.textPrimary }]}>
+                {card.taskTitle.replace(/\n/g, ' ')}
+              </Text>
+              <Text style={[styles.consoleTaskDesc, { color: colors.textSecondary }]}>
+                {card.taskDescription}
+              </Text>
 
-            {isPolaroidMode && (
-              <TouchableOpacity
-                style={styles.floatingPillBtn}
-                onPress={() => {
-                  triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-                  setEditModalVisible(true);
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.floatingPillIcon}>✏️</Text>
-                <Text style={styles.floatingPillLabel}>编辑随笔</Text>
-              </TouchableOpacity>
-            )}
+              {card.fallbackPlan ? (
+                <View style={[styles.fallbackBox, { borderColor: colors.border }]}>
+                  <Text style={[styles.fallbackText, { color: colors.textSecondary }]}>
+                    ✦ 偷懒平替：{card.fallbackPlan}
+                  </Text>
+                </View>
+              ) : null}
 
-            <TouchableOpacity
-              style={styles.floatingPillBtn}
-              onPress={() => {
-                triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-                setShareModalVisible(true);
-              }}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.floatingPillIcon}>✦</Text>
-              <Text style={styles.floatingPillLabel}>生成海报</Text>
-            </TouchableOpacity>
-          </View>
+              <Text style={[styles.consoleQuote, { color: colors.gold }]}>
+                「{card.quote}」
+              </Text>
 
-          {/* 卡片下方全息提示语 */}
-          <View style={styles.holoHintRow}>
-            <Text style={styles.holoHintSparkle}>✧</Text>
-            <Text style={styles.holoHintText}>
-              {isPolaroidMode ? '轻触或翻转查看拍立得时光卡背' : '轻触卡片查看全息效果'}
-            </Text>
-            <Text style={styles.holoHintSparkle}>✧</Text>
-          </View>
-        </View>
-      </View>
+              {settlementBanner && (
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onPress={() => setSettlementBanner(null)}
+                  style={[styles.settlementBanner, { borderColor: colors.gold, marginHorizontal: 0, marginBottom: 12 }]}
+                >
+                  <Text style={[styles.settlementTitle, { color: colors.gold }]}>
+                    ✦ 解封成功 · 获得 +{settlementBanner.xpGained} XP
+                    {settlementBanner.levelUp ? ` 🎉 升级至 Lv.${settlementBanner.levelInfo.level}！` : ''}
+                  </Text>
+                  {settlementBanner.newlyUnlocked.length > 0 && (
+                    <Text style={[styles.settlementSub, { color: colors.textPrimary }]}>
+                      🏆 解锁成就：{settlementBanner.newlyUnlocked.map((a) => `「${a.title}」`).join(' ')}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
 
-      {/* 6. 底部操作与装饰区域 (1:1 复刻设计稿) */}
-      <View
-        style={[
-          styles.bottomRevealArea,
-          { paddingBottom: Math.max(insets.bottom, 28) + 20 },
-        ]}
-      >
-        {/* 主按钮：来自卡册时展示「翻看卡背 ↺」，不显示收藏到卡册 */}
-        {isFromAlbum ? (
-          <ShinyPillButton
-            label="翻看卡背 ↺"
-            onPress={() => {
-              triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-              tcgCardRef.current?.flipCard();
-            }}
-            style={styles.mainActionBtn}
-          />
-        ) : isSealedState ? (
-          <ShinyPillButton
-            label="✦ 解封卡片"
-            onPress={handlePressUnseal}
-            style={styles.mainActionBtn}
-          />
-        ) : (
-          <ShinyPillButton
-            label="★ 卡片已解封"
-            onPress={() => {}}
-            style={[styles.mainActionBtn, { opacity: 0.92 }]}
-          />
-        )}
+              {renderToolbar()}
 
-        {/* 次级链接 */}
-        <TouchableOpacity
-          onPress={handleSafeBack}
-          activeOpacity={0.75}
-          style={styles.albumLinkBtn}
-        >
-          <Text style={styles.albumLinkText}>{isFromAlbum ? '← 返回卡册' : '返回首页'}</Text>
-          <div className="album-link-underline" />
-        </TouchableOpacity>
-
-        {/* 底部角落装饰 */}
-        <View style={styles.footerCornerGroup} pointerEvents="none">
-          {/* 左下小猫咪涂鸦 */}
-          <View style={styles.footerLeftCat}>
-            <DoodleCat size={28} color="#CBD5E1" />
-            <DoodleSparkle size={10} color="#FDE047" style={{ position: 'absolute', top: -4, right: -6 }} />
-          </View>
-
-          {/* 右下生活寄语 */}
-          <View style={styles.footerRightQuote}>
-            <Text style={styles.footerQuoteLine}>一张卡</Text>
-            <Text style={styles.footerQuoteLine}>就是一次</Text>
-            <View style={styles.quoteLastRow}>
-              <Text style={styles.footerQuoteLine}>小小的出发。</Text>
-              <Text style={styles.quoteSparkle}>✧</Text>
+              <View style={styles.desktopActionRow}>
+                <ShinyPillButton
+                  label="翻看卡背 ↺"
+                  onPress={() => {
+                    void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+                    tcgCardRef.current?.flipCard();
+                  }}
+                  style={styles.desktopMainBtn}
+                />
+                <TouchableOpacity onPress={handleSafeBack} style={styles.albumLinkBtn}>
+                  <Text style={[styles.albumLinkText, { color: colors.textSecondary }]}>
+                    {isFromAlbum ? '← 返回卡册' : '← 返回首页 (Esc)'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-        </View>
-      </View>
+        </ScrollView>
+      ) : (
+        /* 移动端紧凑居中竖屏舞台 */
+        <>
+          <View style={styles.stageArea}>
+            {renderCardStage()}
+            {renderToolbar()}
+            {settlementBanner && (
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => setSettlementBanner(null)}
+                style={[
+                  styles.settlementBanner,
+                  {
+                    backgroundColor: isDark ? 'rgba(13, 25, 48, 0.94)' : 'rgba(255, 251, 235, 0.96)',
+                    borderColor: colors.gold,
+                  },
+                ]}
+              >
+                <Text style={[styles.settlementTitle, { color: colors.gold }]}>
+                  ✦ 解封成功 · 获得 +{settlementBanner.xpGained} XP
+                  {settlementBanner.levelUp ? ` 🎉 升级至 Lv.${settlementBanner.levelInfo.level}！` : ''}
+                </Text>
+                {settlementBanner.newlyUnlocked.length > 0 && (
+                  <Text style={[styles.settlementSub, { color: colors.textPrimary }]}>
+                    🏆 解锁新成就：{settlementBanner.newlyUnlocked.map((a) => `「${a.title}」`).join(' ')}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
 
-      {/* 7. 解封心境/打卡记录弹窗 */}
+          <View style={[styles.bottomRevealArea, { paddingBottom: Math.max(insets.bottom, 22) + 12 }]}>
+            {!isSealedState && (
+              <ShinyPillButton
+                label="翻看卡背 ↺"
+                onPress={() => {
+                  void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+                  tcgCardRef.current?.flipCard();
+                }}
+                style={styles.mainActionBtn}
+              />
+            )}
+
+            <TouchableOpacity onPress={handleSafeBack} activeOpacity={0.75} style={styles.albumLinkBtn}>
+              <Text style={[styles.albumLinkText, { color: colors.textSecondary }]}>
+                {isFromAlbum ? '← 返回卡册' : '返回首页'}
+              </Text>
+              <View style={{ width: 52, height: 1.5, backgroundColor: colors.border, marginTop: 4, borderRadius: 1 }} />
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
+
       <UnsealRecordModal
         visible={modalVisible}
-        onConfirm={handleConfirmRecord}
+        cardTitle={card.title}
+        recordPrompt={card.recordPrompt}
+        quickReplies={card.recordQuickReplies}
+        fallbackPlan={card.fallbackPlan}
+        onConfirm={handleConfirmEcho}
         onClose={() => setModalVisible(false)}
       />
 
-      {/* 8. 动漫全屏补刀斩裂冲击波特效 */}
-      <SlashBurstEffect
-        active={triggerSlashBurst}
-        onComplete={handleSlashBurstComplete}
-      />
-
-      {/* 9. 拍立得随笔与日期编辑弹窗 */}
       <PolaroidEditModal
         visible={editModalVisible}
         initialNote={userNote}
@@ -499,60 +644,34 @@ export default function CardDetailCosmicScreen() {
         onClose={() => setEditModalVisible(false)}
       />
 
-      {/* 10. 精致分享海报生成与导出弹窗 */}
-      {card && (
-        <SharePosterModal
-          visible={shareModalVisible}
-          card={card}
-          userNote={userNote}
-          recordDate={recordDate}
-          onClose={() => setShareModalVisible(false)}
-        />
+      <SharePosterModal
+        visible={shareModalVisible}
+        card={card}
+        instance={instance}
+        userNote={userNote}
+        recordDate={recordDate}
+        onClose={() => setShareModalVisible(false)}
+      />
+
+      {Platform.OS === 'web' && (
+        <style>{`
+          .polaroid-sparkle-sweep {
+            position: absolute;
+            inset: -4px;
+            pointer-events: none;
+            background: linear-gradient(135deg, rgba(253, 224, 71, 0) 0%, rgba(253, 224, 71, 0.5) 45%, rgba(103, 232, 249, 0.6) 55%, rgba(253, 224, 71, 0) 100%);
+            filter: blur(10px);
+            animation: sweepAnim 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            z-index: 50;
+            border-radius: 20px;
+          }
+          @keyframes sweepAnim {
+            0% { transform: translateY(-100%) rotate(15deg); opacity: 0; }
+            30% { opacity: 1; }
+            100% { transform: translateY(120%) rotate(15deg); opacity: 0; }
+          }
+        `}</style>
       )}
-
-      {/* 页面全局样式补充 */}
-      <style>{`
-        .brand-bubble-sparkles {
-          color: #fde047;
-          font-size: 13px;
-          margin-left: 6px;
-          letter-spacing: 2px;
-          filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.7));
-        }
-
-        .unlock-underline {
-          width: 100%;
-          height: 1.5px;
-          background: linear-gradient(90deg, rgba(203, 213, 225, 0.8), transparent);
-          margin-top: 3px;
-          border-radius: 1px;
-        }
-
-        .album-link-underline {
-          width: 52px;
-          height: 1.5px;
-          background: rgba(255, 255, 255, 0.7);
-          margin-top: 4px;
-          border-radius: 1px;
-        }
-
-        .polaroid-sparkle-sweep {
-          position: absolute;
-          inset: -4px;
-          pointer-events: none;
-          background: linear-gradient(135deg, rgba(253, 224, 71, 0) 0%, rgba(253, 224, 71, 0.5) 45%, rgba(103, 232, 249, 0.6) 55%, rgba(253, 224, 71, 0) 100%);
-          filter: blur(10px);
-          animation: sweepAnim 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-          z-index: 50;
-          border-radius: 20px;
-        }
-
-        @keyframes sweepAnim {
-          0% { transform: translateY(-100%) rotate(15deg); opacity: 0; }
-          30% { opacity: 1; }
-          100% { transform: translateY(120%) rotate(15deg); opacity: 0; }
-        }
-      `}</style>
     </View>
   );
 }
@@ -591,15 +710,12 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
   },
   closeText: {
-    color: '#FAF7F2',
     fontSize: 18,
     fontWeight: '700',
   },
@@ -616,18 +732,14 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#FAF7F2',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     transform: [{ rotate: '-4deg' }],
   },
   lifePackText: {
-    color: '#FAF7F2',
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
   dateSubtitleText: {
-    color: '#E2E8F0',
     fontSize: 14,
     fontWeight: '700',
     marginTop: 6,
@@ -644,7 +756,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   unlockText: {
-    color: '#E2E8F0',
     fontSize: 13,
     fontWeight: '600',
     letterSpacing: 0.5,
@@ -687,119 +798,172 @@ const styles = StyleSheet.create({
   },
   cardFloatingToolbar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    marginTop: 10,
+    gap: 8,
+    marginTop: 12,
     zIndex: 25,
   },
   floatingPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 20,
     gap: 5,
-  },
-  floatingPillBtnActive: {
-    backgroundColor: 'rgba(253, 224, 71, 0.15)',
-    borderColor: '#FDE047',
-    shadowColor: '#FDE047',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
   },
   floatingPillIcon: {
     fontSize: 13,
   },
   floatingPillLabel: {
-    color: '#E2E8F0',
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.4,
-  },
-  floatingPillLabelActive: {
-    color: '#FDE047',
   },
   holoHintRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 10,
+    marginTop: 8,
     zIndex: 20,
+    paddingHorizontal: 16,
   },
   holoHintSparkle: {
-    color: '#67E8F9',
     fontSize: 11,
-    textShadowColor: 'rgba(103, 232, 249, 0.7)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
   },
   holoHintText: {
-    color: '#E2E8F0',
     fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 1.2,
-    textShadowColor: 'rgba(103, 232, 249, 0.5)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
   bottomRevealArea: {
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 45,
     paddingHorizontal: 20,
-    position: 'relative',
-    minHeight: 140,
+    minHeight: 72,
   },
   mainActionBtn: {
-    marginBottom: 14,
+    marginBottom: 10,
   },
   albumLinkBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
-    marginBottom: 6,
+    paddingVertical: 6,
   },
   albumLinkText: {
-    color: 'rgba(255, 255, 255, 0.82)',
     fontSize: 13,
     fontWeight: '600',
     letterSpacing: 0.8,
   },
-  footerCornerGroup: {
-    ...StyleSheet.absoluteFill,
-    pointerEvents: 'none',
+  settlementBanner: {
+    marginTop: 10,
+    marginHorizontal: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 16,
+    borderWidth: 1.2,
+    alignItems: 'center',
   },
-  footerLeftCat: {
-    position: 'absolute',
-    bottom: 12,
-    left: 20,
+  settlementTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    textAlign: 'center',
   },
-  footerRightQuote: {
-    position: 'absolute',
-    bottom: 14,
-    right: 20,
-    alignItems: 'flex-end',
-  },
-  footerQuoteLine: {
-    color: '#CBD5E1',
-    fontSize: 11,
+  settlementSub: {
+    fontSize: 11.5,
     fontWeight: '600',
-    letterSpacing: 0.8,
-    lineHeight: 16,
+    marginTop: 3,
+    textAlign: 'center',
   },
-  quoteLastRow: {
+  desktopScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 24,
+  },
+  desktopSplitContainer: {
+    maxWidth: 1060,
+    width: '100%',
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 36,
   },
-  quoteSparkle: {
-    color: '#FDE047',
-    fontSize: 9,
+  desktopLeftStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  desktopRightConsole: {
+    flex: 1,
+    maxWidth: 480,
+    borderRadius: 24,
+    borderWidth: 1.2,
+    padding: 24,
+  },
+  consoleMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  consoleCode: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  consoleStatePill: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  consoleStateText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  consoleTitle: {
+    fontSize: 24,
+    fontWeight: '900',
+    marginBottom: 8,
+  },
+  consoleTaskTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  consoleTaskDesc: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  fallbackBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  fallbackText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  consoleQuote: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 14,
+  },
+  desktopActionRow: {
+    marginTop: 18,
+    alignItems: 'center',
+    gap: 8,
+  },
+  desktopMainBtn: {
+    width: '100%',
   },
 });

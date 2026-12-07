@@ -139,7 +139,7 @@
       "packCode": "LPP-0001",
       "internalName": "LIFE PACK 森林小奇遇数字卡包",
       "title": "LIFE PACK",
-      "subtitle": "森林小奇遇 (Forest Adventure)",
+      "subtitle": "森林午后 (Forest Afternoon)",
       "description": "以自然观察、日常慢下来与微小冒险为主题的精美数字卡包视觉资产。",
       "locale": "zh-CN",
       "packType": "DIGITAL_PACK",
@@ -157,20 +157,20 @@
       "linkedCardIds": [
         "card-sample-027"
       ],
-      "packBaseAssetId": "/uploads/1792056086024-07f2de3ff5fa.png",
+      "packBaseAssetId": "/packs/lifepack_series01_front.png",
       "packFrontArtworkAssetId": null,
       "packLogoAssetId": null,
       "packSealAssetId": "/uploads/1792056095731-a98b91e03ebb.png",
       "packAccentAssetIds": [],
-      "packBackArtworkAssetId": null,
-      "packOpenedAssetId": null,
+      "packBackArtworkAssetId": "/packs/lifepack_series01_back.png",
+      "packOpenedAssetId": "/packs/lifepack_series01_opened.png",
       "frontCompositeAssetId": null,
       "backCompositeAssetId": null,
       "openedPreviewAssetId": null,
       "thumbnailAssetId": null,
       "status": "DRAFT",
       "version": 8,
-      "notes": "官方示例数字卡包资产，包含正反面与包装组合。",
+      "notes": "Series 01 · 银箔 + 黑色手绘卡包；正面含系列编号与易撕线。",
       "createdAt": "2026-10-14T08:15:34.256Z",
       "updatedAt": "2026-10-15T09:21:35.748Z"
     }

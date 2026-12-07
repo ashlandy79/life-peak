@@ -16,6 +16,9 @@ export interface PackAssetManifest {
   interior?: any;
 }
 
+export type PackOpeningMode = 'single' | 'draft-3-pick-1';
+export type PackCategoryType = 'daily' | 'special_theme' | 'friend_gift';
+
 export interface PackDefinition {
   id: string;
   seriesId: string;
@@ -30,4 +33,6 @@ export interface PackDefinition {
   availableDraws: number;
   dailyQuote?: string;
   tag?: string;
+  openingMode?: PackOpeningMode;
+  packType?: PackCategoryType;
 }

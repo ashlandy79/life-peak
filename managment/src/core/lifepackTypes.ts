@@ -102,6 +102,22 @@ export interface CardVisualConfig {
   };
 }
 
+export type WeatherSuitability = 'sunny' | 'rainy' | 'cloudy' | 'snowy' | 'windy' | 'any';
+export type TimeSlotTag = 'morning' | 'afternoon' | 'evening' | 'late_night' | 'any';
+export type MoodTag = 'happy' | 'tired' | 'anxious' | 'bored' | 'curious' | 'calm' | 'any';
+export type LocationTag = 'indoor' | 'outdoor' | 'commute' | 'cafe' | 'home' | 'any';
+
+export interface CardContextMatch {
+  weatherSuitability?: WeatherSuitability[];
+  timeSlots?: TimeSlotTag[];
+  moodTags?: MoodTag[];
+  mbtiAffinity?: string[];
+  locationType?: LocationTag[];
+  hotTopicTag?: string;
+  hotTopicSource?: string;
+  imagePrompt?: string;
+}
+
 export interface CardDefinition {
   schemaVersion: '1.0.0';
   id: string;
@@ -118,6 +134,7 @@ export interface CardDefinition {
   frameTemplateId: string | null;
   status: ProductionStatus;
   version: number;
+  contextMatch?: CardContextMatch;
   task: TaskContent;
   visual: CardVisualConfig;
   albumLabel?: string;
@@ -226,6 +243,7 @@ export interface DigitalPackDefinition {
   thumbnailAssetId: string | null;
   status: ProductionStatus;
   version: number;
+  renderConfig?: Record<string, any>;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -258,6 +276,7 @@ export type StudioView =
   | 'dashboard'
   | 'cards'
   | 'card-editor'
+  | 'batch'
   | 'packs'
   | 'pack-editor'
   | 'templates';

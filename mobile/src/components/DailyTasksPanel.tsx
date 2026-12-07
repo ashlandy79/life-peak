@@ -1,18 +1,31 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Platform,
+  LayoutAnimation,
+  UIManager,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Svg, { Path } from 'react-native-svg';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { TaskItem } from '../types/task';
 import { useTheme } from '../theme/ThemeContext';
-import { DoodleCat, DoodleSparkle } from './DoodleDeco';
+import { DoodleCat } from './DoodleDeco';
 import { typography, componentSizes } from '../theme/tokens';
 import { SettingsRepository } from '../services/SettingsRepository';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 interface DailyTasksPanelProps {
   tasks: TaskItem[];
@@ -21,6 +34,12 @@ interface DailyTasksPanelProps {
   onPressAllTasks?: () => void;
 }
 
+/**
+ * iOS Reminders + Things 3 风格「今日充能小事」面板：
+ * - 顶部流光充能进度槽，随完成数弹簧平滑推进
+ * - 勾选瞬间触发弹性放大回弹微动效
+ * - 点击任务行原位手风琴平滑展开体验指引、预计耗时与详情入口，不打断首页浏览心流
+ */
 export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
   tasks,
   onToggleTask,
@@ -28,14 +47,38 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
   onPressAllTasks,
 }) => {
   const { colors, isDark } = useTheme();
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [poppedTaskId, setPoppedTaskId] = useState<string | null>(null);
+
   const completedCount = tasks.filter((t) => t.status === 'COMPLETED').length;
-  const totalCount = tasks.length;
+  const totalCount = Math.max(1, tasks.length);
+  const progressPct = Math.round((completedCount / totalCount) * 100);
+
+  const barWidthSV = useSharedValue(progressPct);
+  const checkPopSV = useSharedValue(1);
+
+  useEffect(() => {
+    barWidthSV.value = withSpring(progressPct, { damping: 16, stiffness: 150 });
+  }, [progressPct]);
+
+  const progressBarStyle = useAnimatedStyle(() => ({
+    width: `${barWidthSV.value}%`,
+  }));
+
+  const popAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkPopSV.value }],
+  }));
 
   const handleToggle = async (taskId: string) => {
+    setPoppedTaskId(taskId);
+    checkPopSV.value = withSequence(
+      withTiming(1.18, { duration: 110 }),
+      withSpring(1, { damping: 10, stiffness: 260 })
+    );
     try {
       const s = await SettingsRepository.getSettings();
       if (s.hapticsEnabled && Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       }
     } catch {
       // ignore
@@ -43,15 +86,20 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
     onToggleTask(taskId);
   };
 
+  const handleToggleExpand = (taskId: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedTaskId((prev) => (prev === taskId ? null : taskId));
+  };
+
   const containerBg = isDark
-    ? 'rgba(16, 38, 64, 0.90)'
-    : 'rgba(255, 253, 247, 0.94)';
+    ? 'rgba(17, 19, 27, 0.86)'
+    : 'rgba(255, 255, 255, 0.92)';
   const itemBg = isDark
-    ? 'rgba(255, 255, 255, 0.04)'
-    : 'rgba(243, 237, 226, 0.55)';
+    ? 'rgba(255, 255, 255, 0.03)'
+    : 'rgba(13, 16, 23, 0.03)';
   const itemBorder = isDark
-    ? 'rgba(255, 255, 255, 0.06)'
-    : 'rgba(217, 203, 183, 0.45)';
+    ? 'rgba(255, 255, 255, 0.07)'
+    : 'rgba(13, 16, 23, 0.08)';
 
   return (
     <View
@@ -60,20 +108,20 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
         {
           backgroundColor: containerBg,
           borderColor: colors.border,
-          marginHorizontal: componentSizes.pageHorizontalPadding, // 严格规范 20 px
+          marginHorizontal: componentSizes.pageHorizontalPadding,
         },
       ]}
     >
-      {/* 顶部微光装饰 */}
-      {isDark && <div className="golden-sheen-beam-night" />}
-      {!isDark && <div className="golden-sheen-beam-day" />}
+      {Platform.OS === 'web' && isDark && <div className="golden-sheen-beam-night" />}
+      {Platform.OS === 'web' && !isDark && <div className="golden-sheen-beam-day" />}
 
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
           <Text style={[styles.titleText, { color: colors.textPrimary }]}>
-            今日小事
+            今日充能小事
           </Text>
+          <Text style={[styles.opsTag, { color: colors.textSecondary }]}>OPS</Text>
         </View>
 
         <View style={styles.headerRightActions}>
@@ -87,7 +135,7 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
             ]}
           >
             <Text style={[styles.badgeText, { color: isDark ? colors.textPrimary : colors.brand }]}>
-              {completedCount}/{totalCount}
+              {completedCount}/{tasks.length}
             </Text>
           </View>
           {onPressAllTasks && (
@@ -116,119 +164,216 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
         </View>
       </View>
 
+      {/* 流光充能进度槽 */}
+      <View
+        style={[
+          styles.energyTrack,
+          {
+            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(13,16,23,0.06)',
+          },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.energyFill,
+            progressBarStyle,
+            {
+              backgroundColor:
+                completedCount === tasks.length ? colors.gold : isDark ? colors.holoBlue : colors.brand,
+            },
+          ]}
+        />
+      </View>
+
       <Text style={[styles.subtitleText, { color: colors.textSecondary }]}>
-        完成小任务，积累你的小确幸
+        {completedCount === tasks.length
+          ? '✦ 今日充能小事已全部收官，拼图碎片稳稳落袋'
+          : '点按任务可原位展开指引 · 勾选即得拼图碎片'}
       </Text>
 
-      {/* Task list */}
+      {/* Task list with inline accordion */}
       <View style={styles.listContainer}>
         {tasks.map((task) => {
           const isDone = task.status === 'COMPLETED';
+          const isExpanded = expandedTaskId === task.id;
+          const isPopTarget = poppedTaskId === task.id;
+
           return (
-            <TouchableOpacity
+            <View
               key={task.id}
               style={[
-                styles.taskItem,
+                styles.taskCardWrap,
                 {
                   backgroundColor: itemBg,
-                  borderColor: itemBorder,
+                  borderColor: isExpanded
+                    ? isDark
+                      ? 'rgba(124, 232, 255, 0.35)'
+                      : 'rgba(14, 165, 233, 0.35)'
+                    : itemBorder,
                 },
-                isDone && { opacity: 0.68 },
+                isDone && !isExpanded && { opacity: 0.72 },
               ]}
-              onPress={() => (onPressTaskDetail ? onPressTaskDetail(task.id) : handleToggle(task.id))}
-              activeOpacity={0.75}
             >
-              {/* Checkbox (图3 圆形勾选框) */}
               <TouchableOpacity
-                style={[
-                  styles.checkbox,
-                  {
-                    borderColor: isDone
-                      ? colors.gold
-                      : isDark
-                      ? 'rgba(255, 255, 255, 0.3)'
-                      : 'rgba(38, 56, 74, 0.35)',
-                    backgroundColor: isDone
-                      ? colors.brand
-                      : isDark
-                      ? 'rgba(0, 0, 0, 0.2)'
-                      : 'rgba(255, 255, 255, 0.6)',
-                  },
-                ]}
-                onPress={() => handleToggle(task.id)}
-                activeOpacity={0.8}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={styles.taskItemRow}
+                onPress={() => handleToggleExpand(task.id)}
+                activeOpacity={0.78}
               >
-                {isDone ? (
-                  <Svg width={12} height={12} viewBox="0 0 24 24">
-                    <Path
-                      d="M20 6 L9 17 L4 12"
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </Svg>
-                ) : null}
-              </TouchableOpacity>
-
-              {/* Title & Tag */}
-              <View style={styles.taskTextWrapper}>
-                <Text
-                  style={[
-                    styles.taskTitle,
-                    { color: colors.textPrimary },
-                    isDone && {
-                      textDecorationLine: 'line-through',
-                      color: colors.textSecondary,
-                    },
-                  ]}
-                  numberOfLines={1}
+                <TouchableOpacity
+                  onPress={() => void handleToggle(task.id)}
+                  activeOpacity={0.8}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                  {task.title}
-                </Text>
-              </View>
-
-              {/* Reward indicator */}
-              {task.rewardPuzzlePieceIndex !== undefined && (
-                <View
-                  style={[
-                    styles.rewardTag,
-                    {
-                      backgroundColor: isDone
-                        ? isDark
-                          ? 'rgba(229, 194, 125, 0.15)'
-                          : 'rgba(214, 174, 114, 0.18)'
-                        : isDark
-                        ? 'rgba(255, 255, 255, 0.05)'
-                        : 'rgba(0, 0, 0, 0.04)',
-                    },
-                  ]}
-                >
-                  <Text
+                  <Animated.View
                     style={[
-                      styles.rewardTagText,
-                      { color: isDone ? colors.gold : colors.textSecondary },
+                      styles.checkbox,
+                      isPopTarget && popAnimStyle,
+                      {
+                        borderColor: isDone
+                          ? colors.gold
+                          : isDark
+                          ? 'rgba(255, 255, 255, 0.3)'
+                          : 'rgba(38, 56, 74, 0.35)',
+                        backgroundColor: isDone
+                          ? colors.brand
+                          : isDark
+                          ? 'rgba(0, 0, 0, 0.2)'
+                          : 'rgba(255, 255, 255, 0.6)',
+                      },
                     ]}
                   >
-                    {isDone ? '✦ 拼图已得' : '+1 拼图'}
+                    {isDone ? (
+                      <Svg width={12} height={12} viewBox="0 0 24 24">
+                        <Path
+                          d="M20 6 L9 17 L4 12"
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    ) : null}
+                  </Animated.View>
+                </TouchableOpacity>
+
+                <View style={styles.taskTextWrapper}>
+                  <Text
+                    style={[
+                      styles.taskTitle,
+                      { color: colors.textPrimary },
+                      isDone && {
+                        textDecorationLine: 'line-through',
+                        color: colors.textSecondary,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {task.title}
                   </Text>
                 </View>
+
+                {task.rewardPuzzlePieceIndex !== undefined && (
+                  <View
+                    style={[
+                      styles.rewardTag,
+                      {
+                        backgroundColor: isDone
+                          ? isDark
+                            ? 'rgba(229, 194, 125, 0.15)'
+                            : 'rgba(214, 174, 114, 0.18)'
+                          : isDark
+                          ? 'rgba(255, 255, 255, 0.05)'
+                          : 'rgba(0, 0, 0, 0.04)',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.rewardTagText,
+                        { color: isDone ? colors.gold : colors.textSecondary },
+                      ]}
+                    >
+                      {isDone ? '✦ 拼图已得' : '+1 拼图'}
+                    </Text>
+                  </View>
+                )}
+
+                <Text style={[styles.chevronText, { color: colors.textSecondary }]}>
+                  {isExpanded ? '▴' : '▾'}
+                </Text>
+              </TouchableOpacity>
+
+              {/* 原位弹簧展开详情抽屉 */}
+              {isExpanded && (
+                <View style={styles.accordionDrawer}>
+                  <Text style={[styles.drawerDesc, { color: colors.textSecondary }]}>
+                    {task.description}
+                  </Text>
+                  <View style={styles.drawerMetaRow}>
+                    <Text style={[styles.drawerDuration, { color: colors.gold }]}>
+                      {`⏱ 约 ${task.durationMinutes} 分钟 · ${task.categoryLabel}`}
+                    </Text>
+                    <View style={styles.drawerActions}>
+                      {onPressTaskDetail && (
+                        <TouchableOpacity
+                          onPress={() => onPressTaskDetail(task.id)}
+                          style={[
+                            styles.drawerActionChip,
+                            {
+                              borderColor: colors.border,
+                              backgroundColor: isDark
+                                ? 'rgba(255,255,255,0.05)'
+                                : 'rgba(0,0,0,0.04)',
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.drawerActionText, { color: colors.textPrimary }]}>
+                            沉浸页 ↗
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => void handleToggle(task.id)}
+                        style={[
+                          styles.drawerActionChip,
+                          {
+                            borderColor: isDone ? colors.border : colors.gold,
+                            backgroundColor: isDone
+                              ? 'transparent'
+                              : isDark
+                              ? 'rgba(229, 194, 125, 0.16)'
+                              : 'rgba(214, 174, 114, 0.2)',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.drawerActionText,
+                            { color: isDone ? colors.textSecondary : colors.gold },
+                          ]}
+                        >
+                          {isDone ? '撤销完成' : '一键打卡 ✓'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
               )}
-            </TouchableOpacity>
+            </View>
           );
         })}
       </View>
 
-      {/* 底部暖心寄语与小猫 (图3 规范) */}
+      {/* 底部策展注脚 */}
       <View style={styles.footerRow}>
         <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-          今天又是元气满满的一天！
+          MICRO RITUALS // 完成小事积攒藏品碎片
         </Text>
-        <DoodleCat size={22} color={colors.textSecondary} />
+        <DoodleCat size={20} color={colors.textSecondary} />
       </View>
 
+      {Platform.OS === 'web' && (
       <style>{`
         .golden-sheen-beam-night {
           position: absolute;
@@ -251,13 +396,14 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
           pointer-events: none;
         }
       `}</style>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: componentSizes.panelRadius, // 严格规范 22 px
+    borderRadius: componentSizes.panelRadius,
     padding: 18,
     marginTop: 6,
     marginBottom: 16,
@@ -279,10 +425,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   titleText: {
-    fontSize: typography.sectionTitle.fontSize, // 18 px
-    fontWeight: '600',
-    lineHeight: typography.sectionTitle.lineHeight, // 26 px
+    fontSize: typography.sectionTitle.fontSize,
+    fontWeight: '700',
+    lineHeight: typography.sectionTitle.lineHeight,
     letterSpacing: 0.5,
+  },
+  opsTag: {
+    marginLeft: 8,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    opacity: 0.7,
   },
   headerRightActions: {
     flexDirection: 'row',
@@ -310,23 +463,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  energyTrack: {
+    width: '100%',
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  energyFill: {
+    height: '100%',
+    borderRadius: 2,
+  },
   subtitleText: {
-    fontSize: typography.caption.fontSize, // 12 px
-    lineHeight: typography.caption.lineHeight, // 18 px
-    marginTop: 2,
+    fontSize: typography.caption.fontSize,
+    lineHeight: typography.caption.lineHeight,
     marginBottom: 12,
     letterSpacing: 0.2,
   },
   listContainer: {
     gap: 8,
   },
-  taskItem: {
+  taskCardWrap: {
+    borderRadius: componentSizes.cardRadius,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  taskItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: componentSizes.cardRadius, // 16 px
-    borderWidth: 1,
   },
   checkbox: {
     width: 20,
@@ -341,18 +508,59 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   taskTitle: {
-    fontSize: typography.body.fontSize, // 14 px
-    lineHeight: typography.body.lineHeight, // 22 px
-    fontWeight: '500',
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
+    fontWeight: '600',
   },
   rewardTag: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
+    marginRight: 6,
   },
   rewardTagText: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  chevronText: {
+    fontSize: 12,
+    fontWeight: '700',
+    opacity: 0.65,
+  },
+  accordionDrawer: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    paddingTop: 2,
+    gap: 8,
+  },
+  drawerDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  drawerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  drawerDuration: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  drawerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  drawerActionChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  drawerActionText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   footerRow: {
     flexDirection: 'row',

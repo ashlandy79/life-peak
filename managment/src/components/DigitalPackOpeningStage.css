@@ -1,0 +1,781 @@
+/* src/components/DigitalPackOpeningStage.css */
+/* 1:1 Pixel-Perfect Recreation of https://holo.yashb.xyz/ Foil Pack and Tearing */
+
+.pack-stage-root {
+  --bg: #141724;
+  --ink: #f8fafc;
+  --muted: #94a3b8;
+  --pack: #2b3ff0;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --spring: linear(0, 0.055, 0.193, 0.378, 0.577, 0.767, 0.93, 1.056, 1.142, 1.19, 1.205, 1.195, 1.167, 1.13, 1.089, 1.05, 1.016, 0.99, 0.972, 0.961, 0.958, 0.96, 0.965, 0.973, 0.981, 0.989, 0.996, 1.002, 1.006, 1.008, 1);
+  
+  /* 移动端可视距离黄金比例：手持近景视距呈现，卡包宽占移动端视口 78%~82%，高宽比 0.69:1 */
+  --pw: min(330px, 80vw, calc((88vh - 70px) * 0.69));
+  --ph: calc(var(--pw) / 0.69);
+  --cw: calc(var(--pw) * .84);
+  --ch: calc(var(--cw) * 1.4);
+  --crimp: calc(var(--ph) * .068);
+  --d: 16px;
+  
+  --rainbow: repeating-linear-gradient(110deg, #ff7aa8 0%, #ffcf6b 5%, #a8ff8a 10%, #6be2ff 15%, #9b8cff 20%, #ff7aa8 25%);
+  --glitter: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.8' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 14 0 0 0 -8.6'/></filter><rect width='160' height='160' filter='url(%23g)'/></svg>");
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 560px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 38%, #1e2438, var(--bg) 62%, #0b0d14);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* 顶部悬浮控制栏 */
+.pack-stage-hud {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.pack-hud-status {
+  font-size: 12px;
+  color: #94a3b8;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.pack-hud-status .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  margin-right: 6px;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.pack-hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 160ms ease;
+}
+
+.pack-hud-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.pack-hud-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.pack-hud-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pack-hud-btn--primary {
+  background: linear-gradient(135deg, #3b82f6, #06b6d4);
+  border-color: rgba(147, 197, 253, 0.4);
+  color: #ffffff;
+}
+
+.pack-hud-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2563eb, #0891b2);
+}
+
+.pack-hud-btn--icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* 3D 舞台系统 */
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+  pointer-events: none;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.scene.flat {
+  transform-style: flat;
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+}
+
+.hit, .holo-stage-card {
+  pointer-events: auto;
+}
+
+.pack, .holo-stage-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.pack {
+  width: var(--pw);
+  height: var(--ph);
+  margin: calc(var(--ph) / -2) 0 0 calc(var(--pw) / -2);
+}
+
+.ground {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--pw) * .95);
+  height: calc(var(--pw) * .16);
+  margin: calc(var(--pw) * -.08) 0 0 calc(var(--pw) * -.475);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent);
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+/* 卡包铝箔外皮 */
+.skin {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  transform: translateZ(calc(var(--d) / 2));
+  --tooth: calc(var(--pw) / 26);
+  background:
+    var(--shade, none) 0 0/100% 100%,
+    linear-gradient(90deg, transparent 91%, rgba(0, 0, 0, 0.22) 97.6%) 0 50%/100% calc(100% - 2 * var(--crimp)) no-repeat,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 1px, rgba(255, 255, 255, 0.12) 1px 2px, transparent 2px 5px) 0 0/100% var(--crimp) no-repeat,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 1px, rgba(255, 255, 255, 0.12) 1px 2px, transparent 2px 5px) 0 100%/100% var(--crimp) no-repeat,
+    var(--pack);
+  mask:
+    conic-gradient(from 135deg at 50% 0, #0000, #000 1deg 89deg, #0000 90deg) 0 0/var(--tooth) calc(var(--tooth) / 2) repeat-x,
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M0 0H100V5.6C100 8 97.6 7.6 97.6 10V90C97.6 92.4 100 92 100 94.4V100H0V94.4C0 92 2.4 92.4 2.4 90V10C2.4 7.6 0 8 0 5.6Z'/></svg>") 0 50%/100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #0000, #000 1deg 89deg, #0000 90deg) 0 100%/var(--tooth) calc(var(--tooth) / 2) repeat-x;
+}
+
+.skin.back {
+  transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
+}
+
+.skin::before, .skin::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.skin::before {
+  background:
+    linear-gradient(90deg, transparent 2.4%, rgba(255, 255, 255, 0.7) 3%, rgba(255, 255, 255, 0.28) 5%, transparent 9%),
+    var(--rainbow);
+  mask: linear-gradient(transparent 7%, #000 13% 48%, transparent 84%);
+  translate: calc(var(--gx, 0) * 1%) 0;
+  opacity: var(--gl, 0.8);
+  mix-blend-mode: color-dodge;
+}
+
+.skin::after {
+  background: var(--shine, none) 0 0/100% 100%;
+  opacity: var(--gt, 0.85);
+  mask: linear-gradient(90deg, rgba(0, 0, 0, 0.45), #000 40% 60%, rgba(0, 0, 0, 0.45)) calc(var(--gm, 50) * 1%) 0/250% 100%;
+}
+
+.rim {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* 彩虹光芒流动与喷射 */
+.flow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--pw);
+  height: var(--ph);
+  margin: calc(var(--ph) / -2) 0 0 calc(var(--pw) / -2);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.rays {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  top: calc(10.5% - var(--pw) * .6);
+  height: calc(var(--pw) * .76);
+  overflow: visible;
+  opacity: 0;
+  transform: translateZ(-6px);
+}
+
+/* 包装袋印刷图案与文字 */
+.tag {
+  position: absolute;
+  left: 9%;
+  top: calc(var(--crimp) + .9%);
+  font: 700 calc(var(--pw) * .029)/1 system-ui, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.mark {
+  position: absolute;
+  left: 9%;
+  top: 15%;
+  font: 800 calc(var(--pw) * .17)/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  letter-spacing: -.045em;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.series {
+  position: absolute;
+  right: 9%;
+  top: 17.5%;
+  font: 600 calc(var(--pw) * .036)/1 system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.foot {
+  position: absolute;
+  bottom: calc(var(--crimp) + 3.4%);
+  font: 500 calc(var(--pw) * .042)/1 system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.foot.l { left: 9%; }
+.foot.r { right: 9%; }
+
+/* 吉祥物表情系统 */
+.orb {
+  position: absolute;
+  left: 8%;
+  width: 84%;
+  top: 26.5%;
+  aspect-ratio: 1;
+  transition: scale .35s var(--spring);
+}
+
+.body, .shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.orb .body {
+  filter: hue-rotate(calc(var(--sh, 0) * 1deg));
+}
+
+.shade {
+  translate: 0 3.5%;
+  filter: brightness(0) blur(calc(var(--pw) * .024));
+  opacity: .34;
+}
+
+.eye {
+  position: absolute;
+  transition: opacity .09s, scale .14s var(--ease-out);
+}
+
+.pupil {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: scale .2s var(--ease-out);
+}
+
+.smile {
+  position: absolute;
+  height: auto;
+  transition: opacity .08s, scale .2s var(--ease-out);
+}
+
+.joy {
+  position: absolute;
+  height: auto;
+  opacity: 0;
+  scale: .7;
+  transition: opacity .09s, scale .34s var(--spring);
+}
+
+.glad .joy {
+  opacity: 1;
+  scale: 1;
+}
+
+.glad .eye, .glad .smile {
+  opacity: 0;
+  scale: .7;
+}
+
+.ouch {
+  position: absolute;
+  height: auto;
+  opacity: 0;
+  scale: .6;
+  transition: opacity .08s, scale .24s var(--spring);
+}
+
+.drip {
+  position: absolute;
+  height: auto;
+  opacity: 0;
+  scale: .7;
+  translate: 0 -45%;
+  transition: opacity .18s, scale .3s var(--spring), translate .5s var(--ease-out);
+}
+
+.held .orb {
+  scale: 1.06 .92;
+  animation: tremble 90ms steps(2) infinite;
+}
+
+.held .eye {
+  scale: 1 0;
+}
+
+.held .smile {
+  opacity: 0;
+  scale: .3;
+}
+
+.held .ouch {
+  opacity: 1;
+  scale: 1;
+}
+
+.hurt .drip {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+}
+
+@keyframes tremble {
+  50% { translate: 1.2px -.8px; }
+}
+
+/* 卡包背面细节 */
+.fin {
+  position: absolute;
+  left: 45%;
+  width: 10%;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(rgba(0, 0, 0, 0.14) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.18) 45%, rgba(0, 0, 0, 0.22));
+}
+
+.mark.sm {
+  left: 0;
+  right: 0;
+  top: 20%;
+  text-align: center;
+  font-size: calc(var(--pw) * .1);
+}
+
+.blurb {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 40%;
+  margin: 0;
+  text-align: center;
+  font: 500 calc(var(--pw) * .044)/1.5 system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.code {
+  position: absolute;
+  left: 31%;
+  right: 31%;
+  bottom: calc(var(--crimp) + 6%);
+  height: 10%;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(90deg, #111 0 2px, #0000 2px 3px, #111 3px 4px, #0000 4px 7px, #111 7px 10px, #0000 10px 12px) content-box, #fff;
+}
+
+/* 撕裂条多薄片卷曲系统 */
+.flap {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  visibility: hidden;
+}
+
+.flap.on {
+  visibility: visible;
+}
+
+.ply {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 0 0;
+}
+
+.ply .front {
+  transform: translateZ(.4px);
+}
+
+.skin.foil {
+  transform: rotateY(180deg) translateZ(.4px);
+  background: linear-gradient(97deg, #e3e8f2, #fff 12%, #cfd7e6 26%, #fff 44%, #dbe1ee 58%, #fff 76%, #d3dbe9);
+}
+
+.skin.foil::before, .skin.foil::after {
+  display: none;
+}
+
+.tone {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #0b0d1c;
+  opacity: 0;
+}
+
+/* 锯齿截面撕裂边缘银白合金厚度 */
+.lips {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  filter: drop-shadow(0 1.5px 1.2px rgba(0, 0, 0, 0.5));
+}
+
+.lip {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  clip-path: polygon(0 0);
+  background: linear-gradient(100deg, #f4f6fb, #fff 14%, #bfc8da 27%, #fff 42%, #c9d1e1 58%, #fbfcff 72%, #b9c2d4 86%, #eef1f7);
+}
+
+/* 手势热区 */
+.hit {
+  position: absolute;
+  inset: -24px -16px -8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  appearance: none;
+  cursor: grab;
+  touch-action: none;
+  transform: translateZ(calc(var(--d) / 2 + 1px));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hit:focus-visible {
+  outline: 2px solid #0a84ff;
+  outline-offset: 8px;
+}
+
+.held .hit, .tug .hit {
+  cursor: grabbing;
+}
+
+.tug .orb {
+  scale: .95 1.07;
+}
+
+/* 碎屑纸花粒子画布 */
+.fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* 撕开后呈现的唯一单张卡片容器（绝对不变动原有卡片体系） */
+.holo-stage-card {
+  width: var(--cw);
+  height: var(--ch);
+  margin: calc(var(--ch) / -2) 0 0 calc(var(--cw) / -2);
+  transform-style: preserve-3d;
+  will-change: transform;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: filter 0.3s ease;
+}
+
+.holo-stage-card:hover {
+  filter: drop-shadow(0 20px 30px rgba(0, 0, 0, 0.65));
+}
+
+/* ------------------------------------------------------------------
+   Holo Silver — “银箔 + 黑色手绘”系列卡包
+   使用真实卡包资产替代程序化白字/3D 星星版本，保留原有撕包物理。
+   ------------------------------------------------------------------ */
+.pack-stage-root.holo-silver {
+  --pw: min(330px, 80vw, calc((88vh - 70px) * 0.6115));
+  --ph: calc(var(--pw) / 0.6115);
+  --holo-front: url('/packs/lifepack_series01_front.png');
+  --holo-back: url('/packs/lifepack_series01_back.png');
+}
+
+.holo-shadow {
+  display: none;
+}
+
+.pack-stage-root.holo-silver .holo-shadow {
+  display: block;
+  position: absolute;
+  inset: 2% 4% -1%;
+  z-index: 0;
+  border-radius: 18%;
+  background: radial-gradient(ellipse at 50% 58%, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.18) 48%, transparent 74%);
+  filter: blur(16px);
+  transform: translateZ(-2px);
+  pointer-events: none;
+}
+
+.pack-stage-root.holo-silver .pack .skin.front {
+  background: var(--holo-front) center / 100% 100% no-repeat;
+  overflow: hidden;
+  -webkit-mask: var(--holo-front) center / 100% 100% no-repeat;
+  -webkit-mask-image: var(--holo-front);
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask: var(--holo-front) center / 100% 100% no-repeat;
+}
+
+.pack-stage-root.holo-silver .pack .skin.back {
+  background: var(--holo-back) center / 100% 100% no-repeat;
+  overflow: hidden;
+  mask: none;
+  -webkit-mask: none;
+}
+
+.pack-stage-root.holo-silver .ply .skin.foil {
+  background: none;
+  overflow: hidden;
+  mask: none;
+  -webkit-mask: none;
+}
+
+.foil-coat {
+  display: none;
+}
+
+.pack-stage-root.holo-silver .ply .skin.foil .foil-coat {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: scaleX(-1);
+  background: linear-gradient(97deg, #e3e8f2, #fff 12%, #cfd7e6 26%, #fff 44%, #dbe1ee 58%, #fff 76%, #d3dbe9);
+  -webkit-mask: var(--holo-front) center / 100% 100% no-repeat;
+  -webkit-mask-image: var(--holo-front);
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask: var(--holo-front) center / 100% 100% no-repeat;
+}
+
+/* 旧版白字、3D 吉祥物、RARE 标记全部让位给印刷层（含 .flap 内撕裂薄片） */
+.pack-stage-root.holo-silver .pack .skin.front > .tag,
+.pack-stage-root.holo-silver .pack .skin.front > .mark,
+.pack-stage-root.holo-silver .pack .skin.front > .series,
+.pack-stage-root.holo-silver .pack .skin.front > .foot,
+.pack-stage-root.holo-silver .pack .skin.front > .orb {
+  display: none;
+}
+
+.pack-stage-root.holo-silver .pack .skin.back > .fin,
+.pack-stage-root.holo-silver .pack .skin.back > .mark.sm,
+.pack-stage-root.holo-silver .pack .skin.back > .blurb,
+.pack-stage-root.holo-silver .pack .skin.back > .code {
+  display: none;
+}
+
+/* 卡包已自带厚度与压边，隐藏程序化立体侧边，避免双重描边 */
+.pack-stage-root.holo-silver .rim {
+  display: none;
+}
+
+/* 保留会呼吸的镭射与扫光，但压低强度，让印刷图案成为主角（同时作用于本体与撕条） */
+.pack-stage-root.holo-silver .pack .skin::before {
+  opacity: 0.2;
+  mix-blend-mode: screen;
+}
+
+.pack-stage-root.holo-silver .pack .skin::after {
+  opacity: 0.3;
+}
+
+.pack-stage-root.holo-silver .pack .skin.foil::before,
+.pack-stage-root.holo-silver .pack .skin.foil::after {
+  display: none;
+}
+
+/* 4 档品质差异化演出特效层（暗场聚光 / 极光闪耀 / 星环扩散 / 紧凑品质切换） */
+.stage-spotlight-dim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, transparent 18%, rgba(4, 7, 15, 0.92) 72%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  z-index: 2;
+}
+
+.stage-burst-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 25;
+  mix-blend-mode: screen;
+}
+
+.stage-burst-flash.active {
+  animation: stageBurstFlash 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes stageBurstFlash {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.stage-burst-ring {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: var(--pw);
+  height: var(--pw);
+  margin: calc(var(--pw) / -2) 0 0 calc(var(--pw) / -2);
+  border-radius: 50%;
+  border: 3px solid transparent;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 12;
+  mix-blend-mode: screen;
+}
+
+.stage-burst-ring.active {
+  animation: stageBurstRing 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes stageBurstRing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.35);
+    border-width: 5px;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.45);
+    border-width: 1px;
+  }
+}
+
+.pack-rarity-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.pack-rarity-pill {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 140ms ease;
+}
+
+.pack-rarity-pill:hover {
+  color: #f8fafc;
+}
+
+.pack-rarity-pill.active[data-tier="common"] {
+  background: rgba(226, 232, 240, 0.2);
+  color: #f8fafc;
+}
+.pack-rarity-pill.active[data-tier="rare"] {
+  background: rgba(56, 189, 248, 0.26);
+  color: #7dd3fc;
+}
+.pack-rarity-pill.active[data-tier="epic"] {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fde047;
+}
+.pack-rarity-pill.active[data-tier="secret"] {
+  background: rgba(168, 85, 247, 0.32);
+  color: #f0abfc;
+}
+
+/* Phase 3: Dynamic pack cover & ThreePackConfig optics CSS variable bridge */
+.pack-stage-root.holo-silver {
+  --pw: min(330px, 80vw, calc((88vh - 70px) * var(--pack-aspect, 0.6115)));
+  --ph: calc(var(--pw) / var(--pack-aspect, 0.6115));
+}
+
+.pack-stage-root.holo-silver .pack .skin::before {
+  opacity: var(--holo-opacity, 0.22);
+}
+
+.pack-stage-root.holo-silver .pack .skin::after {
+  opacity: var(--spec-opacity, 0.3);
+}
+
+.pack-stage-root.holo-silver .ply .lip {
+  opacity: var(--metal-lip-alpha, 0.72);
+}

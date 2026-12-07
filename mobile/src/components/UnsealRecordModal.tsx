@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,34 +7,53 @@ import {
   Modal,
   TextInput,
   Platform,
-  Dimensions,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import { AppIcon } from './AppIcon';
 
 export type UnsealRecordOption = 'photo' | 'text' | 'voice' | 'none';
 
 interface UnsealRecordModalProps {
   visible: boolean;
+  cardTitle?: string;
+  recordPrompt?: string;
+  quickReplies?: string[];
+  fallbackPlan?: string;
   onClose: () => void;
   onConfirm: (option: UnsealRecordOption, content?: string) => void;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const DEFAULT_QUICK_REPLIES = [
+  '居然比想象中治愈 ✦',
+  '虽然有点抽象但很快乐',
+  '今天也算给自己放了个小假',
+];
 
 export const UnsealRecordModal: React.FC<UnsealRecordModalProps> = ({
   visible,
+  cardTitle,
+  recordPrompt,
+  quickReplies,
+  fallbackPlan,
   onClose,
   onConfirm,
 }) => {
+  const { colors, isDark } = useTheme();
   const [selectedOption, setSelectedOption] = useState<UnsealRecordOption>('text');
   const [inputText, setInputText] = useState('');
+
+  useEffect(() => {
+    if (visible) {
+      setSelectedOption('text');
+      setInputText('');
+    }
+  }, [visible]);
 
   const triggerHaptic = () => {
     if (Platform.OS !== 'web') {
       try {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       } catch {
         // ignore
       }
@@ -46,10 +65,29 @@ export const UnsealRecordModal: React.FC<UnsealRecordModalProps> = ({
     setSelectedOption(option);
   };
 
+  const handleTapQuickReply = (reply: string) => {
+    triggerHaptic();
+    setSelectedOption('text');
+    setInputText((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return reply;
+      if (trimmed.includes(reply)) return trimmed;
+      return `${trimmed} ${reply}`;
+    });
+  };
+
   const handleConfirm = () => {
     triggerHaptic();
-    onConfirm(selectedOption, selectedOption === 'text' ? inputText : undefined);
+    const cleaned = inputText.trim();
+    onConfirm(selectedOption, selectedOption === 'text' ? cleaned : undefined);
   };
+
+  const activePrompt = recordPrompt?.trim() || '要不要给此刻留下一点真实的回声？';
+  const chips = quickReplies && quickReplies.length > 0 ? quickReplies : DEFAULT_QUICK_REPLIES;
+
+  const modalBg = isDark ? '#11131B' : '#FFFFFF';
+  const subSurface = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(13, 16, 23, 0.04)';
+  const accentCyan = isDark ? colors.holoBlue : '#0EA5E9';
 
   return (
     <Modal
@@ -65,147 +103,140 @@ export const UnsealRecordModal: React.FC<UnsealRecordModalProps> = ({
           onPress={onClose}
         />
 
-        <View style={styles.modalCard}>
-          {/* Header Title from Ref Image 3 */}
-          <Text style={styles.modalTitle}>要不要留下这一刻？</Text>
-
-          {/* 4 Options Row */}
-          <View style={styles.optionsRow}>
-            {/* 1. 拍照 */}
-            <TouchableOpacity
-              style={styles.optionItem}
-              onPress={() => handleSelect('photo')}
-              activeOpacity={0.75}
-            >
-              <View
-                style={[
-                  styles.iconCircle,
-                  selectedOption === 'photo' && styles.iconCircleActive,
-                ]}
-              >
-                <AppIcon
-                  name="camera"
-                  size={24}
-                  color={selectedOption === 'photo' ? '#171715' : '#73706B'}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.optionLabel,
-                  selectedOption === 'photo' && styles.optionLabelActive,
-                ]}
-              >
-                拍照
-              </Text>
-            </TouchableOpacity>
-
-            {/* 2. 写文案 */}
-            <TouchableOpacity
-              style={styles.optionItem}
-              onPress={() => handleSelect('text')}
-              activeOpacity={0.75}
-            >
-              <View
-                style={[
-                  styles.iconCircle,
-                  selectedOption === 'text' && styles.iconCircleActive,
-                ]}
-              >
-                <AppIcon
-                  name="edit"
-                  size={24}
-                  color={selectedOption === 'text' ? '#171715' : '#73706B'}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.optionLabel,
-                  selectedOption === 'text' && styles.optionLabelActive,
-                ]}
-              >
-                写文案
-              </Text>
-            </TouchableOpacity>
-
-            {/* 3. 录言 */}
-            <TouchableOpacity
-              style={styles.optionItem}
-              onPress={() => handleSelect('voice')}
-              activeOpacity={0.75}
-            >
-              <View
-                style={[
-                  styles.iconCircle,
-                  selectedOption === 'voice' && styles.iconCircleActive,
-                ]}
-              >
-                <AppIcon
-                  name="mic"
-                  size={24}
-                  color={selectedOption === 'voice' ? '#171715' : '#73706B'}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.optionLabel,
-                  selectedOption === 'voice' && styles.optionLabelActive,
-                ]}
-              >
-                录言
-              </Text>
-            </TouchableOpacity>
-
-            {/* 4. 不留 */}
-            <TouchableOpacity
-              style={styles.optionItem}
-              onPress={() => handleSelect('none')}
-              activeOpacity={0.75}
-            >
-              <View
-                style={[
-                  styles.iconCircle,
-                  selectedOption === 'none' && styles.iconCircleActive,
-                ]}
-              >
-                <AppIcon
-                  name="mail"
-                  size={24}
-                  color={selectedOption === 'none' ? '#171715' : '#73706B'}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.optionLabel,
-                  selectedOption === 'none' && styles.optionLabelActive,
-                ]}
-              >
-                不留
-              </Text>
+        <View style={[styles.modalCard, { backgroundColor: modalBg, borderColor: colors.border }]}>
+          {/* 顶部策展标尺 */}
+          <View style={styles.metaRow}>
+            <Text style={[styles.metaTag, { color: accentCyan }]}>
+              {cardTitle ? `UNSEAL // ${cardTitle}` : 'UNSEAL // MEMORY ARCHIVE'}
+            </Text>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={[styles.closeText, { color: colors.textSecondary }]}>✕</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Conditional Note Input if 写文案 */}
+          {/* 卡片专属灵魂一问 */}
+          <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+            {activePrompt}
+          </Text>
+
+          {/* 可选平替完成提示 */}
+          {fallbackPlan ? (
+            <View style={[styles.fallbackPill, { backgroundColor: subSurface, borderColor: colors.border }]}>
+              <Text style={[styles.fallbackText, { color: colors.textSecondary }]}>
+                ✦ 偷懒平替同样算数：{fallbackPlan}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* 4 种留念方式 */}
+          <View style={styles.optionsRow}>
+            {(
+              [
+                { key: 'photo', label: '拍照', icon: 'camera' },
+                { key: 'text', label: '写一句', icon: 'edit' },
+                { key: 'voice', label: '录言', icon: 'mic' },
+                { key: 'none', label: '直接解封', icon: 'mail' },
+              ] as const
+            ).map((item) => {
+              const active = selectedOption === item.key;
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  style={styles.optionItem}
+                  onPress={() => handleSelect(item.key)}
+                  activeOpacity={0.75}
+                >
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {
+                        backgroundColor: active
+                          ? isDark
+                            ? 'rgba(124, 232, 255, 0.16)'
+                            : 'rgba(14, 165, 233, 0.12)'
+                          : subSurface,
+                        borderColor: active ? accentCyan : colors.border,
+                      },
+                    ]}
+                  >
+                    <AppIcon
+                      name={item.icon}
+                      size={20}
+                      color={active ? accentCyan : colors.textSecondary}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.optionLabel,
+                      { color: active ? colors.textPrimary : colors.textSecondary },
+                      active && styles.optionLabelActive,
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* 专属问答输入框 + 一键情绪快答贴纸 */}
           {selectedOption === 'text' && (
-            <View style={styles.inputContainer}>
-              <TextInput
-                style={styles.textInput}
-                placeholder="记录这一刻的随想、温度或心境..."
-                placeholderTextColor="#9CA3AF"
-                multiline
-                numberOfLines={2}
-                value={inputText}
-                onChangeText={setInputText}
-              />
+            <View style={styles.textSection}>
+              <View style={styles.quickRepliesWrap}>
+                {chips.slice(0, 3).map((reply) => (
+                  <TouchableOpacity
+                    key={reply}
+                    onPress={() => handleTapQuickReply(reply)}
+                    activeOpacity={0.75}
+                    style={[
+                      styles.quickChip,
+                      {
+                        backgroundColor: subSurface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.quickChipText, { color: colors.gold }]}>
+                      + {reply}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View
+                style={[
+                  styles.inputContainer,
+                  {
+                    backgroundColor: subSurface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <TextInput
+                  style={[styles.textInput, { color: colors.textPrimary }]}
+                  placeholder="写下一句真实感受，会印在解封后的拍立得卡背..."
+                  placeholderTextColor={colors.textSecondary}
+                  multiline
+                  numberOfLines={3}
+                  value={inputText}
+                  onChangeText={setInputText}
+                />
+              </View>
             </View>
           )}
 
-          {/* Confirm Button from Ref Image 3 */}
+          {/* 确认解封主按钮 */}
           <TouchableOpacity
-            style={styles.confirmButton}
+            style={[
+              styles.confirmButton,
+              { backgroundColor: isDark ? '#F4F6FA' : '#0D1017' },
+            ]}
             onPress={handleConfirm}
             activeOpacity={0.85}
           >
-            <Text style={styles.confirmButtonText}>确认记录</Text>
+            <Text style={[styles.confirmButtonText, { color: isDark ? '#08090D' : '#F4F6FA' }]}>
+              {selectedOption === 'none' ? '✦ 立即破封入册' : '✦ 留存这一刻并破封'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -216,99 +247,124 @@ export const UnsealRecordModal: React.FC<UnsealRecordModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: 'rgba(4, 5, 8, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: 22,
   },
   modalCard: {
     width: '100%',
-    maxWidth: 360,
-    backgroundColor: '#FAF7F2',
+    maxWidth: 380,
     borderRadius: 24,
-    paddingTop: 24,
+    paddingTop: 18,
     paddingBottom: 20,
     paddingHorizontal: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 10,
     borderWidth: 1,
-    borderColor: '#EAE5DB',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    elevation: 14,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  metaTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  closeText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 16.5,
+    lineHeight: 24,
     fontWeight: '800',
-    color: '#171715',
-    textAlign: 'center',
-    marginBottom: 22,
-    letterSpacing: 0.5,
+    marginBottom: 12,
+    letterSpacing: 0.2,
+  },
+  fallbackPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  fallbackText: {
+    fontSize: 11,
+    lineHeight: 16,
   },
   optionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    marginBottom: 20,
+    justifyContent: 'space-between',
+    marginBottom: 16,
   },
   optionItem: {
     alignItems: 'center',
-    gap: 8,
+    flex: 1,
   },
   iconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#D7D0C4',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.2,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconCircleActive: {
-    borderColor: '#171715',
-    borderWidth: 2,
-    backgroundColor: '#F4EFE5',
+    marginBottom: 6,
   },
   optionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#73706B',
+    fontSize: 11.5,
+    fontWeight: '500',
   },
   optionLabelActive: {
-    color: '#171715',
     fontWeight: '800',
   },
-  inputContainer: {
+  textSection: {
+    gap: 10,
     marginBottom: 16,
   },
-  textInput: {
-    backgroundColor: '#FFFFFF',
+  quickRepliesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  quickChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  quickChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  inputContainer: {
     borderRadius: 14,
+    borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 13,
-    color: '#171715',
-    borderWidth: 1,
-    borderColor: '#D7D0C4',
-    minHeight: 52,
+  },
+  textInput: {
+    fontSize: 13.5,
+    minHeight: 62,
     textAlignVertical: 'top',
+    lineHeight: 20,
   },
   confirmButton: {
-    backgroundColor: '#171715',
-    borderRadius: 22,
-    paddingVertical: 13,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
   },
   confirmButtonText: {
-    color: '#FAF7F2',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
 });

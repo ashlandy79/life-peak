@@ -6,6 +6,7 @@ import {
   Palette,
   Plus,
   Sparkles,
+  Wand2,
 } from 'lucide-react';
 import type { StudioView } from '../core/lifepackTypes';
 
@@ -30,6 +31,11 @@ export const Navigation: React.FC<NavigationProps> = ({
       view: 'cards',
       label: '卡片资产库',
       icon: <Layers className="w-4 h-4" />,
+    },
+    {
+      view: 'batch',
+      label: '批量生卡工坊',
+      icon: <Wand2 className="w-4 h-4" />,
     },
     {
       view: 'packs',

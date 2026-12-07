@@ -23,16 +23,21 @@
     "vite": "^8.3.0"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@imgly/background-removal-node": "^1.4.5",
     "@types/jszip": "^3.4.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.186.0",
     "cors": "^2.8.6",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "gsap": "^3.15.0",
     "jszip": "^3.10.2",
     "lucide-react": "^1.55.0",
     "multer": "^2.4.0",
+    "p-limit": "^7.3.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "three": "^0.186.1"

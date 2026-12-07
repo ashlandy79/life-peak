@@ -4,56 +4,101 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
+  Pressable,
   Platform,
+  PanResponder,
+  useWindowDimensions,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
   withSpring,
   Easing,
-  runOnJS,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { DrawService, DrawResult } from '../../services/DrawService';
+import { PackRepository } from '../../services/PackRepository';
 import { SettingsRepository } from '../../services/SettingsRepository';
-import { DoodleSparkle, DoodleCat, DoodleStar } from '../../components/DoodleDeco';
+import { DAILY_PACK_ID } from '../../data/mockPacks';
+import { DoodleSparkle, DoodleCat } from '../../components/DoodleDeco';
 import { TcgHoloCard, TcgHoloCardRef } from '../../components/TcgHoloCard';
-import { ThreePackStage } from '../../components/ThreePackStage';
+import { StaticCardView } from '../../components/StaticCardView';
+import { HoloPackTearStage } from '../../components/HoloPackTearStage';
+import { resolveMobilePackRarity } from '../../utils/mobilePackStageHtml';
 import { CosmicParticles } from '../../components/cosmic/CosmicParticles';
 import { CosmicBackdropOverlay } from '../../components/cosmic/CosmicBackdropOverlay';
 import { PrismBeam } from '../../components/cosmic/PrismBeam';
 import { GroundEnergyRing } from '../../components/cosmic/GroundEnergyRing';
-import { ShinyPillButton } from '../../components/cosmic/ShinyPillButton';
-
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { useTheme } from '../../theme/ThemeContext';
-import { componentSizes, typography } from '../../theme/tokens';
+import { componentSizes } from '../../theme/tokens';
+import { CardSwapDeck, type CardSwapDeckRef } from '../../components/motion/CardSwapDeck';
+import { ArcFocusSlot } from '../../components/motion/ArcFocusSlot';
+import { MagneticPress } from '../../components/motion/MagneticPress';
+import { MicroSound } from '../../services/MicroSoundService';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const PACK_WIDTH = Math.min(SCREEN_WIDTH * 0.78, 320);
-const PACK_HEIGHT = Math.round(PACK_WIDTH * (924 / 565));
-const CARD_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 345);
-const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.4);
-const SLOT_WIDTH = Math.max(PACK_WIDTH, CARD_WIDTH);
-const SLOT_HEIGHT = Math.max(PACK_HEIGHT, CARD_HEIGHT);
+type PackStage = 'SEALED' | 'CARD_BACK' | 'REVEALED' | 'DRAFT_PICK';
 
 export default function PackOpeningScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isDesktop = winWidth >= 768;
   const { colors, isDark } = useTheme();
+  const params = useLocalSearchParams<{ packId?: string }>();
+  const targetPackId = params.packId || DAILY_PACK_ID;
+
+  const packWidth = Math.min(winWidth * 0.78, 300);
+  const packHeight = Math.round(packWidth * (924 / 565));
+  const cardWidth = Math.min(winWidth * 0.8, 330);
+  const cardHeight = Math.round(cardWidth * 1.4);
+  const draftCardWidthPc = Math.min(Math.floor((winWidth - 140) / 3), 240);
+  const draftCardHeightPc = Math.round(draftCardWidthPc * 1.4);
+  const draftCardWidthMobile = Math.min(winWidth * 0.74, 285);
+  const draftCardHeightMobile = Math.round(draftCardWidthMobile * 1.4);
+
   const [tearProgress, setTearProgress] = useState<number>(0);
-  const [stage, setStage] = useState<'SEALED' | 'CARD_BACK' | 'REVEALED'>('SEALED');
+  const [stage, setStage] = useState<PackStage>('SEALED');
+  const [isDraftMode, setIsDraftMode] = useState<boolean>(false);
   const [isFlipping, setIsFlipping] = useState<boolean>(false);
+
+  // Single draw state
   const [drawResult, setDrawResult] = useState<DrawResult | null>(null);
+  const drawResultRef = useRef<DrawResult | null>(null);
+  const hasCommittedRef = useRef<boolean>(false);
+
+  // Draft 3-pick-1 state (held in memory until user confirms 1 card)
+  const [draftCandidates, setDraftCandidates] = useState<DrawResult[]>([]);
+  const [activeDraftIndex, setActiveDraftIndex] = useState<number>(0);
+  const [isDissolvingStardust, setIsDissolvingStardust] = useState<boolean>(false);
+  const [isCommittingDraft, setIsCommittingDraft] = useState<boolean>(false);
+
   const lastReportedProgressRef = useRef<number>(0);
   const tcgCardRef = useRef<TcgHoloCardRef | null>(null);
-  const flipStartTimerRef = useRef<any>(null);
+  const draftDeckRef = useRef<CardSwapDeckRef | null>(null);
+  const flipStartedRef = useRef<boolean>(false);
   const flipFinishTimerRef = useRef<any>(null);
+
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const [packSessionKey, setPackSessionKey] = useState(0);
+
+  // Animations
+  const cardOpacity = useSharedValue(0);
+  const cardScale = useSharedValue(0.84);
+  const cardTranslateY = useSharedValue(16);
+  const controlsOpacity = useSharedValue(0);
+  const controlsTranslateY = useSharedValue(24);
+  const stackSwipeX = useSharedValue(0);
+  const stardustOpacity = useSharedValue(1);
+  const arcFocusSV = useSharedValue(0);
+
+  useEffect(() => {
+    arcFocusSV.value = withSpring(activeDraftIndex, { damping: 18, stiffness: 140 });
+  }, [activeDraftIndex]);
 
   const handleTearProgress = useCallback((p: number) => {
     const rounded = Math.round(p * 10) / 10;
@@ -63,30 +108,54 @@ export default function PackOpeningScreen() {
     }
   }, []);
 
-  // Card emergence & reveal animation (拆包前强制 0 隐藏，拆开瞬间平滑淡入)
-  const cardOpacity = useSharedValue(0);
-  const cardScale = useSharedValue(0.96);
-  const cardTranslateY = useSharedValue(12);
-
-  // Bottom action buttons fade-in
-  const controlsOpacity = useSharedValue(0);
-  const controlsTranslateY = useSharedValue(24);
-
   useEffect(() => {
     let mounted = true;
-    // Preload draw result from card pool
-    DrawService.drawFromPack('pack-series-01').then((res) => {
-      if (mounted) setDrawResult(res);
+    SettingsRepository.getSettings().then((s) => {
+      if (mounted) {
+        setSoundEnabled(s.soundEnabled);
+        setHapticsEnabled(s.hapticsEnabled);
+      }
     });
+    const unsubscribeSettings = SettingsRepository.subscribe((s) => {
+      if (mounted) {
+        setSoundEnabled(s.soundEnabled);
+        setHapticsEnabled(s.hapticsEnabled);
+      }
+    });
+
+    async function initPack() {
+      const packDef = await PackRepository.getPackById(targetPackId);
+      const draftMode = packDef?.openingMode === 'draft-3-pick-1';
+      if (!mounted) return;
+      setIsDraftMode(draftMode);
+      hasCommittedRef.current = false;
+
+      if (draftMode) {
+        const candidates = await DrawService.drawDraftCandidates(targetPackId, 3);
+        if (mounted) {
+          setDraftCandidates(candidates);
+          setActiveDraftIndex(candidates.length >= 2 && isDesktop ? 1 : 0);
+        }
+      } else {
+        const res = await DrawService.drawFromPack(targetPackId);
+        if (mounted) {
+          drawResultRef.current = res;
+          setDrawResult(res);
+        }
+      }
+    }
+    void initPack();
 
     return () => {
       mounted = false;
-      if (flipStartTimerRef.current) clearTimeout(flipStartTimerRef.current);
+      unsubscribeSettings();
       if (flipFinishTimerRef.current) clearTimeout(flipFinishTimerRef.current);
     };
-  }, []);
+  }, [targetPackId]);
 
-  const triggerHaptic = async (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Heavy) => {
+  const triggerHaptic = async (
+    style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Heavy
+  ) => {
     if (Platform.OS !== 'web') {
       try {
         const settings = await SettingsRepository.getSettings();
@@ -99,9 +168,8 @@ export default function PackOpeningScreen() {
     }
   };
 
-  // 安全返回，彻底避免路由历史为空时触发 GO_BACK 报错
   const handleSafeBack = useCallback(() => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
     try {
       if (router.canGoBack()) {
         router.back();
@@ -113,14 +181,25 @@ export default function PackOpeningScreen() {
     }
   }, [router]);
 
-  // 收下这张卡 -> 持久化入库并返回首页，触发飞星入卡册特效
-  const handleAcceptCard = async () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    if (drawResult) {
-      await DrawService.commitDraw(drawResult.pack.id, {
-        ...drawResult.instance,
+  const ensureCurrentDrawCommitted = useCallback(async () => {
+    const target = drawResultRef.current;
+    if (!target) return null;
+    if (!hasCommittedRef.current) {
+      hasCommittedRef.current = true;
+      await DrawService.commitDraw(target.pack.id, {
+        ...target.instance,
         status: 'SEALED',
       });
+    }
+    return target.instance;
+  }, []);
+
+  // Single-pack: Collect sealed card & return home
+  const handleAcceptCard = async () => {
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    const target = drawResultRef.current || drawResult;
+    if (target) {
+      await ensureCurrentDrawCommitted();
       router.replace({
         pathname: '/(tabs)',
         params: { flyStar: '1' },
@@ -130,41 +209,44 @@ export default function PackOpeningScreen() {
     }
   };
 
-  // 再抽一张 -> 自动入库当前卡片，重置舞台并抽取新卡
-  const handleDrawAgain = async () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    if (drawResult) {
-      await DrawService.commitDraw(drawResult.pack.id, {
-        ...drawResult.instance,
-        status: 'SEALED',
-      });
+  // Single-pack: Go directly to card detail to complete adventure & unseal
+  const handleGoUnsealDetail = async () => {
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    const inst = await ensureCurrentDrawCommitted();
+    if (inst) {
+      router.replace(`/card/${inst.instanceId}` as any);
+    } else {
+      router.replace('/(tabs)');
     }
-    const newRes = await DrawService.drawFromPack('pack-series-01');
+  };
+
+  // Single-pack: Draw another
+  const handleDrawAgain = async () => {
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    await ensureCurrentDrawCommitted();
+    hasCommittedRef.current = false;
+    flipStartedRef.current = false;
+    const newRes = await DrawService.drawFromPack(targetPackId);
+    drawResultRef.current = newRes;
     setDrawResult(newRes);
     cardOpacity.value = 0;
-    cardScale.value = 0.96;
-    cardTranslateY.value = 12;
+    cardScale.value = 0.84;
+    cardTranslateY.value = 16;
     controlsOpacity.value = 0;
     controlsTranslateY.value = 24;
     lastReportedProgressRef.current = 0;
     setTearProgress(0);
     setIsFlipping(false);
+    setPackSessionKey((prev) => prev + 1);
     setStage('SEALED');
   };
 
-  // Three.js 物理撕开完成：卡包滑落溶解，无缝露出居中卡背与能量法阵，随后顺畅翻转
-  const handleThreeTearComplete = useCallback(() => {
-    setStage('CARD_BACK');
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+  // Called when the single TcgHoloCard mounts after pack tear completes
+  const handleSingleCardReady = useCallback(() => {
+    if (flipStartedRef.current || stage !== 'CARD_BACK') return;
+    flipStartedRef.current = true;
 
-    // 卡包消散，卡片以背面平滑淡入浮现 (240ms)
-    cardOpacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.quad) });
-    cardScale.value = withSpring(1.0, { damping: 15, stiffness: 90 });
-    cardTranslateY.value = withSpring(0, { damping: 15, stiffness: 85 });
-
-    // 稍作停顿 (160ms) 感知真实卡背与法阵，随后触发 180° -> 0° 顺畅 3D 翻转
-    if (flipStartTimerRef.current) clearTimeout(flipStartTimerRef.current);
-    flipStartTimerRef.current = setTimeout(async () => {
+    setTimeout(async () => {
       setIsFlipping(true);
       void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
@@ -176,22 +258,109 @@ export default function PackOpeningScreen() {
         setStage('REVEALED');
         void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
 
-        // 翻转完成，揭晓页底部操作按钮与提示平滑升起浮现
-        controlsOpacity.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) });
+        controlsOpacity.value = withTiming(1, {
+          duration: 380,
+          easing: Easing.out(Easing.cubic),
+        });
         controlsTranslateY.value = withSpring(0, { damping: 14 });
       };
 
       const settings = await SettingsRepository.getSettings();
-      const flipDuration = settings.reduceMotion ? 150 : 850;
+      const flipDuration = settings.reduceMotion ? 150 : 820;
 
-      // 触发 3D 翻转至正面
       if (tcgCardRef.current?.flipToFront) {
         tcgCardRef.current.flipToFront(flipDuration, finishReveal);
       }
       if (flipFinishTimerRef.current) clearTimeout(flipFinishTimerRef.current);
-      flipFinishTimerRef.current = setTimeout(finishReveal, flipDuration + 50);
-    }, 160);
-  }, []);
+      flipFinishTimerRef.current = setTimeout(finishReveal, flipDuration + 60);
+    }, 120);
+  }, [stage]);
+
+  // Tear completion: immediately unmount HoloPackTearStage BEFORE mounting TcgHoloCard (strict 1 WebGL context)
+  const handleThreeTearComplete = useCallback(() => {
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+
+    if (isDraftMode) {
+      setStage('DRAFT_PICK');
+      stardustOpacity.value = 1;
+      cardOpacity.value = withTiming(1, { duration: 340, easing: Easing.out(Easing.quad) });
+      cardScale.value = withSpring(1, { damping: 14, stiffness: 86 });
+      controlsOpacity.value = withTiming(1, { duration: 360 });
+      controlsTranslateY.value = withSpring(0, { damping: 14 });
+      return;
+    }
+
+    // Single pack: persist as SEALED only (never award XP on tear)
+    void ensureCurrentDrawCommitted();
+    flipStartedRef.current = false;
+    setStage('CARD_BACK');
+
+    cardOpacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.quad) });
+    cardScale.value = withSpring(1.0, { damping: 14, stiffness: 86 });
+    cardTranslateY.value = withSpring(0, { damping: 15, stiffness: 85 });
+  }, [isDraftMode, ensureCurrentDrawCommitted]);
+
+  // Draft 3-pick-1 navigation
+  const switchDraftCard = useCallback(
+    (nextIdx: number) => {
+      if (draftCandidates.length === 0) return;
+      const safeIdx = (nextIdx + draftCandidates.length) % draftCandidates.length;
+      if (safeIdx === activeDraftIndex) return;
+      MicroSound.tick();
+      void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+      setActiveDraftIndex(safeIdx);
+      stackSwipeX.value = 0;
+    },
+    [draftCandidates.length, activeDraftIndex]
+  );
+
+  // PC Draft Arc Gallery Keyboard Navigation (ArrowLeft / ArrowRight / Enter)
+  useEffect(() => {
+    if (
+      Platform.OS !== 'web' ||
+      typeof window === 'undefined' ||
+      stage !== 'DRAFT_PICK' ||
+      !isDesktop ||
+      draftCandidates.length === 0 ||
+      isCommittingDraft
+    ) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        switchDraftCard(activeDraftIndex - 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        switchDraftCard(activeDraftIndex + 1);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        void handleConfirmDraftSelection(activeDraftIndex);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stage, isDesktop, draftCandidates.length, isCommittingDraft, activeDraftIndex, switchDraftCard]);
+
+  // Confirm 1 card out of 3; unselected 2 dissolve into stardust
+  const handleConfirmDraftSelection = async (chosenIdx: number = activeDraftIndex) => {
+    const chosen = draftCandidates[chosenIdx];
+    if (!chosen || isCommittingDraft) return;
+    setIsCommittingDraft(true);
+    setActiveDraftIndex(chosenIdx);
+    setIsDissolvingStardust(true);
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+
+    stardustOpacity.value = withTiming(0, { duration: 280 });
+    await DrawService.commitDraftSelection(targetPackId, chosen);
+
+    setTimeout(() => {
+      router.replace({
+        pathname: '/(tabs)',
+        params: { flyStar: '1' },
+      } as any);
+    }, 300);
+  };
 
   const animatedCardContainerStyle = useAnimatedStyle(() => ({
     opacity: cardOpacity.value,
@@ -206,34 +375,42 @@ export default function PackOpeningScreen() {
     transform: [{ translateY: controlsTranslateY.value }],
   }));
 
-  // 格式化当前日期为设计图样式（例：10月27日 星期二）
+  const animatedMobileTopCardStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: stackSwipeX.value },
+      { rotateZ: `${stackSwipeX.value * 0.05}deg` },
+    ],
+  }));
+
+  const animatedUnselectedStyle = useAnimatedStyle(() => ({
+    opacity: stardustOpacity.value,
+  }));
+
   const getFormattedDate = () => {
     const now = new Date();
-    const month = now.getMonth() + 1;
-    const date = now.getDate();
     const dayNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    const day = dayNames[now.getDay()];
-    return `${month}月${date}日  ${day}`;
+    return `${now.getMonth() + 1}月${now.getDate()}日  ${dayNames[now.getDay()]}`;
   };
 
+  const activeDraft = draftCandidates[activeDraftIndex] || draftCandidates[0];
+  const tearPackRef = isDraftMode ? draftCandidates[0]?.pack : drawResult?.pack;
+  const tearRarityCard = isDraftMode ? draftCandidates[0]?.card : drawResult?.card;
+
   return (
-    <View style={styles.screen}>
-      {/* 1. 独立全屏双主题背景：严格遵照《背景图片使用规则》，覆盖页面容器，不拉伸 */}
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <FullscreenThemeBackground />
 
-      {/* 2. 宇宙全景光束与粒子（黑夜模式专属全息特效） */}
       {isDark && (
         <>
           <PrismBeam />
-          <CosmicParticles particleCount={stage === 'REVEALED' ? 55 : 40} />
+          <CosmicParticles particleCount={stage === 'REVEALED' || stage === 'DRAFT_PICK' ? 55 : 40} />
           <CosmicBackdropOverlay opacity={stage === 'SEALED' ? 0.85 : 1.0} />
         </>
       )}
 
-      {/* 3. 顶部状态栏与品牌区（全阶段固定高度基准） */}
+      {/* Top Bar */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
-        {stage !== 'REVEALED' ? (
-          // 撕包阶段与卡背展示阶段（图1 & 图2）：安全返回按钮 (触控区域 >= 44x44px)
+        {stage === 'SEALED' || stage === 'CARD_BACK' ? (
           <View style={styles.tearTopBar}>
             <TouchableOpacity
               style={[
@@ -251,9 +428,7 @@ export default function PackOpeningScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          // 揭晓阶段（图3）：1:1 复刻手绘品牌气泡与解锁提示
           <View style={styles.revealTopBar}>
-            {/* 左侧：LIFE PACK 手绘气泡 + 日期 */}
             <View style={styles.brandDateGroup}>
               <View
                 style={[
@@ -264,30 +439,24 @@ export default function PackOpeningScreen() {
                   },
                 ]}
               >
-                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand }]}>
+                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand, borderColor: colors.border }]}>
                   <Text style={[styles.lifePackText, { color: isDark ? '#F4F1E9' : '#FFFFFF' }]}>
                     LIFE PACK
                   </Text>
                 </View>
-                <span className="brand-bubble-sparkles" style={{ color: colors.gold }}>✧ ✧</span>
+                <Text style={{ color: colors.gold, fontSize: 13, marginLeft: 6, letterSpacing: 2 }}>✧ ✧</Text>
               </View>
               <Text style={[styles.dateSubtitleText, { color: colors.textSecondary }]}>
                 {getFormattedDate()}
               </Text>
             </View>
 
-            {/* 右侧：新卡片已解锁 / 01 + 小猫手绘 */}
             <View style={styles.unlockGroup}>
               <View style={styles.unlockTextWrapper}>
                 <Text style={[styles.unlockText, { color: colors.textPrimary }]}>
-                  新卡片已解锁  /  01
+                  {stage === 'DRAFT_PICK' ? '命运 3 选 1 · 封印抽取' : '新封印卡已入手 / 01'}
                 </Text>
-                <div
-                  className="unlock-underline"
-                  style={{
-                    background: `linear-gradient(90deg, ${colors.gold}, transparent)`,
-                  }}
-                />
+                <View style={{ width: '100%', height: 1.5, backgroundColor: colors.gold, marginTop: 3, borderRadius: 1 }} />
               </View>
               <View style={styles.catWithSparkles}>
                 <DoodleCat size={26} color={colors.textPrimary} />
@@ -299,14 +468,9 @@ export default function PackOpeningScreen() {
         )}
       </View>
 
-      {/* 4. 撕包中提示胶囊 (规范四: 小型胶囊按钮高度 30–34 px，此处 32px，圆角 16px) */}
-      {stage !== 'REVEALED' && (
-        <View
-          style={[
-            styles.instructionContainer,
-            { top: Math.max(insets.top, 14) + 54 },
-          ]}
-        >
+      {/* Instruction Pill while tearing */}
+      {stage === 'SEALED' && (
+        <View style={[styles.instructionContainer, { top: Math.max(insets.top, 14) + 54 }]}>
           <View
             style={[
               styles.instructionPill,
@@ -322,80 +486,220 @@ export default function PackOpeningScreen() {
                 ? '卡包已撕开 ✧'
                 : tearProgress > 0
                 ? `正在撕裂卡包 ${Math.round(tearProgress * 100)}%`
+                : isDraftMode
+                ? '向右滑动撕开「命运 3 选 1」盲盒 ▶'
                 : '向右滑动卡包即可拆包 ▶'}
             </Text>
           </View>
         </View>
       )}
 
-      {/* 5. 中央舞台区域：卡包与卡片共享严格同一锚点容器 cardAndPackSlot，消除任何位置漂移 */}
+      {/* Stage Area */}
       <View style={styles.stageArea}>
-        <View style={styles.cardAndPackSlot}>
-          {/* 常驻中央全息卡片舞台：提前预热挂载，拆包前 opacity: 0 隐形，拆开瞬间平滑淡入 */}
-          <Animated.View
-            style={[
-              styles.cosmicCardStage,
-              animatedCardContainerStyle,
-            ]}
-            pointerEvents={stage === 'SEALED' ? 'none' : 'auto'}
+        {/* Phase 1: ONLY HoloPackTearStage is mounted during SEALED (0 TcgHoloCard instances) */}
+        {stage === 'SEALED' && (
+          <View
+            style={[styles.cardAndPackSlot, { width: Math.max(packWidth, cardWidth), height: Math.max(packHeight, cardHeight) }]}
+            pointerEvents={tearProgress >= 1 ? 'none' : 'auto'}
           >
-            {/* 卡片正下方地面能量法阵：全程旋转点亮 */}
+            <View style={[styles.threeStageWrapper, { width: packWidth, height: packHeight }]}>
+              <HoloPackTearStage
+                key={packSessionKey}
+                width={packWidth}
+                height={packHeight}
+                frontImage={tearPackRef?.sealedImage}
+                rarity={resolveMobilePackRarity(tearRarityCard)}
+                soundEnabled={soundEnabled}
+                hapticsEnabled={hapticsEnabled}
+                onTearProgress={handleTearProgress}
+                onTearComplete={handleThreeTearComplete}
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Phase 2A: Single-card reveal (ONLY 1 TcgHoloCard, strictly sealed — no instant unseal XP exploit) */}
+        {(stage === 'CARD_BACK' || stage === 'REVEALED') && drawResult && (
+          <Animated.View style={[styles.cosmicCardStage, animatedCardContainerStyle]}>
             <View style={styles.groundRingWrapper}>
-              <GroundEnergyRing width={CARD_WIDTH * 1.08} height={85} />
+              <GroundEnergyRing width={cardWidth * 1.08} height={85} />
             </View>
 
-            {/* 3D 全息卡片本体（初始以背面 180° 居中，随后无缝翻转至正面 0°） */}
             <View style={styles.holoCardContainer}>
               <TcgHoloCard
                 ref={tcgCardRef}
-                card={drawResult?.card}
+                card={drawResult.card}
                 isSealed={true}
                 initialRotationY={180}
-                tier={drawResult?.card?.tier || 'rare'}
-                cardWidth={CARD_WIDTH}
+                tier={drawResult.card.tier || 'rare'}
+                cardWidth={cardWidth}
+                onCardReady={handleSingleCardReady}
               />
-              {/* 翻转过程中的高光掠影扫光特效 */}
-              {isFlipping && <div className="card-flip-sheen" />}
+              {Platform.OS === 'web' && isFlipping && <div className="card-flip-sheen" />}
             </View>
 
-            {/* 卡片下方全息提示语（绝对定位挂载，完全不挤压卡片流式中心） */}
             {stage === 'REVEALED' && (
               <View style={styles.holoHintRow}>
                 <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
                 <Text style={[styles.holoHintText, { color: colors.textSecondary }]}>
-                  轻触卡片查看全息效果
+                  封印奇遇 · 完成现实小事后到详情页解封即可获经验
                 </Text>
                 <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
               </View>
             )}
           </Animated.View>
+        )}
 
-          {/* 阶段 A：物理卡包撕开舞台（图1），覆盖在卡片正前方同一中心位置 */}
-          {stage === 'SEALED' && (
-            <View
-              style={styles.threeStageWrapper}
-              pointerEvents={tearProgress >= 1 ? 'none' : 'auto'}
-            >
-              <ThreePackStage
-                width={PACK_WIDTH}
-                height={PACK_HEIGHT}
-                onTearProgress={handleTearProgress}
-                onTearComplete={handleThreeTearComplete}
-              />
-            </View>
-          )}
-        </View>
+        {/* Phase 2B: Destiny 3-pick-1 Stage (PC Arc Focus Carousel vs Mobile Physical CardSwapDeck, STRICTLY 1 WebGL context) */}
+        {stage === 'DRAFT_PICK' && draftCandidates.length > 0 && (
+          <Animated.View style={[styles.draftStageWrapper, animatedCardContainerStyle]}>
+            {isDesktop ? (
+              /* PC Arc Focus Carousel (width >= 768px) */
+              <View style={[styles.pcArcStage, { height: draftCardHeightPc + 96 }]}>
+                {draftCandidates.map((cand, idx) => {
+                  const isActive = idx === activeDraftIndex;
+
+                  return (
+                    <ArcFocusSlot
+                      key={cand.instance.instanceId}
+                      idx={idx}
+                      arcFocusSV={arcFocusSV}
+                      isActive={isActive}
+                      dissolveStyle={!isActive && isDissolvingStardust ? animatedUnselectedStyle : undefined}
+                      cardWidth={draftCardWidthPc}
+                      cardHeight={draftCardHeightPc}
+                    >
+                      <Pressable
+                        onHoverIn={() => {
+                          if (activeDraftIndex !== idx) {
+                            MicroSound.tick();
+                            setActiveDraftIndex(idx);
+                          }
+                        }}
+                        onPress={() => {
+                          if (activeDraftIndex !== idx) {
+                            MicroSound.tick();
+                            setActiveDraftIndex(idx);
+                          }
+                        }}
+                        style={styles.pcFanPressable}
+                      >
+                        {isActive && !isCommittingDraft ? (
+                          <TcgHoloCard
+                            card={cand.card}
+                            isSealed={true}
+                            tier={cand.card.tier || 'rare'}
+                            cardWidth={draftCardWidthPc}
+                          />
+                        ) : (
+                          <StaticCardView
+                            card={cand.card}
+                            width={draftCardWidthPc}
+                            height={draftCardHeightPc}
+                            isSealed={true}
+                          />
+                        )}
+                      </Pressable>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.pcPickCardBtn,
+                          {
+                            backgroundColor: isActive ? colors.gold : 'rgba(15, 23, 42, 0.85)',
+                            borderColor: colors.gold,
+                          },
+                        ]}
+                        onPress={() => void handleConfirmDraftSelection(idx)}
+                        disabled={isCommittingDraft}
+                      >
+                        <Text
+                          style={[
+                            styles.pcPickCardBtnText,
+                            { color: isActive ? '#08090D' : colors.gold },
+                          ]}
+                        >
+                          {isCommittingDraft && isActive ? '正在收入卡册...' : '✦ 选定这张'}
+                        </Text>
+                      </TouchableOpacity>
+                    </ArcFocusSlot>
+                  );
+                })}
+              </View>
+            ) : (
+              /* Mobile Portrait Physical CardSwapDeck (width < 768px) */
+              <View style={styles.mobileStackContainer}>
+                <CardSwapDeck
+                  ref={draftDeckRef}
+                  items={draftCandidates}
+                  getKey={(c) => c.instance.instanceId}
+                  index={activeDraftIndex}
+                  onIndexChange={setActiveDraftIndex}
+                  cardWidth={draftCardWidthMobile}
+                  cardHeight={draftCardHeightMobile}
+                  maxVisible={2}
+                  renderCard={(cand, { isFront }) => {
+                    const cardView =
+                      isFront && !isCommittingDraft ? (
+                        <TcgHoloCard
+                          card={cand.card}
+                          isSealed={true}
+                          tier={cand.card.tier || 'rare'}
+                          cardWidth={draftCardWidthMobile}
+                        />
+                      ) : (
+                        <StaticCardView
+                          card={cand.card}
+                          width={draftCardWidthMobile}
+                          height={draftCardHeightMobile}
+                          isSealed={true}
+                        />
+                      );
+
+                    if (!isFront && isDissolvingStardust) {
+                      return (
+                        <Animated.View style={animatedUnselectedStyle}>
+                          {cardView}
+                        </Animated.View>
+                      );
+                    }
+                    return cardView;
+                  }}
+                />
+
+                {/* Flick Controls & 1/3 Indicator */}
+                <View style={styles.flickControlRow}>
+                  <TouchableOpacity
+                    style={[styles.flickCircleBtn, { borderColor: colors.border }]}
+                    onPress={() => draftDeckRef.current?.prev()}
+                  >
+                    <Text style={[styles.flickArrow, { color: colors.textPrimary }]}>◀</Text>
+                  </TouchableOpacity>
+                  <View style={[styles.flickIndicatorPill, { borderColor: colors.gold }]}>
+                    <Text style={[styles.flickIndicatorText, { color: colors.gold }]}>
+                      {activeDraftIndex + 1} / {draftCandidates.length}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.flickCircleBtn, { borderColor: colors.border }]}
+                    onPress={() => draftDeckRef.current?.next()}
+                  >
+                    <Text style={[styles.flickArrow, { color: colors.textPrimary }]}>▶</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </Animated.View>
+        )}
       </View>
 
-      {/* 6. 统一高度与垂直基准的底部区域：完全固定尺寸，卡包与卡片垂直中心全程恒定不动 */}
+      {/* Bottom Controls */}
       <View
         style={[
           styles.bottomFixedContainer,
           { marginBottom: Math.max(insets.bottom, 16) },
         ]}
       >
-        {stage !== 'REVEALED' ? (
-          /* 图3 02 撕卡页底部规范文案：“每一次撕开，都是新的故事。” */
+        {stage === 'SEALED' || stage === 'CARD_BACK' ? (
           <View style={styles.preRevealContent}>
             <Text style={[styles.preRevealQuoteLine1, { color: colors.textPrimary }]}>
               每一次撕开，
@@ -410,106 +714,120 @@ export default function PackOpeningScreen() {
               <DoodleCat size={32} color={colors.textSecondary} />
             </View>
           </View>
+        ) : stage === 'DRAFT_PICK' && activeDraft ? (
+          <Animated.View style={[styles.bottomRevealArea, animatedControlsStyle]}>
+            <Text
+              style={[styles.draftTaskPreview, { color: colors.textSecondary }]}
+              numberOfLines={1}
+            >
+              ✦ {activeDraft.card.title}（约 {activeDraft.card.taskDurationMinutes || 15} 分钟）
+            </Text>
+            <MagneticPress disabled={isCommittingDraft}>
+              <TouchableOpacity
+                style={[
+                  styles.mainActionBtnPill,
+                  {
+                    backgroundColor: isDark ? '#163E70' : '#24445C',
+                    borderColor: colors.gold,
+                    shadowColor: colors.gold,
+                  },
+                ]}
+                onPress={() => void handleConfirmDraftSelection(activeDraftIndex)}
+                disabled={isCommittingDraft}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.mainActionBtnText, { color: '#FAF7F2' }]}>
+                  {isCommittingDraft
+                    ? '其余星尘消散中...'
+                    : '✦ 选定这张奇遇（其余 2 张化作星尘）'}
+                </Text>
+              </TouchableOpacity>
+            </MagneticPress>
+          </Animated.View>
         ) : (
           <Animated.View style={[styles.bottomRevealArea, animatedControlsStyle]}>
-            {/* 主按钮：收下这张卡 -> (规范主按钮: 高度 50px, 圆角 25px) */}
-            <TouchableOpacity
-              style={[
-                styles.mainActionBtnPill,
-                {
-                  backgroundColor: isDark ? '#163E70' : '#24445C',
-                  borderColor: isDark ? 'rgba(101, 189, 242, 0.45)' : 'rgba(214, 174, 114, 0.45)',
-                  shadowColor: isDark ? colors.holoBlue : colors.gold,
-                },
-              ]}
-              onPress={handleAcceptCard}
-              activeOpacity={0.82}
-            >
-              <Text style={[styles.mainActionBtnText, { color: '#FAF7F2' }]}>
-                收下这张卡 →
-              </Text>
-            </TouchableOpacity>
+            <MagneticPress>
+              <TouchableOpacity
+                style={[
+                  styles.mainActionBtnPill,
+                  {
+                    backgroundColor: isDark ? '#163E70' : '#24445C',
+                    borderColor: isDark ? 'rgba(101, 189, 242, 0.45)' : 'rgba(214, 174, 114, 0.45)',
+                    shadowColor: isDark ? colors.holoBlue : colors.gold,
+                  },
+                ]}
+                onPress={handleAcceptCard}
+                activeOpacity={0.82}
+              >
+                <Text style={[styles.mainActionBtnText, { color: '#FAF7F2' }]}>
+                  收下封印卡，回到展柜 →
+                </Text>
+              </TouchableOpacity>
+            </MagneticPress>
 
-            {/* 次级按钮：再抽一张 (规范次按钮: 高度 46px, 圆角 23px) */}
-            <TouchableOpacity
-              onPress={handleDrawAgain}
-              activeOpacity={0.75}
-              style={[
-                styles.secondaryDrawBtn,
-                {
-                  borderColor: colors.border,
-                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
-                },
-              ]}
-            >
-              <Text style={[styles.secondaryDrawBtnText, { color: colors.textPrimary }]}>
-                再抽一张
-              </Text>
-            </TouchableOpacity>
+            <View style={styles.secondaryRow}>
+              <TouchableOpacity
+                onPress={handleGoUnsealDetail}
+                activeOpacity={0.75}
+                style={[
+                  styles.secondaryDrawBtn,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
+                  },
+                ]}
+              >
+                <Text style={[styles.secondaryDrawBtnText, { color: colors.textPrimary }]}>
+                  立即前往任务详情 →
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleDrawAgain}
+                activeOpacity={0.75}
+                style={[
+                  styles.secondaryDrawBtn,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
+                  },
+                ]}
+              >
+                <Text style={[styles.secondaryDrawBtnText, { color: colors.textSecondary }]}>
+                  再抽一张
+                </Text>
+              </TouchableOpacity>
+            </View>
           </Animated.View>
         )}
       </View>
 
-      {/* 页面全局样式补充 */}
-      <style>{`
-        .brand-bubble-sparkles {
-          color: #fde047;
-          font-size: 13px;
-          margin-left: 6px;
-          letter-spacing: 2px;
-          filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.7));
-        }
-
-        .unlock-underline {
-          width: 100%;
-          height: 1.5px;
-          background: linear-gradient(90deg, rgba(203, 213, 225, 0.8), transparent);
-          margin-top: 3px;
-          border-radius: 1px;
-        }
-
-        .album-link-underline {
-          width: 52px;
-          height: 1.5px;
-          background: rgba(255, 255, 255, 0.7);
-          margin-top: 4px;
-          border-radius: 1px;
-        }
-
-        .card-flip-sheen {
-          position: absolute;
-          inset: -15%;
-          pointer-events: none;
-          background: linear-gradient(
-            115deg,
-            transparent 25%,
-            rgba(255, 255, 255, 0.65) 48%,
-            rgba(103, 232, 249, 0.85) 52%,
-            transparent 75%
-          );
-          filter: blur(8px);
-          mix-blend-mode: screen;
-          animation: flip-sheen-sweep 0.85s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-          z-index: 50;
-        }
-
-        @keyframes flip-sheen-sweep {
-          0% {
-            transform: translateX(-120%) skewX(-20deg);
-            opacity: 0;
+      {Platform.OS === 'web' && (
+        <style>{`
+          .card-flip-sheen {
+            position: absolute;
+            inset: -15%;
+            pointer-events: none;
+            background: linear-gradient(
+              115deg,
+              transparent 25%,
+              rgba(255, 255, 255, 0.65) 48%,
+              rgba(103, 232, 249, 0.85) 52%,
+              transparent 75%
+            );
+            filter: blur(8px);
+            mix-blend-mode: screen;
+            animation: flip-sheen-sweep 0.85s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+            z-index: 50;
           }
-          35% {
-            opacity: 0.95;
+          @keyframes flip-sheen-sweep {
+            0% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
+            35% { opacity: 0.95; }
+            70% { opacity: 0.75; }
+            100% { transform: translateX(140%) skewX(-20deg); opacity: 0; }
           }
-          70% {
-            opacity: 0.75;
-          }
-          100% {
-            transform: translateX(140%) skewX(-20deg);
-            opacity: 0;
-          }
-        }
-      `}</style>
+        `}</style>
+      )}
     </View>
   );
 }
@@ -551,18 +869,14 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#FAF7F2',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     transform: [{ rotate: '-4deg' }],
   },
   lifePackText: {
-    color: '#FAF7F2',
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
   dateSubtitleText: {
-    color: '#E2E8F0',
     fontSize: 14,
     fontWeight: '700',
     marginTop: 6,
@@ -579,7 +893,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   unlockText: {
-    color: '#E2E8F0',
     fontSize: 13,
     fontWeight: '600',
     letterSpacing: 0.5,
@@ -602,14 +915,11 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeText: {
-    color: '#FAF7F2',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -623,15 +933,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.82)',
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(103, 232, 249, 0.35)',
   },
   instructionText: {
-    color: '#FAF7F2',
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -643,22 +950,16 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   cardAndPackSlot: {
-    width: SLOT_WIDTH,
-    height: SLOT_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   threeStageWrapper: {
-    position: 'absolute',
-    width: PACK_WIDTH,
-    height: PACK_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 30,
   },
   cosmicCardStage: {
-    position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 35,
@@ -684,26 +985,89 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   holoHintSparkle: {
-    color: '#67E8F9',
     fontSize: 11,
-    textShadowColor: 'rgba(103, 232, 249, 0.7)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
   },
   holoHintText: {
-    color: '#E2E8F0',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    letterSpacing: 1.2,
-    textShadowColor: 'rgba(103, 232, 249, 0.5)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
+    letterSpacing: 0.6,
+  },
+  draftStageWrapper: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 35,
+  },
+  pcArcStage: {
+    width: '100%',
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  pcFanPressable: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pcPickCardBtn: {
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderWidth: 1.2,
+  },
+  pcPickCardBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  mobileStackContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileStackDeck: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  mobileBackCard: {
+    position: 'absolute',
+    opacity: 0.72,
+  },
+  mobileTopCard: {
+    zIndex: 30,
+  },
+  flickControlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    marginTop: 8,
+  },
+  flickCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flickArrow: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  flickIndicatorPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+  },
+  flickIndicatorText: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   bottomFixedContainer: {
     width: '100%',
-    height: 140,
-    minHeight: 140,
-    maxHeight: 140,
+    minHeight: 126,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -717,136 +1081,74 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   preRevealQuoteLine1: {
-    color: '#FAF7F2',
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: 1.2,
-    textShadowColor: 'rgba(0, 0, 0, 0.7)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
     textAlign: 'center',
   },
   preRevealQuoteRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 5,
-    position: 'relative',
   },
   preRevealQuoteLine2: {
-    color: '#FAF7F2',
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 1.2,
-    textShadowColor: 'rgba(0, 0, 0, 0.7)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
-  },
-  preRevealLine: {
-    position: 'absolute',
-    bottom: -3,
-    left: 0,
-    right: 18,
-    height: 1.2,
-    backgroundColor: 'rgba(255, 255, 255, 0.65)',
   },
   preRevealCatCorner: {
     position: 'absolute',
-    right: 0,
+    right: 20,
     bottom: -4,
     alignItems: 'center',
-  },
-  lifePackTinyText: {
-    color: '#CBD5E1',
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    marginTop: 2,
   },
   bottomRevealArea: {
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 45,
     paddingHorizontal: 20,
-    position: 'relative',
   },
-  mainActionBtn: {
-    marginBottom: 14,
+  draftTaskPreview: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    marginBottom: 8,
   },
   mainActionBtnPill: {
-    height: componentSizes.buttonPrimaryHeight, // 严格规范 50 px
-    borderRadius: componentSizes.buttonPrimaryRadius, // 严格规范 25 px
-    paddingHorizontal: 36,
+    height: componentSizes.buttonPrimaryHeight,
+    borderRadius: componentSizes.buttonPrimaryRadius,
+    paddingHorizontal: 28,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    minWidth: 220,
+    minWidth: 230,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 12,
     elevation: 6,
   },
   mainActionBtnText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
+  },
+  secondaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
   },
   secondaryDrawBtn: {
-    height: componentSizes.buttonSecondaryHeight, // 严格规范 46 px
-    borderRadius: componentSizes.buttonSecondaryRadius, // 严格规范 23 px
-    paddingHorizontal: 28,
+    height: componentSizes.buttonSecondaryHeight,
+    borderRadius: componentSizes.buttonSecondaryRadius,
+    paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.2,
-    marginTop: 10,
-    minWidth: 160,
   },
   secondaryDrawBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-  },
-  albumLinkBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 4,
-    marginBottom: 6,
-  },
-  albumLinkText: {
-    color: 'rgba(255, 255, 255, 0.82)',
     fontSize: 13,
     fontWeight: '600',
-    letterSpacing: 0.8,
-  },
-  footerCornerGroup: {
-    ...StyleSheet.absoluteFill,
-    pointerEvents: 'none',
-  },
-  footerLeftCat: {
-    position: 'absolute',
-    bottom: 12,
-    left: 20,
-  },
-  footerRightQuote: {
-    position: 'absolute',
-    bottom: 14,
-    right: 20,
-    alignItems: 'flex-end',
-  },
-  footerQuoteLine: {
-    color: '#CBD5E1',
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-    lineHeight: 16,
-  },
-  quoteLastRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
   },
   quoteSparkle: {
-    color: '#FDE047',
     fontSize: 9,
   },
 });

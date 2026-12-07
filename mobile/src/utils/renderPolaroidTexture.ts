@@ -4,12 +4,15 @@
  * date stamp, and gold wax seal onto an HTML5 Canvas, returning a high-res Data URL.
  */
 
+import type { PolaroidThemeId } from '../config/achievements';
+
 export interface PolaroidData {
   photoUrl?: string;
   cardTitle: string;
   dateText: string;
   noteText: string;
   sealText?: string;
+  theme?: PolaroidThemeId;
 }
 
 export async function renderPolaroidTexture(data: PolaroidData): Promise<string> {
@@ -29,17 +32,30 @@ export async function renderPolaroidTexture(data: PolaroidData): Promise<string>
     dateText,
     noteText,
     sealText = '✦ 奇遇发生 ✦',
+    theme = 'classic',
   } = data;
 
-  // 1. Polaroid Paper Base (Warm off-white paper texture with vignette)
-  ctx.fillStyle = '#F5F2EB';
+  const isMidnight = theme === 'midnight-warm';
+  const isAurora = theme === 'aurora-paper';
+
+  // 1. Polaroid Paper Base (supports unlockable back themes)
+  ctx.fillStyle = isMidnight ? '#1E1510' : isAurora ? '#0B1B2E' : '#F5F2EB';
   ctx.fillRect(0, 0, 1080, 1440);
 
-  // Subtle paper grain gradient
   const paperGrad = ctx.createLinearGradient(0, 0, 1080, 1440);
-  paperGrad.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
-  paperGrad.addColorStop(0.5, 'rgba(240, 235, 222, 0.4)');
-  paperGrad.addColorStop(1, 'rgba(230, 222, 206, 0.6)');
+  if (isMidnight) {
+    paperGrad.addColorStop(0, 'rgba(245, 158, 11, 0.14)');
+    paperGrad.addColorStop(0.5, 'rgba(30, 21, 16, 0.45)');
+    paperGrad.addColorStop(1, 'rgba(180, 83, 9, 0.22)');
+  } else if (isAurora) {
+    paperGrad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+    paperGrad.addColorStop(0.55, 'rgba(15, 41, 66, 0.45)');
+    paperGrad.addColorStop(1, 'rgba(192, 132, 252, 0.24)');
+  } else {
+    paperGrad.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+    paperGrad.addColorStop(0.5, 'rgba(240, 235, 222, 0.4)');
+    paperGrad.addColorStop(1, 'rgba(230, 222, 206, 0.6)');
+  }
   ctx.fillStyle = paperGrad;
   ctx.fillRect(0, 0, 1080, 1440);
 
@@ -108,14 +124,21 @@ export async function renderPolaroidTexture(data: PolaroidData): Promise<string>
 
   // 3. Polaroid Bottom Area (Handwritten mood notes & date)
   const bottomStartY = photoY + photoH + 50;
+  const subInk = isMidnight ? '#FDE68A' : isAurora ? '#7DD3FC' : '#6E675F';
+  const mainInk = isMidnight ? '#FFF7ED' : isAurora ? '#F0F9FF' : '#2A2520';
+  const ruleColor = isMidnight
+    ? 'rgba(253, 230, 138, 0.3)'
+    : isAurora
+    ? 'rgba(125, 211, 252, 0.3)'
+    : 'rgba(156, 147, 132, 0.35)';
 
   // Date & Card Title Tag
   ctx.font = 'bold 32px "Courier New", monospace, sans-serif';
-  ctx.fillStyle = '#6E675F';
+  ctx.fillStyle = subInk;
   ctx.fillText(`${dateText}  ·  ${cardTitle}`, photoX + 10, bottomStartY + 10);
 
   // Decorative subtle line under date
-  ctx.strokeStyle = 'rgba(156, 147, 132, 0.35)';
+  ctx.strokeStyle = ruleColor;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(photoX + 10, bottomStartY + 30);
@@ -124,7 +147,7 @@ export async function renderPolaroidTexture(data: PolaroidData): Promise<string>
 
   // Handwritten Mood Note
   ctx.font = '500 36px "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillStyle = '#2A2520';
+  ctx.fillStyle = mainInk;
 
   // Word wrap note text
   const maxLineW = photoW - 180;
@@ -158,12 +181,24 @@ export async function renderPolaroidTexture(data: PolaroidData): Promise<string>
   ctx.translate(sealCenterX, sealCenterY);
   ctx.rotate(-0.15); // Slight tilt
 
+  const sealFill = isAurora
+    ? 'rgba(56, 189, 248, 0.18)'
+    : isMidnight
+    ? 'rgba(251, 191, 36, 0.18)'
+    : 'rgba(217, 119, 6, 0.15)';
+  const sealStroke = isAurora
+    ? 'rgba(125, 211, 252, 0.8)'
+    : isMidnight
+    ? 'rgba(251, 191, 36, 0.85)'
+    : 'rgba(180, 83, 9, 0.75)';
+  const sealTextFill = isAurora ? '#7DD3FC' : isMidnight ? '#FBBF24' : '#B45309';
+
   // Golden wax seal circle
   ctx.beginPath();
   ctx.arc(0, 0, sealRadius, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(217, 119, 6, 0.15)';
+  ctx.fillStyle = sealFill;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(180, 83, 9, 0.75)';
+  ctx.strokeStyle = sealStroke;
   ctx.lineWidth = 3.5;
   ctx.stroke();
 
@@ -171,14 +206,14 @@ export async function renderPolaroidTexture(data: PolaroidData): Promise<string>
   ctx.beginPath();
   ctx.arc(0, 0, sealRadius - 7, 0, Math.PI * 2);
   ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = 'rgba(180, 83, 9, 0.55)';
+  ctx.strokeStyle = sealStroke;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
   // Seal text
   ctx.setLineDash([]);
   ctx.font = 'bold 19px "PingFang SC", sans-serif';
-  ctx.fillStyle = '#B45309';
+  ctx.fillStyle = sealTextFill;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(sealText, 0, 0);

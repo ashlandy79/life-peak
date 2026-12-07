@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Package,
   Plus,
@@ -32,6 +32,10 @@ import {
 import { api } from '../../services/api';
 import JSZip from 'jszip';
 import { DigitalPackOpeningStage } from '../DigitalPackOpeningStage';
+import {
+  renderPackCoverFrontDataUrl,
+  renderPackCoverBackDataUrl,
+} from '../../utils/packCoverAssembler';
 
 interface DigitalPackStudioViewProps {
   packs: DigitalPackDefinition[];
@@ -53,6 +57,21 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
   );
   const [viewMode, setViewMode] = useState<'interactive-tear' | 'layers'>('interactive-tear');
   const [rightTab, setRightTab] = useState<'console' | 'layers' | 'cards'>('console');
+  const [savingRenderConfig, setSavingRenderConfig] = useState(false);
+  const [coverRawUrl, setCoverRawUrl] = useState<string>('');
+  const [coverSeriesLabel, setCoverSeriesLabel] = useState<string>('SERIES 02 · COLLECTOR');
+  const [coverPackNo, setCoverPackNo] = useState<string>('NO.01');
+  const [coverTitle, setCoverTitle] = useState<string>('LIFE PACK');
+  const [coverSubtitle, setCoverSubtitle] = useState<string>('');
+  const [coverRarityBadge, setCoverRarityBadge] = useState<string>('RANDOM LIFE EVENT');
+  const [coverSlogan, setCoverSlogan] = useState<string>('收集今天的小确幸');
+  const [coverFoilTint, setCoverFoilTint] = useState<string>('#dce5f2');
+  const [coverDarkText, setCoverDarkText] = useState<boolean>(true);
+  const [coverShowTearLine, setCoverShowTearLine] = useState<boolean>(true);
+  const [coverShowCrimp, setCoverShowCrimp] = useState<boolean>(true);
+  const [coverPreviewFront, setCoverPreviewFront] = useState<string>('');
+  const [coverPreviewBack, setCoverPreviewBack] = useState<string>('');
+  const [buildingCover, setBuildingCover] = useState<boolean>(false);
   const [packConfig, setPackConfig] = useState<ThreePackConfig>(DEFAULT_THREE_PACK_CONFIG);
   const safeConfig: ThreePackConfig = {
     ...DEFAULT_THREE_PACK_CONFIG,
@@ -60,8 +79,29 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
   };
   const [activePreset, setActivePreset] = useState<string>('naturalShimmer');
   const [copiedConfig, setCopiedConfig] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!selectedPack) return;
+    if (selectedPack.renderConfig) {
+      setPackConfig({ ...DEFAULT_THREE_PACK_CONFIG, ...selectedPack.renderConfig });
+    } else {
+      setPackConfig({ ...DEFAULT_THREE_PACK_CONFIG });
+    }
+    setCoverTitle(selectedPack.title || 'LIFE PACK');
+    setCoverSubtitle(selectedPack.subtitle || '');
+    setCoverPackNo(selectedPack.packCode || 'NO.01');
+  }, [selectedPack?.id]);
   const [isCreating, setIsCreating] = useState(false);
   const [uploadingKind, setUploadingKind] = useState<string | null>(null);
+
+  // 深链/刷新时组件可能先于 packs 数据挂载，数据到达后自动选中第一个卡包。
+  useEffect(() => {
+    if (packs.length === 0) return;
+    setSelectedPack((prev) => {
+      if (prev && packs.some((p) => p.id === prev.id)) return prev;
+      return packs[0];
+    });
+  }, [packs]);
 
   // 新建卡包表单
   const [newCode, setNewCode] = useState(`LPP-${Date.now().toString().slice(-4)}`);
@@ -223,7 +263,7 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-hidden flex flex-col md:flex-row max-w-7xl mx-auto w-full p-4 sm:p-8 gap-6">
+    <div className="flex-1 overflow-hidden flex flex-col md:flex-row max-w-7xl mx-auto w-full p-4 sm:p-6 gap-6 h-[calc(100vh-4.5rem)] max-h-[calc(100vh-4.5rem)] min-h-0">
       {/* 左侧：卡包列表 */}
       <div className="w-full md:w-80 flex flex-col bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden flex-shrink-0">
         <div className="p-4 border-b border-neutral-800 flex items-center justify-between">
@@ -342,7 +382,7 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                       <img
                         src={selectedPack.packBaseAssetId}
                         alt="底板"
-                        className="absolute inset-0 w-full h-full object-cover"
+                        className="absolute inset-0 w-full h-full object-contain"
                       />
                     )}
 
@@ -636,6 +676,26 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                           className="w-full accent-blue-400 h-1.5 bg-neutral-800 rounded-lg cursor-pointer"
                         />
                       </div>
+
+                      {/* 断口银白金属拉丝光 (holo.yashb.xyz 精髓) */}
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] mb-1">
+                          <span className="text-cyan-300 font-medium">断口金属拉丝光 (Metal Lip)</span>
+                          <span className="font-mono text-cyan-200 font-bold">{safeConfig.metalLip.toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0"
+                          max="1.0"
+                          step="0.05"
+                          value={safeConfig.metalLip}
+                          onChange={(e) => handleUpdateConfigParam('metalLip', parseFloat(e.target.value))}
+                          className="w-full accent-cyan-400 h-1.5 bg-neutral-800 rounded-lg cursor-pointer"
+                        />
+                        <div className="text-[10px] text-neutral-500 mt-0.5">
+                          撕开锋面边缘银白铝箔金属高光强度
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -726,6 +786,63 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                           value={safeConfig.liftY}
                           onChange={(e) => handleUpdateConfigParam('liftY', parseFloat(e.target.value))}
                           className="w-full accent-emerald-400 h-1.5 bg-neutral-800 rounded-lg cursor-pointer"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 撕裂边缘微锯齿毛茬 (Tear Snag) */}
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] mb-1">
+                        <span className="text-neutral-300 font-medium">撕裂边缘微锯齿感 (Tear Snag)</span>
+                        <span className="font-mono text-emerald-400 font-bold bg-neutral-900 px-1.5 py-0.5 rounded border border-neutral-800">
+                          {safeConfig.tearSnag.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1.0"
+                        step="0.05"
+                        value={safeConfig.tearSnag}
+                        onChange={(e) => handleUpdateConfigParam('tearSnag', parseFloat(e.target.value))}
+                        className="w-full accent-emerald-400 h-1.5 bg-neutral-800 rounded-lg cursor-pointer"
+                      />
+                      <div className="text-[10px] text-neutral-500 mt-0.5">
+                        铝箔薄膜撕断时的自然微高频起伏断茬，打破单调直线
+                      </div>
+                    </div>
+
+                    {/* 用手下拉鱼嘴开腔与前膜拉伸 (Pull-Down Morphing) */}
+                    <div className="grid grid-cols-2 gap-3 pt-1 border-t border-neutral-800/80">
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] mb-1">
+                          <span className="text-neutral-400">鱼嘴开腔深度 (pullDepth)</span>
+                          <span className="font-mono text-neutral-200">{safeConfig.pullDepth.toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.10"
+                          max="0.60"
+                          step="0.02"
+                          value={safeConfig.pullDepth}
+                          onChange={(e) => handleUpdateConfigParam('pullDepth', parseFloat(e.target.value))}
+                          className="w-full accent-cyan-400 h-1.5 bg-neutral-800 rounded-lg cursor-pointer"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] mb-1">
+                          <span className="text-neutral-400">前膜下拉翻卷 (pullStretchY)</span>
+                          <span className="font-mono text-neutral-200">{safeConfig.pullStretchY.toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.20"
+                          max="1.10"
+                          step="0.05"
+                          value={safeConfig.pullStretchY}
+                          onChange={(e) => handleUpdateConfigParam('pullStretchY', parseFloat(e.target.value))}
+                          className="w-full accent-cyan-400 h-1.5 bg-neutral-800 rounded-lg cursor-pointer"
                         />
                       </div>
                     </div>
@@ -877,7 +994,7 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                     </div>
                   </div>
 
-                  {/* 底部重置与参数导出 */}
+                  {/* 底部重置与参数导出/保存 */}
                   <div className="flex items-center gap-2 pt-1 pb-2">
                     <button
                       type="button"
@@ -885,7 +1002,31 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                       className="flex-1 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-neutral-700"
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-neutral-400" />
-                      恢复微光推荐值
+                      恢复推荐值
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={savingRenderConfig}
+                      onClick={async () => {
+                        if (!selectedPack) return;
+                        setSavingRenderConfig(true);
+                        try {
+                          const updated = await api.updatePack(selectedPack.id, {
+                            renderConfig: safeConfig,
+                          });
+                          setSelectedPack(updated);
+                          onRefresh();
+                        } catch (err: any) {
+                          alert(err.message || '保存参数失败');
+                        } finally {
+                          setSavingRenderConfig(false);
+                        }
+                      }}
+                      className="px-3 py-2 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                      title="将该光效与力学参数持久化到当前卡包"
+                    >
+                      {savingRenderConfig ? '保存中...' : '保存参数'}
                     </button>
 
                     <button
@@ -895,7 +1036,7 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                         setCopiedConfig(true);
                         setTimeout(() => setCopiedConfig(false), 2000);
                       }}
-                      className="px-3.5 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-neutral-700"
+                      className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-neutral-700"
                       title="复制当前所有参数为 JSON"
                     >
                       {copiedConfig ? (
@@ -906,7 +1047,7 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>导出配置</span>
+                          <span>导出</span>
                         </>
                       )}
                     </button>
@@ -998,6 +1139,343 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                           className="hidden"
                         />
                       </label>
+                    </div>
+
+                    {/* 背面图层直传 */}
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-neutral-400">5. 背面图层 (Back):</span>
+                      <label className="text-blue-400 hover:underline cursor-pointer text-xs font-medium">
+                        {uploadingKind === 'packBack'
+                          ? '上传中...'
+                          : selectedPack.packBackArtworkAssetId
+                          ? '已设置 (替换)'
+                          : '上传'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            if (e.target.files?.[0]) handleUploadPackLayer('packBack', e.target.files[0]);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* ✨ Phase 3: 卡包封面二次开发装配工坊 */}
+                  <div className="p-4 rounded-xl bg-neutral-950/90 border border-cyan-500/30 space-y-3">
+                    <div className="flex items-center justify-between border-b border-neutral-800 pb-2">
+                      <div className="text-xs font-bold text-cyan-300">✨ 卡包封面二次制作工坊</div>
+                      <span className="text-[10px] font-mono text-neutral-500">900×1472 透明铝箔轮廓</span>
+                    </div>
+
+                    <p className="text-[11px] text-neutral-400 leading-relaxed">
+                      上传任意封面主视觉，一键叠加锯齿压边透明轮廓、虚线撕条、系列标题，并自动根据已关联卡片生成背面 8 格收录一览图。
+                    </p>
+
+                    {/* 选择封面原画 */}
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex-1 py-2 px-3 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-center text-[11px] text-cyan-300 font-semibold cursor-pointer transition-colors">
+                        {coverRawUrl ? '已载入原画 (更换图片)' : '上传原始封面图 (PNG/JPG)'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === 'string') {
+                                setCoverRawUrl(reader.result);
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                      {(selectedPack.packFrontArtworkAssetId || selectedPack.packBaseAssetId) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverRawUrl(
+                              selectedPack.packFrontArtworkAssetId ||
+                                selectedPack.packBaseAssetId ||
+                                ''
+                            );
+                            setCoverTitle(selectedPack.title || 'LIFE PACK');
+                            setCoverSubtitle(selectedPack.subtitle || '');
+                            setCoverPackNo(selectedPack.packCode || 'NO.01');
+                          }}
+                          className="py-2 px-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[11px] border border-neutral-700 cursor-pointer"
+                        >
+                          复用当前图
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 印刷文案表单 */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-neutral-400 mb-1">左上系列标记</label>
+                        <input
+                          type="text"
+                          value={coverSeriesLabel}
+                          onChange={(e) => setCoverSeriesLabel(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] text-neutral-200 outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-neutral-400 mb-1">右上编号</label>
+                        <input
+                          type="text"
+                          value={coverPackNo}
+                          onChange={(e) => setCoverPackNo(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] text-neutral-200 font-mono outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-neutral-400 mb-1">主标题</label>
+                        <input
+                          type="text"
+                          value={coverTitle}
+                          onChange={(e) => setCoverTitle(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] text-neutral-200 outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-neutral-400 mb-1">副标题</label>
+                        <input
+                          type="text"
+                          value={coverSubtitle}
+                          onChange={(e) => setCoverSubtitle(e.target.value)}
+                          placeholder="留空则不显示"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] text-neutral-200 outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-neutral-400 mb-1">左下角标</label>
+                        <input
+                          type="text"
+                          value={coverRarityBadge}
+                          onChange={(e) => setCoverRarityBadge(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] text-neutral-200 outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-neutral-400 mb-1">右下角短句</label>
+                        <input
+                          type="text"
+                          value={coverSlogan}
+                          onChange={(e) => setCoverSlogan(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] text-neutral-200 outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 铝箔底色与开关 */}
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-neutral-400">箔片基色:</span>
+                      <div className="flex items-center gap-1.5">
+                        {[
+                          { label: '银灰', color: '#dce5f2' },
+                          { label: '冰蓝', color: '#bae6fd' },
+                          { label: '暖金', color: '#fde68a' },
+                          { label: '薄荷', color: '#a7f3d0' },
+                          { label: '暮紫', color: '#ddd6fe' },
+                          { label: '曜黑', color: '#334155' },
+                        ].map((swatch) => (
+                          <button
+                            key={swatch.color}
+                            type="button"
+                            onClick={() => {
+                              setCoverFoilTint(swatch.color);
+                              setCoverDarkText(swatch.color !== '#334155');
+                            }}
+                            title={swatch.label}
+                            style={{ backgroundColor: swatch.color }}
+                            className={`w-5 h-5 rounded-full border-2 cursor-pointer transition-transform ${
+                              coverFoilTint === swatch.color
+                                ? 'border-cyan-400 scale-110'
+                                : 'border-neutral-700'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-300">
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={coverDarkText}
+                          onChange={(e) => setCoverDarkText(e.target.checked)}
+                          className="accent-cyan-400"
+                        />
+                        深色印刷字
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={coverShowTearLine}
+                          onChange={(e) => setCoverShowTearLine(e.target.checked)}
+                          className="accent-cyan-400"
+                        />
+                        虚线撕口线
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={coverShowCrimp}
+                          onChange={(e) => setCoverShowCrimp(e.target.checked)}
+                          className="accent-cyan-400"
+                        />
+                        压边齿纹
+                      </label>
+                    </div>
+
+                    {/* 预览图 */}
+                    {(coverPreviewFront || coverPreviewBack) && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        {coverPreviewFront && (
+                          <div className="bg-neutral-900/90 border border-neutral-800 rounded-lg p-1.5 text-center">
+                            <img
+                              src={coverPreviewFront}
+                              alt="正面合成预览"
+                              className="w-full h-36 object-contain mx-auto"
+                            />
+                            <div className="text-[10px] text-neutral-400 mt-1">正面包装预览</div>
+                          </div>
+                        )}
+                        {coverPreviewBack && (
+                          <div className="bg-neutral-900/90 border border-neutral-800 rounded-lg p-1.5 text-center">
+                            <img
+                              src={coverPreviewBack}
+                              alt="背面收录预览"
+                              className="w-full h-36 object-contain mx-auto"
+                            />
+                            <div className="text-[10px] text-neutral-400 mt-1">背面收录预览</div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 操作按钮 */}
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={buildingCover}
+                        onClick={async () => {
+                          setBuildingCover(true);
+                          try {
+                            const linked = cards.filter((c) =>
+                              selectedPack.linkedCardIds.includes(c.id)
+                            );
+                            const opts = {
+                              coverImageUrl:
+                                coverRawUrl ||
+                                selectedPack.packFrontArtworkAssetId ||
+                                selectedPack.packBaseAssetId ||
+                                null,
+                              packCode: coverPackNo,
+                              title: coverTitle,
+                              subtitle: coverSubtitle,
+                              seriesLabel: coverSeriesLabel,
+                              rarityBadge: coverRarityBadge,
+                              slogan: coverSlogan,
+                              foilTint: coverFoilTint,
+                              darkText: coverDarkText,
+                              showTearLine: coverShowTearLine,
+                              showCrimpRidges: coverShowCrimp,
+                            };
+                            const [frontRes, backRes] = await Promise.all([
+                              renderPackCoverFrontDataUrl(opts),
+                              renderPackCoverBackDataUrl(opts, linked),
+                            ]);
+                            setCoverPreviewFront(frontRes.dataUrl);
+                            setCoverPreviewBack(backRes.dataUrl);
+                          } finally {
+                            setBuildingCover(false);
+                          }
+                        }}
+                        className="py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-semibold border border-neutral-700 cursor-pointer disabled:opacity-50"
+                      >
+                        {buildingCover ? '合成中...' : '生成预览图'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={buildingCover}
+                        onClick={async () => {
+                          setBuildingCover(true);
+                          try {
+                            const linked = cards.filter((c) =>
+                              selectedPack.linkedCardIds.includes(c.id)
+                            );
+                            const opts = {
+                              coverImageUrl:
+                                coverRawUrl ||
+                                selectedPack.packFrontArtworkAssetId ||
+                                selectedPack.packBaseAssetId ||
+                                null,
+                              packCode: coverPackNo,
+                              title: coverTitle,
+                              subtitle: coverSubtitle,
+                              seriesLabel: coverSeriesLabel,
+                              rarityBadge: coverRarityBadge,
+                              slogan: coverSlogan,
+                              foilTint: coverFoilTint,
+                              darkText: coverDarkText,
+                              showTearLine: coverShowTearLine,
+                              showCrimpRidges: coverShowCrimp,
+                            };
+                            const [frontRes, backRes] = await Promise.all([
+                              renderPackCoverFrontDataUrl(opts),
+                              renderPackCoverBackDataUrl(opts, linked),
+                            ]);
+                            setCoverPreviewFront(frontRes.dataUrl);
+                            setCoverPreviewBack(backRes.dataUrl);
+
+                            const [frontAsset, backAsset] = await Promise.all([
+                              api.uploadAssetDataUrl(
+                                frontRes.dataUrl,
+                                `${selectedPack.packCode}-front.png`,
+                                'PACK_LAYER'
+                              ),
+                              api.uploadAssetDataUrl(
+                                backRes.dataUrl,
+                                `${selectedPack.packCode}-back.png`,
+                                'PACK_LAYER'
+                              ),
+                            ]);
+
+                            const updated = await api.updatePack(selectedPack.id, {
+                              frontCompositeAssetId: frontAsset.url,
+                              backCompositeAssetId: backAsset.url,
+                              packFrontArtworkAssetId: frontAsset.url,
+                              packBackArtworkAssetId: backAsset.url,
+                              canvasWidth: frontRes.width,
+                              canvasHeight: frontRes.height,
+                              aspectRatio: `${frontRes.width}:${frontRes.height}`,
+                            });
+                            setSelectedPack(updated);
+                            onRefresh();
+                          } catch (err: any) {
+                            alert(err.message || '封装并应用卡包失败');
+                          } finally {
+                            setBuildingCover(false);
+                          }
+                        }}
+                        className="py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-neutral-950 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {buildingCover ? '应用中...' : '应用到撕包舞台'}
+                      </button>
                     </div>
                   </div>
                 </div>

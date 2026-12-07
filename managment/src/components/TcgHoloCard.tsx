@@ -8,8 +8,10 @@ import type { TcgCardAssets, TcgCardHandle, TcgHoloParameters } from '../core/ty
 interface TcgHoloCardProps {
   assets: TcgCardAssets;
   initialParameters: TcgHoloParameters;
-  onCardReady?: (handle: TcgCardHandle) => void;
+  onCardReady?: (handle: ExtendedTcgCardHandle) => void;
   onFlipChange?: (flipped: boolean) => void;
+  onUnseal?: () => void;
+  onUnsealComplete?: () => void;
   onError?: (error: Error) => void;
   className?: string;
 }
@@ -19,6 +21,8 @@ export const TcgHoloCard: React.FC<TcgHoloCardProps> = ({
   initialParameters,
   onCardReady,
   onFlipChange,
+  onUnseal,
+  onUnsealComplete,
   onError,
   className = '',
 }) => {
@@ -56,6 +60,16 @@ export const TcgHoloCard: React.FC<TcgHoloCardProps> = ({
       (flipped) => {
         if (!cancelled) {
           onFlipChange?.(flipped);
+        }
+      },
+      () => {
+        if (!cancelled) {
+          onUnseal?.();
+        }
+      },
+      () => {
+        if (!cancelled) {
+          onUnsealComplete?.();
         }
       }
     )

@@ -32,13 +32,26 @@ export const CosmicParticles: React.FC<{
     if (!ctx) return;
 
     let animId = 0;
-    let width = (canvas.width = canvas.parentElement?.clientWidth || window.innerWidth);
-    let height = (canvas.height = canvas.parentElement?.clientHeight || window.innerHeight);
+    // 限制 PC 2K/4K 窗口下粒子 Canvas 物理像素上限，配合 CSS 100% 拉伸以保障高帧率低功耗
+    let width = (canvas.width = Math.min(
+      canvas.parentElement?.clientWidth || window.innerWidth,
+      1280
+    ));
+    let height = (canvas.height = Math.min(
+      canvas.parentElement?.clientHeight || window.innerHeight,
+      820
+    ));
 
     const handleResize = () => {
       if (!canvas || !canvas.parentElement) return;
-      width = canvas.width = canvas.parentElement.clientWidth || window.innerWidth;
-      height = canvas.height = canvas.parentElement.clientHeight || window.innerHeight;
+      width = canvas.width = Math.min(
+        canvas.parentElement.clientWidth || window.innerWidth,
+        1280
+      );
+      height = canvas.height = Math.min(
+        canvas.parentElement.clientHeight || window.innerHeight,
+        820
+      );
     };
 
     window.addEventListener('resize', handleResize);
@@ -119,6 +132,11 @@ export const CosmicParticles: React.FC<{
 
     let lastTime = performance.now();
     const render = (time: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastTime = time;
+        animId = requestAnimationFrame(render);
+        return;
+      }
       const dt = Math.min((time - lastTime) / 1000, 0.1);
       lastTime = time;
 

@@ -58,6 +58,10 @@ function RootNav() {
           options={{ headerShown: false }}
         />
         <Stack.Screen
+          name="share/[shareId]"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
           name="settings"
           options={{ headerShown: false }}
         />
@@ -66,12 +70,17 @@ function RootNav() {
   );
 }
 
+import { DesktopWebStyles } from '../components/DesktopWebStyles';
+import { FluidNoticeHost } from '../components/motion/FluidNoticeHost';
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.container}>
+      <DesktopWebStyles />
       <SafeAreaProvider>
         <ThemeProvider>
           <RootNav />
+          <FluidNoticeHost />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

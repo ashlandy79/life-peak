@@ -57,8 +57,8 @@ export const MOCK_DAILY_TASKS: TaskItem[] = [
 
 export const MOCK_PUZZLE_STATE: PuzzleState = {
   currentSeriesId: 'series-01',
-  name: '日光与猫咪的周日私语',
+  name: '深夜治愈奇遇拼图切片',
   totalPieces: 5,
   collectedPieceIndices: [0, 1, 2], // 3/5 collected
-  previewImage: require('../../assets/cards/card_sample_01.png'),
+  previewImage: require('../../assets/cards/ip_v1/lp_0120_preview.jpg'),
 };

@@ -12,6 +12,22 @@ export const ShinyPillButton: React.FC<ShinyPillButtonProps> = ({
   onPress,
   style,
 }) => {
+  if (Platform.OS !== 'web') {
+    return (
+      <View style={[styles.outerWrapper, style]}>
+        <Text style={styles.nativeSparkleLeft}>✧</Text>
+        <TouchableOpacity
+          onPress={onPress}
+          activeOpacity={0.86}
+          style={styles.nativePillBtn}
+        >
+          <Text style={styles.nativePillText}>{label}</Text>
+        </TouchableOpacity>
+        <Text style={styles.nativeSparkleRight}>✧</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.outerWrapper, style]}>
       {/* Left decorative sparkle */}
@@ -146,5 +162,36 @@ const styles = StyleSheet.create({
   },
   touchable: {
     borderRadius: 26,
+  },
+  nativeSparkleLeft: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 18,
+    marginRight: 12,
+  },
+  nativeSparkleRight: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 18,
+    marginLeft: 12,
+  },
+  nativePillBtn: {
+    width: 240,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#38BDF8',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  nativePillText: {
+    color: '#0F172A',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 1.2,
   },
 });

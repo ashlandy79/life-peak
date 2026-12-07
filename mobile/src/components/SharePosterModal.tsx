@@ -1,22 +1,32 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  Dimensions,
-  Platform,
   Alert,
+  Dimensions,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { CardDefinition } from '../types/card';
+import { CardDefinition, UserCardInstance } from '../types/card';
 import { DoodleCat, DoodleSparkle } from './DoodleDeco';
+import { QrCodeMatrixSvg } from './QrCodeMatrixSvg';
+import {
+  createCardShareRecord,
+  drawQrMatrixOnCanvas,
+} from '../utils/shareCodec';
+
+export type ShareTemplateMode = 'wechat' | 'xiaohongshu';
 
 interface SharePosterModalProps {
   visible: boolean;
   card: CardDefinition;
+  instance?: UserCardInstance | null;
   userNote: string;
   recordDate: string;
   onClose: () => void;
@@ -25,20 +35,86 @@ interface SharePosterModalProps {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const POSTER_WIDTH = Math.min(SCREEN_WIDTH * 0.88, 360);
 
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  startY: number,
+  maxWidth: number,
+  lineHeight: number,
+  maxLines: number
+) {
+  let cur = '';
+  let lineIdx = 0;
+  for (const ch of text) {
+    if (ctx.measureText(cur + ch).width > maxWidth) {
+      ctx.fillText(cur, x, startY + lineIdx * lineHeight);
+      cur = ch;
+      lineIdx++;
+      if (lineIdx >= maxLines) break;
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur && lineIdx < maxLines) {
+    ctx.fillText(cur, x, startY + lineIdx * lineHeight);
+  }
+}
+
 export const SharePosterModal: React.FC<SharePosterModalProps> = ({
   visible,
   card,
+  instance,
   userNote,
   recordDate,
   onClose,
 }) => {
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [templateMode, setTemplateMode] = useState<ShareTemplateMode>('wechat');
+  const [shareUrl, setShareUrl] = useState('https://lifepack.app/share/demo');
+  const [routePath, setRoutePath] = useState('');
 
-  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
+  useEffect(() => {
+    if (!visible || !card) return;
+    let active = true;
+    createCardShareRecord({
+      card,
+      instance,
+      userNote,
+      recordDate,
+    }).then((res) => {
+      if (active) {
+        setShareUrl(res.shareUrl);
+        setRoutePath(res.routePath);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [visible, card?.id, instance?.instanceId, userNote, recordDate]);
+
+  const triggerHaptic = (
+    style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light
+  ) => {
     if (Platform.OS !== 'web') {
       try {
         Haptics.impactAsync(style);
-      } catch {}
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const isVideoOrLive =
+    instance?.memoryMediaType === 'live_photo' || instance?.memoryMediaType === 'video';
+  const subHeaderTag = '奇遇纪念卡';
+
+  const handleOpenLandingPreview = () => {
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    onClose();
+    if (routePath) {
+      router.push(routePath as any);
     }
   };
 
@@ -48,7 +124,6 @@ export const SharePosterModal: React.FC<SharePosterModalProps> = ({
 
     try {
       if (Platform.OS === 'web') {
-        // High-res canvas export for Web
         const canvas = document.createElement('canvas');
         canvas.width = 1080;
         canvas.height = 1920;
@@ -59,43 +134,46 @@ export const SharePosterModal: React.FC<SharePosterModalProps> = ({
         ctx.fillStyle = '#060C17';
         ctx.fillRect(0, 0, 1080, 1920);
 
-        // Gradient glow
-        const rad = ctx.createRadialGradient(540, 600, 100, 540, 600, 800);
-        rad.addColorStop(0, 'rgba(103, 232, 249, 0.25)');
-        rad.addColorStop(0.5, 'rgba(245, 158, 11, 0.15)');
+        const rad = ctx.createRadialGradient(540, 600, 100, 540, 600, 820);
+        rad.addColorStop(0, 'rgba(103, 232, 249, 0.24)');
+        rad.addColorStop(0.5, 'rgba(245, 158, 11, 0.14)');
         rad.addColorStop(1, 'transparent');
         ctx.fillStyle = rad;
         ctx.fillRect(0, 0, 1080, 1920);
 
-        // Outer border
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.lineWidth = 4;
         ctx.strokeRect(40, 40, 1000, 1840);
 
-        // Header Title
-        ctx.font = 'bold 44px "PingFang SC", sans-serif';
+        // Header
+        ctx.font = 'bold 42px "PingFang SC", sans-serif';
         ctx.fillStyle = '#FAF7F2';
         ctx.textAlign = 'center';
-        ctx.fillText('LIFE PACK · 奇遇收藏卡', 540, 140);
+        ctx.fillText('LIFE PACK · 奇遇记忆收藏卡', 540, 128);
 
-        ctx.font = '500 28px "PingFang SC", sans-serif';
+        ctx.font = '500 26px "PingFang SC", sans-serif';
         ctx.fillStyle = '#94A3B8';
-        ctx.fillText(`${recordDate}  ·  独家珍藏`, 540, 200);
+        ctx.fillText(`${recordDate}  ·  ${subHeaderTag}`, 540, 180);
 
-        // Card Artwork
+        // 3:4 Full Holo Card Image
         const cardImg = new window.Image();
         cardImg.crossOrigin = 'anonymous';
-        cardImg.src = typeof card.previewImage === 'string' ? card.previewImage : (card.previewImage as any)?.uri || '/cards/album/card_01.png';
-        await new Promise(r => { cardImg.onload = r; cardImg.onerror = r; });
+        cardImg.src =
+          typeof card.previewImage === 'string'
+            ? card.previewImage
+            : (card.previewImage as any)?.uri || '/cards/album/card_01.png';
+        await new Promise((r) => {
+          cardImg.onload = r;
+          cardImg.onerror = r;
+        });
 
-        const cardX = 140;
-        const cardY = 260;
-        const cardW = 800;
-        const cardH = 920;
+        const cardX = 165;
+        const cardY = 230;
+        const cardW = 750;
+        const cardH = 1000; // strict 3:4
 
-        // Card Shadow & frame
         ctx.save();
-        ctx.shadowColor = 'rgba(103, 232, 249, 0.4)';
+        ctx.shadowColor = 'rgba(103, 232, 249, 0.38)';
         ctx.shadowBlur = 40;
         ctx.strokeStyle = '#FDE047';
         ctx.lineWidth = 6;
@@ -106,63 +184,109 @@ export const SharePosterModal: React.FC<SharePosterModalProps> = ({
           ctx.drawImage(cardImg, cardX, cardY, cardW, cardH);
         }
 
-        // Card Tag & Title Box
+        if (isVideoOrLive) {
+          ctx.fillStyle = 'rgba(6, 12, 23, 0.78)';
+          ctx.beginPath();
+          ctx.roundRect(cardX + cardW - 180, cardY + 28, 152, 46, 23);
+          ctx.fill();
+          ctx.font = 'bold 22px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#67E8F9';
+          ctx.textAlign = 'center';
+          ctx.fillText('▶ 实况留念', cardX + cardW - 104, cardY + 59);
+        }
+
+        // Bottom info bar inside artwork
         ctx.fillStyle = 'rgba(10, 19, 36, 0.88)';
-        ctx.fillRect(cardX, cardY + cardH - 120, cardW, 120);
-        ctx.font = 'bold 40px "PingFang SC", sans-serif';
+        ctx.fillRect(cardX, cardY + cardH - 110, cardW, 110);
+        ctx.font = 'bold 36px "PingFang SC", sans-serif';
         ctx.fillStyle = '#FAF7F2';
         ctx.textAlign = 'left';
-        ctx.fillText(`${card.cardCode || '#027'}  ${card.title}`, cardX + 30, cardY + cardH - 50);
+        ctx.fillText(`${card.cardCode || '#027'}  ${card.title}`, cardX + 28, cardY + cardH - 42);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FDE047';
+        ctx.fillText(card.rarityTag || 'SSR', cardX + cardW - 28, cardY + cardH - 42);
 
-        // Mood Quote Section
-        const noteY = 1260;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+        // User Journal + Snarky Quote Card
+        const noteY = 1275;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(140, noteY, 800, 380, 24);
+        ctx.roundRect(120, noteY, 840, 260, 24);
         ctx.fill();
         ctx.stroke();
 
-        ctx.font = 'bold 32px "PingFang SC", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 28px "PingFang SC", sans-serif';
         ctx.fillStyle = '#FDE047';
-        ctx.fillText('✦ 随手日记 · 真实心境 ✦', 180, noteY + 60);
+        ctx.fillText('✦ 随手手账 · 今日补刀', 160, noteY + 52);
 
-        ctx.font = '500 32px "PingFang SC", sans-serif';
+        ctx.font = '500 30px "PingFang SC", sans-serif';
         ctx.fillStyle = '#FAF7F2';
-        const quoteText = userNote || card.quote || '在星光下，把所有的烦恼都变成星星。';
-        // Wrap text
-        let cur = '';
-        let lineIdx = 0;
-        for (let ch of quoteText) {
-          if (ctx.measureText(cur + ch).width > 700) {
-            ctx.fillText(cur, 180, noteY + 130 + lineIdx * 54);
-            cur = ch;
-            lineIdx++;
-          } else {
-            cur += ch;
-          }
-        }
-        if (cur) {
-          ctx.fillText(cur, 180, noteY + 130 + lineIdx * 54);
+        const noteContent = userNote || '在琐碎日常里，打捞一段轻盈的奇遇。';
+        wrapCanvasText(ctx, noteContent, 160, noteY + 108, 760, 44, 2);
+
+        ctx.font = '500 24px "PingFang SC", sans-serif';
+        ctx.fillStyle = '#94A3B8';
+        wrapCanvasText(ctx, `「${card.quote}」`, 160, noteY + 210, 760, 34, 1);
+
+        if (templateMode === 'wechat') {
+          // Template A: WeChat Dark QR Strip
+          const barY = 1585;
+          ctx.fillStyle = '#091224';
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(120, barY, 840, 230, 26);
+          ctx.fill();
+          ctx.stroke();
+
+          drawQrMatrixOnCanvas(ctx, shareUrl, 152, barY + 25, 180);
+
+          ctx.textAlign = 'left';
+          ctx.font = 'bold 30px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#FAF7F2';
+          ctx.fillText('扫码看 TA 的奇遇实况', 368, barY + 86);
+          ctx.font = '500 26px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#67E8F9';
+          ctx.fillText('顺便免费撕一包同款奇遇 🎁', 368, barY + 136);
+          ctx.font = '500 22px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#94A3B8';
+          ctx.fillText('LIFE PACK · 让生活成为一种收藏', 368, barY + 186);
+        } else {
+          // Template B: Xiaohongshu Clean Footer (NO QR code)
+          ctx.textAlign = 'left';
+          ctx.font = '600 28px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#94A3B8';
+          ctx.fillText('把生活，收藏成 2.5D 全息卡片 ✧', 120, 1730);
+
+          ctx.textAlign = 'right';
+          ctx.font = 'bold 34px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#FAF7F2';
+          ctx.fillText('LIFE PACK', 960, 1705);
+          ctx.font = 'bold 26px "PingFang SC", sans-serif';
+          ctx.fillStyle = '#FDE047';
+          ctx.fillText(
+            `${card.cardCode || '#027'} · ${card.rarityTag || 'SSR'}`,
+            960,
+            1750
+          );
         }
 
-        // Footer
-        ctx.font = 'bold 30px "PingFang SC", sans-serif';
-        ctx.fillStyle = '#64748B';
-        ctx.textAlign = 'center';
-        ctx.fillText('LIFE PACK · 让生活成为一种收藏', 540, 1780);
-
-        // Trigger download
         const url = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = url;
-        a.download = `lifepack-${card.cardCode || 'card'}-${Date.now()}.png`;
+        a.download = `lifepack-${templateMode}-${card.cardCode || 'card'}-${Date.now()}.png`;
         a.click();
 
-        Alert.alert('已保存海报', '精致分享海报已生成并下载到您的本地！');
+        Alert.alert(
+          '已导出海报',
+          templateMode === 'wechat'
+            ? '微信裂变版（含专属二维码）已保存！'
+            : '小红书晒图版（无二维码防限流）已保存！'
+        );
       } else {
-        Alert.alert('海报生成', '海报已准备就绪，可截图或分享给好友！');
+        Alert.alert('海报已就绪', '可截图当前模板或点击下方模拟扫码预览！');
       }
     } catch (e) {
       console.warn('Share poster export failed', e);
@@ -174,76 +298,168 @@ export const SharePosterModal: React.FC<SharePosterModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.modalBody}>
-          {/* Top Close Button */}
-          <TouchableOpacity style={styles.floatingCloseBtn} onPress={onClose} activeOpacity={0.7}>
-            <Text style={styles.floatingCloseText}>✕</Text>
-          </TouchableOpacity>
-
-          {/* Poster Visual Preview */}
-          <View style={styles.posterContainer}>
-            {/* Header */}
-            <View style={styles.posterHeader}>
-              <View style={styles.brandRow}>
-                <View style={styles.brandBubble}>
-                  <Text style={styles.brandBubbleText}>LIFE PACK</Text>
-                </View>
-                <Text style={styles.headerTagText}>奇遇纪念卡</Text>
-              </View>
-              <Text style={styles.headerDateText}>{recordDate}</Text>
-            </View>
-
-            {/* Central Card Visual */}
-            <View style={styles.cardPreviewBox}>
-              <Image
-                source={card.previewImage || require('../../assets/cards/album/card_01.png')}
-                style={styles.cardPreviewImage}
-                contentFit="cover"
-              />
-              <View style={styles.cardMetaBar}>
-                <Text style={styles.cardCodePill}>{card.cardCode || '#027'}</Text>
-                <Text style={styles.cardTitle}>{card.title}</Text>
-                <View style={styles.rarityPill}>
-                  <Text style={styles.rarityText}>{card.rarityTag || 'UR'}</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Mood Note Section */}
-            <View style={styles.noteSection}>
-              <View style={styles.noteTitleRow}>
-                <DoodleSparkle size={14} color="#FDE047" />
-                <Text style={styles.noteSectionTitle}>随手记录 · 今日心境</Text>
-              </View>
-              <Text style={styles.noteContentText} numberOfLines={3}>
-                {userNote || card.quote || '在星光下，把所有的烦恼都变成星星。今天走了一条没走过的小路。'}
-              </Text>
-            </View>
-
-            {/* Poster Footer */}
-            <View style={styles.posterFooter}>
-              <View style={styles.footerLeft}>
-                <DoodleCat size={22} color="#CBD5E1" />
-                <Text style={styles.footerBrandText}>LIFE PACK</Text>
-              </View>
-              <Text style={styles.footerSloganText}>让生活成为一种收藏 ✧</Text>
-            </View>
-          </View>
-
-          {/* Bottom Action Buttons */}
-          <View style={styles.actionRow}>
+        <ScrollView
+          contentContainerStyle={styles.scrollCenter}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.modalBody}>
             <TouchableOpacity
-              style={styles.downloadBtn}
-              onPress={handleDownload}
-              activeOpacity={0.85}
-              disabled={saving}
+              style={styles.floatingCloseBtn}
+              onPress={onClose}
+              activeOpacity={0.7}
             >
-              <Text style={styles.downloadBtnText}>
-                {saving ? '正在导出...' : '✦ 保存海报到相册'}
-              </Text>
+              <Text style={styles.floatingCloseText}>✕</Text>
             </TouchableOpacity>
+
+            {/* 双模板一键切换胶囊 */}
+            <View style={styles.templateSwitchRow}>
+              <TouchableOpacity
+                style={[
+                  styles.templateBtn,
+                  templateMode === 'wechat' && styles.templateBtnActive,
+                ]}
+                onPress={() => {
+                  triggerHaptic();
+                  setTemplateMode('wechat');
+                }}
+              >
+                <Text
+                  style={[
+                    styles.templateBtnText,
+                    templateMode === 'wechat' && styles.templateBtnTextActive,
+                  ]}
+                >
+                  💬 微信版（带二维码）
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.templateBtn,
+                  templateMode === 'xiaohongshu' && styles.templateBtnActive,
+                ]}
+                onPress={() => {
+                  triggerHaptic();
+                  setTemplateMode('xiaohongshu');
+                }}
+              >
+                <Text
+                  style={[
+                    styles.templateBtnText,
+                    templateMode === 'xiaohongshu' && styles.templateBtnTextActive,
+                  ]}
+                >
+                  📕 小红书版（无码防限流）
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Poster Visual Preview */}
+            <View style={styles.posterContainer}>
+              <View style={styles.posterHeader}>
+                <View style={styles.brandRow}>
+                  <View style={styles.brandBubble}>
+                    <Text style={styles.brandBubbleText}>LIFE PACK</Text>
+                  </View>
+                  <Text style={styles.headerTagText}>{subHeaderTag}</Text>
+                </View>
+                <Text style={styles.headerDateText}>{recordDate}</Text>
+              </View>
+
+              {/* Central 3:4 Card Visual */}
+              <View style={styles.cardPreviewBox}>
+                <Image
+                  source={
+                    card.previewImage || require('../../assets/cards/album/card_01.png')
+                  }
+                  style={styles.cardPreviewImage}
+                  contentFit="cover"
+                />
+                {isVideoOrLive && (
+                  <View style={styles.liveBadge}>
+                    <Text style={styles.liveBadgeText}>▶ 实况留念</Text>
+                  </View>
+                )}
+                <View style={styles.cardMetaBar}>
+                  <Text style={styles.cardCodePill}>{card.cardCode || '#027'}</Text>
+                  <Text style={styles.cardTitle} numberOfLines={1}>
+                    {card.title}
+                  </Text>
+                  <View style={styles.rarityPill}>
+                    <Text style={styles.rarityText}>{card.rarityTag || 'SSR'}</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Journal + Snarky Quote */}
+              <View style={styles.noteSection}>
+                <View style={styles.noteTitleRow}>
+                  <DoodleSparkle size={14} color="#FDE047" />
+                  <Text style={styles.noteSectionTitle}>手账精选 · 毒舌补刀</Text>
+                </View>
+                <Text style={styles.noteContentText} numberOfLines={2}>
+                  {userNote || '在琐碎日常里，打捞一段轻盈的奇遇。'}
+                </Text>
+                <Text style={styles.snarkyQuoteText} numberOfLines={2}>
+                  「{card.quote}」
+                </Text>
+              </View>
+
+              {/* Template-specific Footer */}
+              {templateMode === 'wechat' ? (
+                <View style={styles.wechatQrBar}>
+                  <QrCodeMatrixSvg value={shareUrl} size={68} />
+                  <View style={styles.wechatQrCopy}>
+                    <Text style={styles.wechatQrTitle}>扫码看 TA 的奇遇实况</Text>
+                    <Text style={styles.wechatQrSub}>
+                      顺便免费撕一包同款奇遇 🎁
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.xhsFooter}>
+                  <View style={styles.footerLeft}>
+                    <DoodleCat size={20} color="#CBD5E1" />
+                    <Text style={styles.footerSloganText}>去生活里捞闪光 ✧</Text>
+                  </View>
+                  <View style={styles.xhsRightBadge}>
+                    <Text style={styles.footerBrandText}>LIFE PACK</Text>
+                    <Text style={styles.xhsMetaText}>
+                      {card.cardCode || '#027'} · {card.rarityTag || 'SSR'}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* Bottom Action Buttons */}
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={styles.downloadBtn}
+                onPress={handleDownload}
+                activeOpacity={0.85}
+                disabled={saving}
+              >
+                <Text style={styles.downloadBtnText}>
+                  {saving
+                    ? '正在导出...'
+                    : templateMode === 'wechat'
+                    ? '✦ 保存微信裂变海报'
+                    : '✦ 保存小红书纯净晒图'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.previewScanBtn}
+                onPress={handleOpenLandingPreview}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.previewScanBtnText}>
+                  🔗 模拟扫码打开 H5 裂变落地页 →
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -252,11 +468,14 @@ export const SharePosterModal: React.FC<SharePosterModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(5, 10, 20, 0.88)',
+    backgroundColor: 'rgba(5, 10, 20, 0.9)',
+    paddingHorizontal: 14,
+  },
+  scrollCenter: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    zIndex: 100,
+    paddingVertical: 38,
   },
   modalBody: {
     width: '100%',
@@ -264,23 +483,48 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   floatingCloseBtn: {
-    position: 'absolute',
-    top: -46,
-    right: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    alignSelf: 'flex-end',
+    marginBottom: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.25)',
-    zIndex: 10,
   },
   floatingCloseText: {
     color: '#FAF7F2',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
+  },
+  templateSwitchRow: {
+    flexDirection: 'row',
+    width: POSTER_WIDTH,
+    gap: 8,
+    marginBottom: 10,
+  },
+  templateBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    alignItems: 'center',
+  },
+  templateBtnActive: {
+    backgroundColor: 'rgba(103, 232, 249, 0.2)',
+    borderColor: '#67E8F9',
+  },
+  templateBtnText: {
+    color: '#94A3B8',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  templateBtnTextActive: {
+    color: '#67E8F9',
   },
   posterContainer: {
     width: POSTER_WIDTH,
@@ -288,7 +532,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 1.5,
     borderColor: 'rgba(103, 232, 249, 0.35)',
-    padding: 18,
+    padding: 16,
     shadowColor: '#67E8F9',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.35,
@@ -299,7 +543,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   brandRow: {
     flexDirection: 'row',
@@ -320,8 +564,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   headerTagText: {
-    color: '#CBD5E1',
-    fontSize: 12,
+    color: '#FDE047',
+    fontSize: 11,
     fontWeight: '700',
   },
   headerDateText: {
@@ -331,28 +575,40 @@ const styles = StyleSheet.create({
   },
   cardPreviewBox: {
     width: '100%',
-    height: Math.round(POSTER_WIDTH * 0.95),
+    height: Math.round(POSTER_WIDTH * 1.05),
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1.5,
     borderColor: 'rgba(253, 224, 71, 0.65)',
     backgroundColor: '#0F172A',
     position: 'relative',
-    shadowColor: '#FDE047',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
   },
   cardPreviewImage: {
     width: '100%',
     height: '100%',
+  },
+  liveBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(6, 12, 23, 0.78)',
+    borderWidth: 1,
+    borderColor: '#67E8F9',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  liveBadgeText: {
+    color: '#67E8F9',
+    fontSize: 10,
+    fontWeight: '800',
   },
   cardMetaBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(9, 18, 36, 0.85)',
+    backgroundColor: 'rgba(9, 18, 36, 0.86)',
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
@@ -366,7 +622,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     color: '#FAF7F2',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
     flex: 1,
     marginLeft: 8,
@@ -387,30 +643,62 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 14,
-    padding: 12,
-    marginTop: 12,
+    padding: 11,
+    marginTop: 10,
   },
   noteTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   noteSectionTitle: {
     color: '#FDE047',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
   },
   noteContentText: {
-    color: '#E2E8F0',
+    color: '#FAF7F2',
     fontSize: 12.5,
     lineHeight: 18,
+    fontWeight: '600',
   },
-  posterFooter: {
+  snarkyQuoteText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    marginTop: 4,
+    lineHeight: 16,
+  },
+  wechatQrBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 10,
+    backgroundColor: '#050A15',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(103, 232, 249, 0.3)',
+    padding: 10,
+  },
+  wechatQrCopy: {
+    flex: 1,
+  },
+  wechatQrTitle: {
+    color: '#FAF7F2',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  wechatQrSub: {
+    color: '#67E8F9',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  xhsFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 14,
+    marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
@@ -421,34 +709,58 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   footerBrandText: {
-    color: '#CBD5E1',
+    color: '#FAF7F2',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '900',
+    letterSpacing: 0.6,
   },
   footerSloganText: {
     color: '#94A3B8',
     fontSize: 11,
     fontWeight: '600',
   },
+  xhsRightBadge: {
+    alignItems: 'flex-end',
+  },
+  xhsMetaText: {
+    color: '#FDE047',
+    fontSize: 10.5,
+    fontWeight: '800',
+    marginTop: 1,
+  },
   actionRow: {
-    marginTop: 16,
+    marginTop: 14,
     width: POSTER_WIDTH,
+    gap: 8,
   },
   downloadBtn: {
     backgroundColor: '#F59E0B',
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#F59E0B',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 14,
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
   },
   downloadBtnText: {
     color: '#18181B',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
+  },
+  previewScanBtn: {
+    backgroundColor: 'rgba(103, 232, 249, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(103, 232, 249, 0.45)',
+    paddingVertical: 11,
+    borderRadius: 20,
+    alignItems: 'center',
+  },
+  previewScanBtnText: {
+    color: '#67E8F9',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

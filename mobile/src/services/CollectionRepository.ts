@@ -1,12 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserCardInstance } from '../types/card';
 import { INITIAL_USER_INSTANCES } from '../data/mockCards';
+import { CardRepository } from './CardRepository';
+import {
+  AchievementService,
+  type UnsealSettlementResult,
+} from './AchievementService';
+import { PackRepository } from './PackRepository';
 
 const INSTANCES_STORAGE_KEY = 'lifepack_user_card_instances_v1';
 
 class CollectionRepositoryImpl {
   private instances: UserCardInstance[] = [];
   private initialized = false;
+  private lastSettlement: UnsealSettlementResult | null = null;
 
   private async init() {
     if (this.initialized) return;
@@ -59,6 +66,26 @@ class CollectionRepositoryImpl {
     return instance;
   }
 
+  consumeLastUnsealSettlement(): UnsealSettlementResult | null {
+    const val = this.lastSettlement;
+    this.lastSettlement = null;
+    return val;
+  }
+
+  private async settleFirstTimeUnseal(instance: UserCardInstance): Promise<void> {
+    if (instance.xpAwarded) return;
+    const allCards = await CardRepository.getAllCards();
+    const card = allCards.find((c) => c.id === instance.cardId);
+    const settlement = await AchievementService.settleCardUnseal(
+      instance,
+      card,
+      allCards,
+      this.instances
+    );
+    instance.xpAwarded = true;
+    this.lastSettlement = settlement;
+  }
+
   async completeTask(
     instanceId: string,
     memoryText?: string,
@@ -67,13 +94,17 @@ class CollectionRepositoryImpl {
     await this.init();
     const instance = this.instances.find((i) => i.instanceId === instanceId);
     if (instance) {
+      const wasSealedOrPending = !instance.xpAwarded;
       instance.status = 'COLLECTED';
-      instance.completedAt = new Date().toISOString();
+      instance.completedAt = instance.completedAt || new Date().toISOString();
       if (memoryText) {
         instance.memoryText = memoryText;
       }
       if (memoryPhotoUri) {
         instance.memoryPhotoUri = memoryPhotoUri;
+      }
+      if (wasSealedOrPending) {
+        await this.settleFirstTimeUnseal(instance);
       }
       await this.persist();
     }
@@ -83,6 +114,28 @@ class CollectionRepositoryImpl {
   async getLatestSealedOrActiveInstance(): Promise<UserCardInstance | undefined> {
     await this.init();
     return this.instances.find((i) => i.status === 'SEALED' || i.status === 'ACTIVE');
+  }
+
+  /**
+   * 获取首页展柜应当展示的今日焦点卡片（无论处于 SEALED / ACTIVE / COLLECTED 状态均保持驻留，防止解封后退回未拆卡包）
+   */
+  async getTodayShowcaseInstance(
+    todayInstanceId?: string | null,
+    todayIsoDate?: string
+  ): Promise<UserCardInstance | undefined> {
+    await this.init();
+    if (todayInstanceId) {
+      const exact = this.instances.find((i) => i.instanceId === todayInstanceId);
+      if (exact) return { ...exact };
+    }
+    if (todayIsoDate) {
+      const drawnToday = this.instances.find(
+        (i) => typeof i.obtainedAt === 'string' && i.obtainedAt.slice(0, 10) === todayIsoDate
+      );
+      if (drawnToday) return { ...drawnToday };
+    }
+    const pending = this.instances.find((i) => i.status === 'SEALED' || i.status === 'ACTIVE');
+    return pending ? { ...pending } : undefined;
   }
 
   async getActiveTaskInstance(): Promise<UserCardInstance | undefined> {
@@ -97,10 +150,14 @@ class CollectionRepositoryImpl {
     await this.init();
     const instance = this.instances.find((i) => i.instanceId === instanceId);
     if (instance) {
+      const firstUnseal = !instance.xpAwarded;
       instance.status = 'COLLECTED';
-      instance.completedAt = new Date().toISOString();
+      instance.completedAt = instance.completedAt || new Date().toISOString();
       if (memoryText) {
         instance.memoryText = memoryText;
+      }
+      if (firstUnseal) {
+        await this.settleFirstTimeUnseal(instance);
       }
       await this.persist();
     }
@@ -121,8 +178,13 @@ class CollectionRepositoryImpl {
    * 安全重置用户收集卡片状态（仅重置卡片实例，绝不抹除用户配置与其它核心数据）
    */
   async resetProgression(): Promise<void> {
-    this.instances = [...INITIAL_USER_INSTANCES];
+    this.instances = INITIAL_USER_INSTANCES.map((i) => ({ ...i }));
+    this.lastSettlement = null;
     await this.persist();
+    await Promise.all([
+      AchievementService.resetProgression(),
+      PackRepository.resetProgression(),
+    ]);
   }
 
   private async persist() {

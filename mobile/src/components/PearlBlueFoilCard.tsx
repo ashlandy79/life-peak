@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, StyleSheet, Dimensions, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, {
   Rect,
@@ -21,12 +21,15 @@ interface PearlBlueFoilCardProps {
   customSubject?: any;
   customBackground?: any;
   isSealed?: boolean;
+  enableSectorUnseal?: boolean;
+  onUnseal?: () => void;
+  onUnsealComplete?: () => void;
   sealMaskOpacityShared?: SharedValue<number>;
 }
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DEFAULT_WIDTH = Math.min(SCREEN_WIDTH - 64, 320);
-const DEFAULT_HEIGHT = Math.round(DEFAULT_WIDTH * (4 / 3));
+const DEFAULT_HEIGHT = Math.round(DEFAULT_WIDTH * 1.4);
 
 export const PearlBlueFoilCard: React.FC<PearlBlueFoilCardProps> = ({
   card,
@@ -35,10 +38,52 @@ export const PearlBlueFoilCard: React.FC<PearlBlueFoilCardProps> = ({
   customSubject,
   customBackground,
   isSealed = false,
+  enableSectorUnseal = false,
+  onUnseal,
+  onUnsealComplete,
   sealMaskOpacityShared,
 }) => {
   const outerRadius = 24;
   const innerRadius = 18;
+  const [pressProgress, setPressProgress] = useState(0);
+  const [showShortHint, setShowShortHint] = useState(false);
+  const pressRafRef = useRef<number | null>(null);
+  const hintTimerRef = useRef<any>(null);
+
+  const handleSectorPressIn = () => {
+    if (!enableSectorUnseal || !isSealed) return;
+    setShowShortHint(false);
+    const start = Date.now();
+    const duration = 1200;
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - start) / duration);
+      setPressProgress(p);
+      if (p >= 1) {
+        pressRafRef.current = null;
+        onUnseal?.();
+        setTimeout(() => {
+          setPressProgress(0);
+          onUnsealComplete?.();
+        }, 300);
+      } else {
+        pressRafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    pressRafRef.current = requestAnimationFrame(tick);
+  };
+
+  const handleSectorPressOut = () => {
+    if (pressRafRef.current !== null) {
+      cancelAnimationFrame(pressRafRef.current);
+      pressRafRef.current = null;
+      if (pressProgress > 0 && pressProgress < 1) {
+        setPressProgress(0);
+        setShowShortHint(true);
+        if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = setTimeout(() => setShowShortHint(false), 1800);
+      }
+    }
+  };
 
   // Resolve assets
   const subjectSource = customSubject || card?.subjectImage || require('../../assets/cards/link_subject.png');
@@ -215,16 +260,12 @@ export const PearlBlueFoilCard: React.FC<PearlBlueFoilCardProps> = ({
           {/* 磨砂暗色渐变底板 */}
           <View style={styles.sealMaskBackdrop} />
 
-          {/* 中央 LIFE SEAL 封印纹章 (复刻工坊中央彩色折光棱镜针与星芒罗盘) */}
+          {/* 中央 LIFE SEAL 封印纹章 */}
           <View style={styles.sealCrestWrapper}>
             <Svg width={180} height={180} viewBox="0 0 200 200">
-              {/* 外层纤细几何圆环 */}
               <Circle cx="100" cy="100" r="54" fill="none" stroke="rgba(226, 232, 240, 0.72)" strokeWidth="1.8" />
-              {/* 内部菱形线框 */}
               <Path d="M100 28 L154 100 L100 172 L46 100 Z" fill="none" stroke="rgba(165, 243, 252, 0.45)" strokeWidth="1.4" />
-              {/* 左右延伸细线 */}
               <Path d="M0 100 L46 100 M154 100 L200 100" stroke="rgba(226, 232, 240, 0.65)" strokeWidth="1.5" />
-              {/* 上下棱镜长芒针 */}
               <Path d="M100 18 L107 82 L100 88 L93 82 Z" fill="url(#needleGrad)" stroke="#ffffff" strokeWidth="1" />
               <Path d="M100 182 L107 118 L100 112 L93 118 Z" fill="url(#needleGrad)" stroke="#ffffff" strokeWidth="1" />
             </Svg>
@@ -236,6 +277,40 @@ export const PearlBlueFoilCard: React.FC<PearlBlueFoilCardProps> = ({
             </View>
           </View>
         </Animated.View>
+      )}
+
+      {/* 9. 左下角扇形封印长按热区（Native 端同比例同步体验） */}
+      {isSealed && (
+        <View style={styles.nativeSectorCorner} pointerEvents="box-none">
+          {showShortHint && (
+            <View style={styles.nativeSectorHint}>
+              <Text style={styles.nativeSectorHintText}>✦ 请长按左下角扇形 1.2s 解封</Text>
+            </View>
+          )}
+          <Pressable
+            disabled={!enableSectorUnseal}
+            onPressIn={handleSectorPressIn}
+            onPressOut={handleSectorPressOut}
+            style={[
+              styles.nativeSectorHit,
+              {
+                width: Math.round(width * 0.34),
+                height: Math.round(width * 0.34),
+                borderTopRightRadius: Math.round(width * 0.34),
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.nativeSectorFill,
+                { height: `${Math.round(pressProgress * 100)}%` },
+              ]}
+            />
+            <Text style={styles.nativeSectorText}>
+              {pressProgress > 0 ? `${Math.round(pressProgress * 100)}%` : '🔒\n已封印'}
+            </Text>
+          </Pressable>
+        </View>
       )}
     </View>
   );
@@ -435,13 +510,13 @@ const styles = StyleSheet.create({
   },
   sealMaskBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(11, 19, 43, 0.76)',
+    backgroundColor: 'rgba(224, 242, 254, 0.08)',
   },
   sealCrestWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    marginTop: -20,
+    marginTop: -24,
   },
   crestTextContainer: {
     position: 'absolute',
@@ -453,23 +528,69 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 2,
-    textShadowColor: '#67E8F9',
+    textShadowColor: '#38BDF8',
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
+    textShadowRadius: 10,
   },
   sealBadgePill: {
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    backgroundColor: 'rgba(30, 58, 138, 0.68)',
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#F59E0B',
-    marginTop: 4,
+    borderColor: '#67E8F9',
+    marginTop: 5,
   },
   sealBadgeText: {
-    color: '#F59E0B',
+    color: '#E0F2FE',
     fontSize: 8.5,
     fontWeight: '800',
     letterSpacing: 0.8,
+  },
+  nativeSectorCorner: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    zIndex: 45,
+  },
+  nativeSectorHint: {
+    position: 'absolute',
+    bottom: '108%',
+    left: 4,
+    backgroundColor: 'rgba(10, 15, 29, 0.94)',
+    borderWidth: 1,
+    borderColor: '#38BDF8',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    minWidth: 150,
+  },
+  nativeSectorHintText: {
+    color: '#E0F2FE',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  nativeSectorHit: {
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(103, 232, 249, 0.65)',
+    borderBottomLeftRadius: 18,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nativeSectorFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(56, 189, 248, 0.48)',
+  },
+  nativeSectorText: {
+    color: '#F8FAFC',
+    fontSize: 10,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 13,
   },
 });

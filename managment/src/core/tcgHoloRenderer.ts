@@ -30,6 +30,8 @@ uniform int rimColorType;
 uniform int structureLightType;
 uniform int inspectMode;
 uniform float isSealed;
+uniform float unsealProgress;
+uniform float opticsProgress;
 uniform vec3 customRimColor;
 uniform vec3 customBeamColor;
 uniform float useCustomColors;
@@ -101,21 +103,21 @@ float band(vec2 p) {
   return pow(max(0.0, 1.0 - dist / widthFactor), 3.0) * max(0.0, beamIntensity);
 }
 
-// 黄金角螺旋磨砂采样（固着于卡牌表面空间，消除漂浮脱离感）
+// 黄金角螺旋磨砂采样（8-tap 柔滑霜白磨砂玻璃，固着于卡牌表面空间）
 vec4 sampleFrostedOrPrism(sampler2D tex, vec2 coord, float blurAmt, float dispersionAmt) {
   if (blurAmt <= 0.001 && dispersionAmt <= 0.001) {
     return texture2D(tex, coord);
   }
-  float radius = 0.009 * blurAmt;
+  float radius = 0.0115 * blurAmt;
   vec3 accum = vec3(0.0);
   float alphaAccum = 0.0;
   float theta = 0.0;
 
-  for (int i = 0; i < 6; i++) {
-    float r = sqrt(float(i) + 0.5) / sqrt(6.0);
+  for (int i = 0; i < 8; i++) {
+    float r = sqrt(float(i) + 0.5) / sqrt(8.0);
     theta += GOLDEN_ANGLE;
     vec2 offset = r * vec2(cos(theta), sin(theta)) * radius;
-    vec2 disp = offset * 0.35 * dispersionAmt;
+    vec2 disp = offset * 0.28 * dispersionAmt;
 
     float sr = texture2D(tex, clamp(coord + offset + disp, 0.0, 1.0)).r;
     vec4 sg = texture2D(tex, clamp(coord + offset, 0.0, 1.0));
@@ -124,7 +126,7 @@ vec4 sampleFrostedOrPrism(sampler2D tex, vec2 coord, float blurAmt, float disper
     accum += vec3(sr, sg.g, sb);
     alphaAccum += sg.a;
   }
-  return vec4(accum / 6.0, alphaAccum / 6.0);
+  return vec4(accum / 8.0, alphaAccum / 8.0);
 }
 
 // 5 种可选内嵌流光框配色计算
@@ -160,17 +162,42 @@ void main() {
   float edgeDistance = length(max(edge, 0.0)) + min(max(edge.x, edge.y), 0.0) - 0.045;
   float cardMask = 1.0 - smoothstep(-pixelWidth, pixelWidth, edgeDistance);
 
-  float effDepth = isSealed > 0.5 ? 0.0 : depth;
-  float foregroundMask = effDepth > 0.0 ? 1.0 : cardMask;
-  float cropScale = isSealed > 0.5 ? 1.0 : (1.0 / max(1.0, bgZoom));
-  vec2 a = isSealed > 0.5 ? p : (p - view * (effDepth < 0.0 ? 0.06 : 0.08) * effDepth);
-  u = isSealed > 0.5 ? p : (p - view * 0.14 * max(effDepth, 0.0));
-  vec2 b = isSealed > 0.5 ? p : ((p - 0.5) * cropScale + 0.5 - view * 0.25);
+  // 方案 A：晨雾消散与微风吹拂 (Morning Mist & Breeze Transition)
+  // 风向从左下角 (0, 0) 朝向右上角 (1, 1) 拂过
+  float mistWeight = 1.0;
+  float mistFringe = 0.0;
 
-  // 判断当前是否启用磨砂模糊或棱镜色散（封印状态下固定使用封印毛玻璃蒙版）
-  float effectiveFrosted = (isSealed > 0.5 && frostedBlur < 0.05) ? 0.65 : frostedBlur;
-  float activeBlur = (glowPass < 0.5) ? (isSealed > 0.5 ? effectiveFrosted : frostedBlur) : 0.0;
-  float activeDisp = (glowPass < 0.5 && maskType == 3 && isSealed <= 0.5) ? maskIntensity : (activeBlur * 0.35);
+  if (isSealed > 0.5) {
+    if (unsealProgress > 0.0001 && unsealProgress < 0.9999) {
+      // 沿对角微风方向计算距离
+      float windDist = p.x * 0.55 + p.y * 0.65;
+      // 微风自然起伏扰动
+      float breeze = (valueNoise(p * 5.5) - 0.5) * 0.12 + sin(p.y * 11.0 + p.x * 7.0) * 0.035;
+      float frontDist = unsealProgress * 1.55 - 0.15;
+      
+      // 柔和羽化消散边缘
+      float diff = (windDist + breeze) - frontDist;
+      mistWeight = smoothstep(-0.16, 0.14, diff);
+      // 晨曦穿透薄雾的柔和光晕
+      mistFringe = sin(mistWeight * 3.14159265) * (1.0 - unsealProgress * 0.6);
+    } else if (unsealProgress >= 0.9999) {
+      mistWeight = 0.0;
+    }
+  } else {
+    mistWeight = 0.0;
+  }
+
+  float effDepth = isSealed > 0.5 ? mix(depth, 0.0, mistWeight) : depth;
+  float foregroundMask = effDepth > 0.0 ? 1.0 : cardMask;
+  float cropScale = isSealed > 0.5 ? mix(1.0 / max(1.0, bgZoom), 1.0, mistWeight) : (1.0 / max(1.0, bgZoom));
+  vec2 a = p - view * (effDepth < 0.0 ? 0.06 : 0.08) * effDepth;
+  u = p - view * 0.14 * max(effDepth, 0.0);
+  vec2 b = (p - 0.5) * cropScale + 0.5 - view * (isSealed > 0.5 ? mix(0.25, 0.03, mistWeight) : 0.25);
+
+  // 偏冷霜白磨砂封印态：0.58 中度柔焦雾面，保留画面轮廓辨识度同时明确区分待解锁态
+  float effectiveFrosted = isSealed > 0.5 ? mix(0.0, 0.58, mistWeight) : frostedBlur;
+  float activeBlur = (glowPass < 0.5) ? effectiveFrosted : 0.0;
+  float activeDisp = (glowPass < 0.5 && maskType == 3) ? maskIntensity * (isSealed > 0.5 ? 0.15 : 1.0) : (activeBlur * 0.12);
 
   vec4 ch = sampleFrostedOrPrism(art, a, activeBlur, activeDisp);
   ch.a *= step(0.0, a.x) * step(a.x, 1.0) * step(0.0, a.y) * step(a.y, 1.0);
@@ -216,15 +243,19 @@ void main() {
     return;
   }
 
-  // 需求 1：封印状态下全息虹彩总强度为 0，结构线光效为 0，光学蒙版强度为 0
-  float effectivePower = (isSealed > 0.5 || inspectMode == 1) ? 0.0 : power;
-  float effectiveContour = (isSealed > 0.5 || inspectMode == 1) ? 0.0 : contourBrightness;
-  float effectiveMaskIntensity = (isSealed > 0.5) ? 0.0 : maskIntensity;
-  int effectiveMaskType = (isSealed > 0.5) ? 0 : maskType;
+  // ============================================================================
+  // 偏冷霜白哑光封印态：待解锁时大幅克制高光与结构发光，解封瞬间 100% 全功率爆发
+  // ============================================================================
+  float opticsAwake = (inspectMode == 1) ? 0.0 : ((isSealed > 0.5) ? mix(0.16, 1.0, opticsProgress) : 1.0);
+
+  float effectivePower = power * opticsAwake;
+  float effectiveContour = contourBrightness * ((isSealed > 0.5) ? mix(0.0, 1.0, opticsProgress) : opticsAwake);
+  float effectiveMaskIntensity = maskIntensity * ((isSealed > 0.5) ? mix(0.10, 1.0, opticsProgress) : opticsAwake);
+  float effectiveStar = starIntensity * ((isSealed > 0.5) ? mix(0.12, 1.0, opticsProgress) : opticsAwake);
 
   float phase = p.x * 0.62 + p.y * 0.36 + view.x * 1.9 + view.y * 0.8;
   vec3 spectrum = rainbow(phase * 2.2);
-  float light = band(p);
+  float light = band(p) * opticsAwake;
   float micro = pow(hash(floor(p * vec2(620.0, 868.0))), 28.0);
 
   // 需求 6：普通默认微弱阳光，高级默认暖金丁达尔，稀有默认全息虹彩；旋转卡片时打在卡片上的光束对应改变
@@ -236,43 +267,51 @@ void main() {
   } else if (structureLightType == 1) {
     beamColor = mix(vec3(1.0, 0.84, 0.35), vec3(1.0, 0.97, 0.72), light); // 高级卡片：暖金丁达尔光束
   } else {
-    beamColor = spectrum; // 稀有卡片：全息虹彩光束
+    beamColor = spectrum; // 稀有卡片（图1标志款）：全息全光谱彩虹
   }
 
-  // 基础全息扫光混色
+  // 基础全息扫光混色 (封印态压低反光保持哑光，解封后全功率增强)
   base = mix(base, base * (0.66 + beamColor * 0.68) + beamColor * 0.06 * baseAlpha, light * 0.44 * effectivePower);
 
   // ============================================================================
-  // 需求 1：封印状态下的低饱和度深墨黑层 + 牢固贴合卡面的毛玻璃微表面 (消除悬浮分离感)
+  // 偏冷霜白磨砂哑光层 (Cold Frost-White Matte Coating)
   // ============================================================================
-  if (effectiveFrosted > 0.02) {
-    // 1. 降低画面饱和度，并以低饱和深墨黑/深黑曜石层覆盖压暗 (复刻图 1 细节：“核心画面被封印，仍有部分隐约可见”)
-    float lum = dot(base, vec3(0.299, 0.587, 0.114));
-    vec3 desat = mix(base, vec3(lum), 0.72);
-    // 深黑曜石低饱和暗黑色 (约 #0f1217)
-    vec3 obsidianBlack = vec3(0.06, 0.07, 0.09);
-    float sealDarkenWeight = clamp(effectiveFrosted * 0.82, 0.0, 0.88);
-    base = mix(desat, obsidianBlack * (0.42 + 0.58 * lum), sealDarkenWeight * cardMask);
+  float frostWeight = isSealed > 0.5 ? mistWeight : clamp(frostedBlur * 0.65, 0.0, 1.0);
+  if (frostWeight > 0.01) {
+    // 1. 轻度冷调去饱和 + 压暗对比，制造哑光阻隔感
+    float luma = dot(base, vec3(0.299, 0.587, 0.114));
+    vec3 coolMuted = mix(base, vec3(luma) * vec3(0.86, 0.93, 1.02), 0.38 * frostWeight);
+    coolMuted *= mix(1.0, 0.86, frostWeight);
 
-    // 2. 牢固贴在卡牌前表面几何坐标 (p) 上的毛玻璃微晶微粒 (Surface Micro-Grain)
-    // 关键：绝对不随 view 视差偏移，使眼睛明确感知这层磨砂覆盖在卡片表面，旋转时绝无脱落分离感！
-    float surfaceGrain1 = hash(floor(p * vec2(560.0, 750.0)));
-    float surfaceGrain2 = hash(floor(p * vec2(280.0, 375.0)));
-    vec3 microHolo = rainbow(surfaceGrain1 * 2.8 + phase) * step(0.78, surfaceGrain2) * (0.10 + 0.18 * light);
-    float surfaceFrostedSheen = (surfaceGrain1 - 0.5) * 0.07 * effectiveFrosted;
-    base += (vec3(surfaceFrostedSheen) + microHolo * 0.5 * effectivePower) * cardMask;
+    // 2. 偏冷霜白磨砂雾面（边缘略厚，中心微透以便隐约感知原画）
+    float edgeDistFromCenter = length((p - vec2(0.5, 0.42)) * vec2(1.0, 0.85));
+    float radialFrost = smoothstep(0.08, 0.82, edgeDistFromCenter);
+    vec3 frostTint = mix(vec3(0.82, 0.90, 0.97), vec3(0.90, 0.95, 1.0), radialFrost * 0.65);
+    float veilAlpha = clamp((0.22 + 0.16 * radialFrost) * frostWeight, 0.0, 0.42) * cardMask;
+    base = mix(coolMuted, frostTint, veilAlpha);
+
+    // 3. 细密双频磨砂硫酸纸/冰霜微粒噪点（消除塑料高光，强化哑光触感）
+    float grainFine = hash(floor(p * vec2(640.0, 860.0)));
+    float grainCoarse = valueNoise(p * vec2(110.0, 148.0));
+    float matteGrain = ((grainFine - 0.5) * 0.075 + (grainCoarse - 0.5) * 0.045) * frostWeight;
+    base += vec3(matteGrain) * cardMask;
+
+    // 4. 克制的冰霜漫反射扫光（转动时像冷霜磨砂亚克力，而非亮面闪卡）
+    float frostSheen = band(p) * 0.14 * frostWeight;
+    vec3 icyGlint = vec3(0.78, 0.91, 1.0) * frostSheen * (0.65 + 0.35 * grainFine);
+    base += icyGlint * cardMask;
   }
 
   // ============================================================================
-  // 光学蒙版效果叠加 (解封状态下按选定蒙版生效；封印状态下光学蒙版强度固定为 0)
+  // 光学蒙版效果叠加 (解封状态下按选定蒙版生效；由 effectiveMaskIntensity * effectivePower 平滑驱动)
   // ============================================================================
-  if (effectivePower > 0.0 && effectiveMaskIntensity > 0.0) {
+  if (effectivePower > 0.001 && effectiveMaskIntensity > 0.001) {
     float mGain = effectiveMaskIntensity * effectivePower;
 
-    if (effectiveMaskType == 1) {
+    if (maskType == 1) {
       // [1] 全息虹彩蒙版 (Holo Rainbow - 需求 2 指定默认蒙版): 经典全光谱干涉扫光
       base = mix(base, base * (0.75 + spectrum * 0.55) + spectrum * 0.14 * baseAlpha, light * 0.55 * mGain);
-    } else if (effectiveMaskType == 2) {
+    } else if (maskType == 2) {
       // [2] 丁达尔阳光蒙版 (Volumetric Sunbeams / God Rays)
       vec2 sunOrigin = vec2(0.18 + view.x * 0.38, -0.08 + view.y * 0.28);
       vec2 dir = p - sunOrigin;
@@ -285,7 +324,7 @@ void main() {
       vec3 sunColor = mix(vec3(1.0, 0.92, 0.72), spectrum * 0.4 + vec3(0.7, 0.65, 0.5), 0.28);
       float dust = pow(hash(floor((p + view * 0.08) * vec2(180.0, 240.0))), 22.0) * rays;
       base += (sunColor * rays * attenuation * 0.52 + vec3(1.0, 0.95, 0.8) * dust * 0.45) * mGain * baseAlpha;
-    } else if (effectiveMaskType == 3) {
+    } else if (maskType == 3) {
       // [3] 棱镜色散蒙版 (Prism Crystal Facets)
       vec2 uvFacet = (p - 0.5) * vec2(7.0, 9.5) + view * 1.2;
       vec2 gv = abs(fract(uvFacet) - 0.5);
@@ -293,7 +332,7 @@ void main() {
       float facetEdge = smoothstep(0.06, 0.0, abs(gv.x + gv.y - 0.42));
       vec3 facetCol = rainbow(floor(uvFacet.x) * 0.17 + floor(uvFacet.y) * 0.23 + phase);
       base += (facetCol * diamond * 0.16 + facetCol * facetEdge * 0.38) * mGain * light * baseAlpha;
-    } else if (effectiveMaskType == 4) {
+    } else if (maskType == 4) {
       // [4] 星云流沙蒙版 (Cosmic Stardust & Flowing Quicksand)
       float neb1 = valueNoise(p * 6.5 + view * 1.6);
       float neb2 = valueNoise(p * 13.0 - view * 2.2);
@@ -302,7 +341,7 @@ void main() {
       float quicksand = step(0.955, sandSeed) * pow(0.5 + 0.5 * sin(sandSeed * 40.0 + phase * 8.0), 4.0);
       vec3 cosmicTint = mix(vec3(0.28, 0.68, 0.98), vec3(0.88, 0.42, 0.96), neb2);
       base += (cosmicTint * nebula * 0.24 + mix(vec3(1.0, 0.88, 0.55), spectrum, 0.5) * quicksand * 0.75) * mGain * baseAlpha;
-    } else if (effectiveMaskType == 5) {
+    } else if (maskType == 5) {
       // [5] 金属蚀刻蒙版 (Anisotropic Etched Foil)
       vec2 center = vec2(0.5 + view.x * 0.25, 0.45 + view.y * 0.25);
       vec2 rel = (p - center) * vec2(1.0, cardAspect);
@@ -316,12 +355,12 @@ void main() {
 
   // ============================================================================
   // 需求 2：结构线贴图专属光效 (普通: 微弱阳光 / 高级: 暖金丁达尔 / 稀有: 全息虹彩)
-  // 需求 1：封印状态下移除结构线光效
+  // 由 effectivePower 与 effectiveContour 物理连续驱动，彻底杜绝闪现跳跃
   // ============================================================================
   float line = structure(a) * ch.a;
   float envelope = smoothstep(0.025, 0.42, light);
   vec3 emission = vec3(0.0);
-  if (isSealed <= 0.5) {
+  if (effectivePower > 0.001 && effectiveContour > 0.001) {
     if (structureLightType == 0) {
       // 0: 普通级 · 微弱白暖阳光 (Subtle Soft Sunlight) - 低调柔和、不晃眼的素雅线条
       vec3 sunWhite = vec3(1.0, 0.98, 0.92);
@@ -388,6 +427,11 @@ void main() {
     vec3 glowOnly = 1.0 - exp(-(emission * 0.38 + bloom * 0.85));
     gl_FragColor = vec4(pow(clamp(glowOnly, 0.0, 1.0), vec3(1.0 / 2.2)), max(cardMask, ch.a));
     return;
+  }
+
+  if (mistFringe > 0.005) {
+    vec3 mistGlowColor = mix(vec3(0.65, 0.92, 1.0), vec3(1.0, 0.96, 0.78), p.x * 0.5 + 0.5);
+    base += mistGlowColor * mistFringe * 0.38;
   }
 
   vec3 linear = pow(clamp(base, 0.0, 1.0), vec3(2.2));
@@ -501,6 +545,7 @@ export interface ExtendedTcgCardHandle extends TcgCardHandle {
     kind: 'character' | 'background' | 'ui' | 'structure' | 'back',
     src: string
   ): Promise<void>;
+  triggerUnsealTransition(callback?: () => void): void;
 }
 
 export async function mountTcgHoloCard(
@@ -508,7 +553,9 @@ export async function mountTcgHoloCard(
   assets: TcgCardAssets,
   initialParams: Partial<TcgHoloParameters> = {},
   onError?: (err: Error) => void,
-  onFlipChange?: (flipped: boolean) => void
+  onFlipChange?: (flipped: boolean) => void,
+  onUnseal?: () => void,
+  onUnsealComplete?: () => void
 ): Promise<ExtendedTcgCardHandle> {
   let params: TcgHoloParameters = { ...DEFAULT_TCG_PARAMETERS, ...initialParams };
   let inspectMode: TcgInspectionMode = 'composite';
@@ -528,6 +575,143 @@ export async function mountTcgHoloCard(
   front.className = 'tcg-face tcg-front';
   const canvas = document.createElement('canvas');
   front.append(canvas);
+
+  // 构造左下角扇形封印长按交互层 (方案一：空间独立热区 + 阻止冒泡防误触)
+  // 基准坐标系 1080x1440 与 Canvas 绘制完全一致 (sx=1, sy=1, s=1)
+  const sectorLayer = document.createElement('div');
+  sectorLayer.className = `tcg-sector-layer ${params.isSealed ? 'is-sealed' : ''}`;
+
+  const hintEl = document.createElement('div');
+  hintEl.className = 'tcg-sector-hint';
+  hintEl.innerHTML = '<span>✦</span><span>长按以解除封印</span>';
+  sectorLayer.append(hintEl);
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1080 1440');
+  svg.setAttribute('preserveAspectRatio', 'none');
+
+  const clipId = `tcgSectorClip_${Math.random().toString(36).slice(2, 8)}`;
+  const gradId = `tcgFillGrad_${Math.random().toString(36).slice(2, 8)}`;
+
+  // 精准 1:1 坐标（严格匹配 lifeSealUiRenderer.ts 的扇形参数）：
+  // sectorOriginX = 22, sectorOriginY = 1418, sectorR = 370
+  // 起点：(22, 1099.8)
+  // 控制点：(325.4, 1129.4), 终点：(373.5, 1418)
+  // 直线：(58, 1418), 控制点：(22, 1418), 终点：(22, 1382)
+  const sectorShapePath = 'M 22 1099.8 Q 325.4 1129.4 373.5 1418 L 58 1418 Q 22 1418 22 1382 Z';
+  const mainArcPath = 'M 22 1099.8 Q 325.4 1129.4 373.5 1418';
+  const outerArcPath = 'M 30 1077.6 Q 347.6 1107.2 399.4 1412';
+
+  const defs = document.createElementNS(svgNS, 'defs');
+  defs.innerHTML = `
+    <clipPath id="${clipId}">
+      <path d="${sectorShapePath}" />
+    </clipPath>
+    <linearGradient id="${gradId}" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.88" />
+      <stop offset="45%" stop-color="#818cf8" stop-opacity="0.92" />
+      <stop offset="85%" stop-color="#facc15" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="tcgRedeemedGrad_${clipId}" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="rgba(52, 211, 153, 0.95)" />
+      <stop offset="55%" stop-color="rgba(6, 182, 212, 0.9)" />
+      <stop offset="100%" stop-color="rgba(59, 130, 246, 0.95)" />
+    </linearGradient>
+  `;
+  svg.append(defs);
+
+  const group = document.createElementNS(svgNS, 'g');
+  group.setAttribute('clip-path', `url(#${clipId})`);
+
+  // 充能进度矩形：在 1080x1440 坐标系下自下而上注入
+  const progressRect = document.createElementNS(svgNS, 'rect');
+  progressRect.setAttribute('class', 'tcg-sector-progress');
+  progressRect.setAttribute('x', '0');
+  progressRect.setAttribute('y', '1420');
+  progressRect.setAttribute('width', '450');
+  progressRect.setAttribute('height', '360');
+  progressRect.setAttribute('fill', `url(#${gradId})`);
+  group.append(progressRect);
+
+  // 同心能量扩散波纹 (圆心精准落在 22, 1418)
+  const waveCircle = document.createElementNS(svgNS, 'circle');
+  waveCircle.setAttribute('cx', '22');
+  waveCircle.setAttribute('cy', '1418');
+  waveCircle.setAttribute('r', '0');
+  waveCircle.setAttribute('fill', 'none');
+  waveCircle.setAttribute('stroke', 'rgba(255, 255, 255, 0.95)');
+  waveCircle.setAttribute('stroke-width', '4');
+  waveCircle.style.opacity = '0';
+  group.append(waveCircle);
+
+  svg.append(group);
+
+  // 已兑现态即刻平滑蜕变图层 (0ms 激活平滑淡入，使文字和背景色立刻同时自然蜕变)
+  const redeemedGroup = document.createElementNS(svgNS, 'g');
+  redeemedGroup.setAttribute('class', 'tcg-sector-redeemed-view');
+  redeemedGroup.setAttribute('clip-path', `url(#${clipId})`);
+
+  const redeemedBg = document.createElementNS(svgNS, 'rect');
+  redeemedBg.setAttribute('x', '0');
+  redeemedBg.setAttribute('y', '1080');
+  redeemedBg.setAttribute('width', '450');
+  redeemedBg.setAttribute('height', '360');
+  redeemedBg.setAttribute('fill', `url(#tcgRedeemedGrad_${clipId})`);
+  redeemedGroup.append(redeemedBg);
+
+  const starIcon = document.createElementNS(svgNS, 'path');
+  starIcon.setAttribute(
+    'd',
+    'M 155.2 1244.9 Q 155.2 1266.2 176.5 1266.2 Q 155.2 1266.2 155.2 1287.5 Q 155.2 1266.2 133.9 1266.2 Q 155.2 1266.2 155.2 1244.9 Z'
+  );
+  starIcon.setAttribute('fill', '#ffffff');
+  redeemedGroup.append(starIcon);
+
+  const redeemedText = document.createElementNS(svgNS, 'text');
+  redeemedText.setAttribute('x', '155.2');
+  redeemedText.setAttribute('y', '1344');
+  redeemedText.setAttribute('fill', '#ffffff');
+  redeemedText.setAttribute('font-size', '42');
+  redeemedText.setAttribute('font-weight', '700');
+  redeemedText.setAttribute('text-anchor', 'middle');
+  redeemedText.setAttribute(
+    'font-family',
+    '"Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
+  );
+  redeemedText.textContent = '已兑现';
+  redeemedGroup.append(redeemedText);
+
+  svg.append(redeemedGroup);
+
+  // 主边框弧线：平时保持透明，与底层边框 100% 重合；长按时爆发出高能青蓝流光
+  const arcEl = document.createElementNS(svgNS, 'path');
+  arcEl.setAttribute('class', 'tcg-sector-arc');
+  arcEl.setAttribute('d', mainArcPath);
+  arcEl.setAttribute('fill', 'none');
+  arcEl.setAttribute('stroke', '#67e8f9');
+  arcEl.setAttribute('stroke-width', '8');
+  svg.append(arcEl);
+
+  // 外侧平行细流光轨道线：长按时点亮
+  const outerArcEl = document.createElementNS(svgNS, 'path');
+  outerArcEl.setAttribute('class', 'tcg-sector-outer-arc');
+  outerArcEl.setAttribute('d', outerArcPath);
+  outerArcEl.setAttribute('fill', 'none');
+  outerArcEl.setAttribute('stroke', '#bae6fd');
+  outerArcEl.setAttribute('stroke-width', '2.5');
+  svg.append(outerArcEl);
+
+  // 响应点击的透明精确热区 (只在扇形及外缘区域捕获指针)
+  const hitPath = document.createElementNS(svgNS, 'path');
+  hitPath.setAttribute('class', 'tcg-sector-hit');
+  hitPath.setAttribute('d', sectorShapePath);
+  hitPath.setAttribute('fill', 'transparent');
+  svg.append(hitPath);
+
+  sectorLayer.append(svg);
+  front.append(sectorLayer);
 
   const back = document.createElement('div');
   back.className = 'tcg-face tcg-back';
@@ -676,6 +860,8 @@ export async function mountTcgHoloCard(
     structureLightType: gl.getUniformLocation(sceneProg, 'structureLightType'),
     inspectMode: gl.getUniformLocation(sceneProg, 'inspectMode'),
     isSealed: gl.getUniformLocation(sceneProg, 'isSealed'),
+    unsealProgress: gl.getUniformLocation(sceneProg, 'unsealProgress'),
+    opticsProgress: gl.getUniformLocation(sceneProg, 'opticsProgress'),
     customRimColor: gl.getUniformLocation(sceneProg, 'customRimColor'),
     customBeamColor: gl.getUniformLocation(sceneProg, 'customBeamColor'),
     useCustomColors: gl.getUniformLocation(sceneProg, 'useCustomColors'),
@@ -739,7 +925,15 @@ export async function mountTcgHoloCard(
       STRUCTURE_LIGHT_MAP[params.structureLightMode] ?? 2
     );
     gl!.uniform1i(sceneU.inspectMode, INSPECT_MODE_MAP[inspectMode] ?? 0);
-    gl!.uniform1f(sceneU.isSealed, params.isSealed ? 1.0 : 0.0);
+    gl!.uniform1f(sceneU.isSealed, (params.isSealed || unsealing) ? 1.0 : 0.0);
+    gl!.uniform1f(
+      sceneU.unsealProgress,
+      unsealing ? currentUnsealProgress : (params.isSealed ? 0.0 : 1.0)
+    );
+    gl!.uniform1f(
+      sceneU.opticsProgress,
+      unsealing ? currentOpticsProgress : (params.isSealed ? 0.0 : 1.0)
+    );
     const rimRgb = hexToRgb(params.customRimColor || '#67e8f9');
     gl!.uniform3f(sceneU.customRimColor, rimRgb[0], rimRgb[1], rimRgb[2]);
     const beamRgb = hexToRgb(params.customBeamColor || '#ffffff');
@@ -874,16 +1068,28 @@ export async function mountTcgHoloCard(
       const dx = e.clientX - m.px;
       const dy = e.clientY - m.py;
       if (Math.hypot(e.clientX - m.startX, e.clientY - m.startY) > 5) m.moved = true;
-      m.ty += dx * 0.62;
-      m.tx = Math.max(-50, Math.min(50, m.tx - dy * 0.3));
+      if (params.isSealed || unsealing) {
+        // 轻契约态允许轻盈流畅晃动欣赏全息流光，仅略微收敛过度翻折
+        m.ty += dx * 0.25;
+        m.tx = Math.max(-14, Math.min(14, m.tx - dy * 0.18));
+      } else {
+        m.ty += dx * 0.62;
+        m.tx = Math.max(-50, Math.min(50, m.tx - dy * 0.3));
+      }
       m.px = e.clientX;
       m.py = e.clientY;
     } else if (!m.down && !motionEnabled) {
       const rect = stage.getBoundingClientRect();
       const relX = (e.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width);
       const relY = (e.clientY - (rect.top + rect.height / 2)) / Math.max(1, rect.height);
-      m.tx = Math.max(-30, Math.min(30, -relY * 36));
-      m.ty = m.base + Math.max(-35, Math.min(35, relX * 44));
+      if (params.isSealed || unsealing) {
+        // 轻契约态悬停倾斜（±14度/±18度），保证开出卡牌瞬间即有爽快的全息流光反馈
+        m.tx = Math.max(-14, Math.min(14, -relY * 16));
+        m.ty = m.base + Math.max(-18, Math.min(18, relX * 20));
+      } else {
+        m.tx = Math.max(-30, Math.min(30, -relY * 36));
+        m.ty = m.base + Math.max(-35, Math.min(35, relX * 44));
+      }
     }
   };
 
@@ -895,9 +1101,15 @@ export async function mountTcgHoloCard(
       card.releasePointerCapture(e.pointerId);
     }
     if (!m.moved) {
-      flip();
+      if (!unsealing) {
+        flip();
+      }
     } else {
-      m.base = Math.round(m.ty / 180) * 180;
+      if (params.isSealed || unsealing) {
+        m.base = 0;
+      } else {
+        m.base = Math.round(m.ty / 180) * 180;
+      }
       const isNowBack = Math.abs(Math.round(m.base / 180) % 2) === 1;
       onFlipChange?.(isNowBack);
     }
@@ -916,6 +1128,248 @@ export async function mountTcgHoloCard(
     }
   };
 
+  // ============================================================================
+  // 扇形长按交互状态机与解封过渡动画 (方案一：空间独立热区 + 阻止冒泡防误触)
+  // ============================================================================
+  let isPressing = false;
+  let pressStartTime = 0;
+  let pressAnimId = 0;
+  let hintTimeoutId = 0;
+  let unsealing = false;
+
+  const LONG_PRESS_DURATION = 1200; // 长按蓄满耗时 1.2 秒
+
+  function showHint() {
+    clearTimeout(hintTimeoutId);
+    hintEl.classList.add('show');
+    sectorLayer.classList.remove('shake');
+    void sectorLayer.offsetWidth; // 触发 reflow 重启动画
+    sectorLayer.classList.add('shake');
+    hintTimeoutId = window.setTimeout(() => {
+      hintEl.classList.remove('show');
+    }, 1800);
+  }
+
+  function setProgressVisual(p: number) {
+    // 进度 p 在 0 ~ 1 之间
+    // 在 1080x1440 坐标系下，progressRect 自下而上充能，y: 1420 -> 1060 (360px 高度)
+    const yVal = 1420 - p * 360;
+    progressRect.setAttribute('y', String(yVal));
+    if (p > 0.05) {
+      waveCircle.setAttribute('r', String(p * 370));
+      waveCircle.style.opacity = String((1 - p * 0.25).toFixed(2));
+    } else {
+      waveCircle.style.opacity = '0';
+    }
+  }
+
+  function cancelPress(triggerShake = false) {
+    if (!isPressing) return;
+    isPressing = false;
+    sectorLayer.classList.remove('is-pressing');
+    cancelAnimationFrame(pressAnimId);
+
+    const currentY = parseFloat(progressRect.getAttribute('y') || '1420');
+    const currentP = Math.max(0, (1420 - currentY) / 360);
+    if (currentP > 0) {
+      const rollbackStart = performance.now();
+      const rollbackFrom = currentP;
+      const rollbackLoop = (now: number) => {
+        const elapsed = now - rollbackStart;
+        const t = Math.min(1, elapsed / 220);
+        const p = rollbackFrom * (1 - t);
+        setProgressVisual(p);
+        if (t < 1) {
+          requestAnimationFrame(rollbackLoop);
+        } else {
+          setProgressVisual(0);
+        }
+      };
+      requestAnimationFrame(rollbackLoop);
+    }
+
+    if (triggerShake) {
+      showHint();
+    }
+  }
+
+  let currentUnsealProgress = 0.0;
+  let currentOpticsProgress = 0.0;
+
+  function spawnMistFireflies() {
+    const fireflyContainer = document.createElement('div');
+    fireflyContainer.className = 'tcg-mist-fireflies';
+
+    const count = 7;
+    for (let i = 0; i < count; i++) {
+      const fly = document.createElement('div');
+      fly.className = 'tcg-firefly';
+
+      const size = 5 + Math.random() * 4;
+      fly.style.width = `${size}px`;
+      fly.style.height = `${size}px`;
+
+      const startX = 8 + Math.random() * 26;
+      const startY = 65 + Math.random() * 24;
+      fly.style.left = `${startX}%`;
+      fly.style.top = `${startY}%`;
+
+      const dx = 45 + Math.random() * 85;
+      const dy = -(70 + Math.random() * 115);
+      fly.style.setProperty('--dx', `${dx}px`);
+      fly.style.setProperty('--dy', `${dy}px`);
+
+      const delay = i * 0.05 + Math.random() * 0.08;
+      fly.style.animationDelay = `${delay}s`;
+
+      fireflyContainer.append(fly);
+    }
+
+    front.append(fireflyContainer);
+    window.setTimeout(() => {
+      fireflyContainer.remove();
+    }, 1500);
+  }
+
+  function triggerUnsealSequence(callback?: () => void) {
+    if (unsealing || !params.isSealed) {
+      callback?.();
+      return;
+    }
+    unsealing = true;
+
+    // 1. [0ms 瞬间即刻同步] 扇形按钮内部文字与背景色在 0ms 瞬间启动平滑蜕变 (0.35s 贝塞尔淡入)
+    sectorLayer.classList.add('is-redeemed-anim');
+    sectorLayer.classList.add('tcg-sector-burst');
+
+    // 2. [0ms 瞬间即刻通知外部] 触发 onUnseal 回调，外层 React 状态（底栏「已兑现」按钮、属性面板）与中央法阵同步蜕变
+    onUnseal?.();
+
+    // 3. 释放灵动晨雾光灵萤火虫
+    spawnMistFireflies();
+
+    // 4. 治愈系微风轻拂觉醒（卡片轻盈柔和上扬微动，呼吸感）
+    m.tx += -1.0;
+    m.ty += 1.2;
+
+    // 5. 自然舒缓的物理滑块苏醒时间线：
+    // - 总时长 1350ms
+    // - 0ms ~ 750ms：微风拂动，薄雾轻柔翻涌并向斜上方消散 (currentUnsealProgress 0.0 -> 1.0)
+    // - 450ms ~ 1250ms：光学微结构与干涉物理滑块平滑推升 (currentOpticsProgress 0.0 -> 1.0)
+    //   卡片原本的斜向全息干涉扫光束、光学微结构蒙版、结构线发光从无到有、自然充盈亮起
+    // - 1250ms ~ 1350ms：物理滑块平稳到达 100% 预设值，完全无缝进入常态
+    const totalDuration = 1350;
+    const startTime = performance.now();
+    const targetDepth = params.depth === 0 ? 0.85 : params.depth;
+
+    const unsealLoop = (now: number) => {
+      if (disposed) return;
+      const elapsed = now - startTime;
+
+      // 阶段 1：晨风拂动与薄雾柔和消散 (0ms ~ 750ms)
+      const mistT = Math.min(1, elapsed / 750);
+      currentUnsealProgress = mistT * mistT * (3 - 2 * mistT);
+
+      // 阶段 2：光学微结构与干涉物理滑块平滑苏醒 (450ms ~ 1250ms)
+      // 随着薄雾散去大半，全息微结构、干涉扫光束、光学蒙版从 0.0 渐进滑升至 100% 预设目标值
+      if (elapsed > 450) {
+        const opticsT = Math.min(1, (elapsed - 450) / 800);
+        currentOpticsProgress = opticsT * opticsT * (3 - 2 * opticsT);
+      } else {
+        currentOpticsProgress = 0.0;
+      }
+
+      dirty = true;
+
+      if (elapsed < totalDuration) {
+        requestAnimationFrame(unsealLoop);
+      } else {
+        unsealing = false;
+        currentUnsealProgress = 1.0;
+        currentOpticsProgress = 1.0;
+        params.isSealed = false;
+        params.frostedBlur = 0.0;
+        params.depth = targetDepth;
+        sectorLayer.classList.remove('is-sealed');
+        sectorLayer.classList.remove('tcg-sector-burst');
+        sectorLayer.classList.remove('is-redeemed-anim');
+        setProgressVisual(0);
+        dirty = true;
+        onUnsealComplete?.();
+        callback?.();
+      }
+    };
+    requestAnimationFrame(unsealLoop);
+  }
+
+  function startPress(e: PointerEvent) {
+    if (!params.isSealed || unsealing) return;
+    e.stopPropagation();
+    e.preventDefault();
+    isPressing = true;
+    pressStartTime = performance.now();
+    sectorLayer.classList.add('is-pressing');
+    clearTimeout(hintTimeoutId);
+    hintEl.classList.remove('show');
+
+    const loop = (now: number) => {
+      if (!isPressing) return;
+      const elapsed = now - pressStartTime;
+      const p = Math.min(1, elapsed / LONG_PRESS_DURATION);
+      setProgressVisual(p);
+
+      if (p >= 1) {
+        // 蓄力 100% 达成！
+        isPressing = false;
+        sectorLayer.classList.remove('is-pressing');
+        triggerUnsealSequence();
+      } else {
+        pressAnimId = requestAnimationFrame(loop);
+      }
+    };
+    pressAnimId = requestAnimationFrame(loop);
+  }
+
+  // 绑定事件到扇形热区：拦截一切事件，阻止冒泡到 card
+  hitPath.addEventListener('pointerdown', (e) => {
+    if (params.isSealed && !unsealing) {
+      startPress(e);
+      try {
+        hitPath.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+  });
+
+  hitPath.addEventListener('pointerup', (e) => {
+    e.stopPropagation();
+    try {
+      if (hitPath.hasPointerCapture(e.pointerId)) {
+        hitPath.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    if (isPressing) {
+      const elapsed = performance.now() - pressStartTime;
+      cancelPress(elapsed < LONG_PRESS_DURATION);
+    }
+  });
+
+  hitPath.addEventListener('pointercancel', (e) => {
+    e.stopPropagation();
+    cancelPress(false);
+  });
+
+  hitPath.addEventListener('pointerleave', (e) => {
+    if (isPressing) {
+      e.stopPropagation();
+      cancelPress(true);
+    }
+  });
+
+  hitPath.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+  });
+
   card.addEventListener('keydown', onKeyDown);
   card.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
@@ -926,10 +1380,16 @@ export async function mountTcgHoloCard(
   function frameLoop() {
     if (disposed) return;
     if (motionEnabled && !m.down) {
-      m.tx = sensorX;
-      m.ty = m.base + sensorY;
+      if (params.isSealed) {
+        m.tx = Math.max(-14, Math.min(14, sensorX * 0.45));
+        m.ty = m.base + Math.max(-18, Math.min(18, sensorY * 0.45));
+      } else {
+        m.tx = sensorX;
+        m.ty = m.base + sensorY;
+      }
     }
-    const ease = 0.115;
+    // 轻契约态保留丝滑阻尼追随，不再过分死板锁住
+    const ease = params.isSealed ? 0.085 : 0.115;
     m.x += (m.tx - m.x) * ease;
     m.y += (m.ty - m.y) * ease;
     card.style.transform = `rotateX(${m.x}deg) rotateY(${m.y}deg)`;
@@ -974,11 +1434,31 @@ export async function mountTcgHoloCard(
       gl.bindTexture(gl.TEXTURE_2D, artTextures[idx]);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      if (kind === 'ui' && !params.isSealed && !unsealing) {
+        // 当 UI 排版层纹理更新完成且卡片处于解锁状态时，DOM 浮层必须彻底退出，完全交由排版层接管
+        sectorLayer.classList.remove('is-redeemed-anim');
+        sectorLayer.classList.remove('is-sealed');
+      }
       dirty = true;
     },
     setParameters(value: Partial<TcgHoloParameters>) {
       params = { ...params, ...value };
+      if (params.isSealed) {
+        sectorLayer.classList.add('is-sealed');
+        sectorLayer.classList.remove('is-redeemed-anim');
+        currentUnsealProgress = 0.0;
+        currentOpticsProgress = 0.0;
+      } else {
+        if (!unsealing) {
+          sectorLayer.classList.remove('is-sealed');
+          sectorLayer.classList.remove('is-redeemed-anim');
+        }
+        setProgressVisual(0);
+      }
       dirty = true;
+    },
+    triggerUnsealTransition(callback?: () => void) {
+      triggerUnsealSequence(callback);
     },
     getParameters() {
       return { ...params };
@@ -1055,6 +1535,8 @@ export async function mountTcgHoloCard(
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(pressAnimId);
+      clearTimeout(hintTimeoutId);
       window.removeEventListener('deviceorientation', onOrientation);
       window.removeEventListener('devicemotion', onMotion);
       card.removeEventListener('keydown', onKeyDown);

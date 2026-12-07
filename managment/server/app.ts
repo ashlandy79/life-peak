@@ -3,6 +3,8 @@ import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import multer from 'multer';
 import {
   loadDatabase,
@@ -16,6 +18,27 @@ import {
   type DatabaseSchema,
 } from './db';
 import { inspectImageFile } from './imageHelper';
+import { DEFAULT_TCG_PARAMETERS } from '../src/core/parameters';
+import { inspectIpRefs } from './services/ipRefs.mjs';
+import { hasConfiguredGeminiKey } from './services/geminiImageService.mjs';
+import {
+  DEFAULT_BATCH_JOBS_DIR,
+  DEFAULT_IMPORTS_DIR,
+  DEFAULT_IP_REFS_DIR,
+  commitBatchJobToDb,
+  createBatchJobFromCsv,
+  expandPromptsForJob,
+  listBatchJobs,
+  loadBatchJob,
+  runBatchGeneration,
+  selectCandidateForCard,
+  splitLayersForBatchCard,
+  updateBatchJobRows,
+} from './services/batchJobEngine.mjs';
+
+const _appModuleDir =
+  typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(_appModuleDir, '../.env') });
 import type {
   AssetRecord,
   AssetType,
@@ -99,8 +122,15 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// 静态提供上传的图片资源
+// 静态提供上传的图片资源、固定 IP 参考图与批处理候选/切片预览图
 app.use('/uploads', express.static(UPLOADS_DIR));
+app.use('/ip-refs', express.static(DEFAULT_IP_REFS_DIR));
+app.use('/batch-files', express.static(DEFAULT_BATCH_JOBS_DIR));
+
+const csvUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+});
 
 // 配置 multer 接收上传图片
 const storage = multer.diskStorage({
@@ -310,6 +340,31 @@ app.delete('/api/assets/:id', requireAdminAuth, (req: Request, res: Response): v
 // ============================================================================
 // 3. 卡片管理 (Cards)
 // ============================================================================
+function enrichCardWithAssetUrls(card: CardDefinition, assetMap: Map<string, AssetRecord>): CardDefinition {
+  const v = card.visual || ({} as any);
+  const rc = (v.renderConfig || {}) as any;
+  const resolveId = (id?: string | null) => (id ? assetMap.get(id)?.url || (id.startsWith('/') || id.startsWith('http') ? id : undefined) : undefined);
+
+  const backgroundUrl = rc.backgroundUrl || resolveId(v.backgroundAssetId);
+  const subjectUrl = rc.subjectUrl || resolveId(v.subjectAssetId);
+  const structureUrl = rc.structureUrl || resolveId(v.foregroundOccluderAssetId);
+  const thumbnailUrl = rc.thumbnailUrl || resolveId(v.compositePreviewAssetId) || resolveId(v.thumbnailAssetId);
+
+  return {
+    ...card,
+    visual: {
+      ...v,
+      renderConfig: {
+        ...rc,
+        ...(backgroundUrl ? { backgroundUrl } : {}),
+        ...(subjectUrl ? { subjectUrl } : {}),
+        ...(structureUrl ? { structureUrl } : {}),
+        ...(thumbnailUrl ? { thumbnailUrl } : {}),
+      },
+    },
+  };
+}
+
 app.get('/api/cards', (req: Request, res: Response) => {
   const db = loadDatabase();
   const { search, series, status } = req.query;
@@ -334,7 +389,8 @@ app.get('/api/cards', (req: Request, res: Response) => {
     list = list.filter((c) => c.status === status);
   }
 
-  res.json(list);
+  const assetMap = new Map(db.assets.map((a) => [a.id, a]));
+  res.json(list.map((c) => enrichCardWithAssetUrls(c, assetMap)));
 });
 
 app.get('/api/cards/:id', (req: Request, res: Response): void => {
@@ -344,7 +400,321 @@ app.get('/api/cards/:id', (req: Request, res: Response): void => {
     res.status(404).json({ error: '卡片不存在', code: 'CARD_NOT_FOUND' });
     return;
   }
-  res.json(card);
+  const assetMap = new Map(db.assets.map((a) => [a.id, a]));
+  res.json(enrichCardWithAssetUrls(card, assetMap));
+});
+
+app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Response): void => {
+  const { cards: incomingCards, mode = 'skip' } = req.body || {};
+  if (!Array.isArray(incomingCards) || incomingCards.length === 0) {
+    res.status(400).json({ error: '请提供非空的卡片导入数组 (cards)', code: 'EMPTY_BATCH' });
+    return;
+  }
+
+  const db = loadDatabase();
+  const snapshotPath = createDatabaseSnapshot();
+
+  const CATEGORY_META: Record<string, { id: string; label: string; badge: 'food' | 'travel' | 'social' | 'night' | 'self' | 'emotion' }> = {
+    food: { id: 'category-food', label: '食物', badge: 'food' },
+    travel: { id: 'category-travel', label: '出行', badge: 'travel' },
+    social: { id: 'category-social', label: '社交', badge: 'social' },
+    night: { id: 'category-night', label: '夜间', badge: 'night' },
+    self: { id: 'category-self', label: '自我', badge: 'self' },
+    emotion: { id: 'category-emotion', label: '情绪', badge: 'emotion' },
+  };
+
+  const TAG_ICON_MAP: Record<string, 'door' | 'social' | 'absurd' | 'food' | 'travel' | 'night' | 'self' | 'emotion' | 'sparkle'> = {
+    出门: 'door',
+    社交: 'social',
+    荒谬: 'absurd',
+    食物: 'food',
+    出行: 'travel',
+    夜间: 'night',
+    自我: 'self',
+    情绪: 'emotion',
+    奇遇: 'sparkle',
+  };
+
+  const persistDataUrlAsset = (
+    dataUrl: string | undefined,
+    assetType: AssetType,
+    name: string
+  ): AssetRecord | null => {
+    if (!dataUrl || typeof dataUrl !== 'string') return null;
+    const matches = dataUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+    if (!matches || matches.length !== 3) return null;
+    const buffer = Buffer.from(matches[2], 'base64');
+    if (buffer.length === 0 || buffer.length > 30 * 1024 * 1024) return null;
+
+    const ext = matches[1].includes('jpeg') ? '.jpg' : matches[1].includes('webp') ? '.webp' : '.png';
+    const filename = `batch-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+    const filePath = path.resolve(UPLOADS_DIR, filename);
+    fs.writeFileSync(filePath, buffer);
+    const meta = inspectImageFile(filePath);
+    if (!meta.ok) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {}
+      return null;
+    }
+
+    const record: AssetRecord = {
+      id: `asset-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+      name,
+      assetType,
+      mimeType: meta.mimeType,
+      width: meta.width,
+      height: meta.height,
+      hasAlpha: meta.hasAlpha,
+      fileSize: meta.fileSize,
+      version: 1,
+      sourceFileName: name,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      validationStatus: 'PASSED',
+      validationMessages: [],
+      storageKey: filename,
+      url: `/uploads/${filename}`,
+    };
+    db.assets.unshift(record);
+    return record;
+  };
+
+  const splitCsvList = (val: any): string[] => {
+    if (Array.isArray(val)) return val.map((x) => String(x).trim()).filter(Boolean);
+    if (typeof val === 'string') {
+      return val
+        .split(/[,，|]/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+    }
+    return [];
+  };
+
+  const parsePillTags = (rawTags: any) => {
+    const items = splitCsvList(rawTags);
+    return items.slice(0, 3).map((entry, idx) => {
+      const [rawLabel, rawStars] = entry.split(/[:：]/);
+      const label = (rawLabel || '奇遇').trim();
+      const stars = Math.min(5, Math.max(1, Number(rawStars) || 4));
+      return {
+        id: `tag-batch-${idx}-${label}`,
+        icon: TAG_ICON_MAP[label] || 'sparkle',
+        label,
+        stars,
+      };
+    });
+  };
+
+  const created: string[] = [];
+  const updated: string[] = [];
+  const skipped: string[] = [];
+  const failed: { cardCode: string; reason: string }[] = [];
+
+  try {
+    for (const raw of incomingCards) {
+      const cardCode = String(raw.cardCode || '').trim();
+      const title = String(raw.title || '').trim();
+      if (!cardCode || !title) {
+        failed.push({ cardCode: cardCode || '(缺失)', reason: '缺少必填字段 cardCode 或 title' });
+        continue;
+      }
+
+      const existingIdx = db.cards.findIndex((c) => c.cardCode.toLowerCase() === cardCode.toLowerCase());
+      if (existingIdx !== -1 && mode !== 'overwrite') {
+        skipped.push(cardCode);
+        continue;
+      }
+
+      const catKey = String(raw.category || 'food').toLowerCase().trim();
+      const catInfo = CATEGORY_META[catKey] || CATEGORY_META.food;
+
+      const tierRaw = String(raw.tier || 'rare').toLowerCase().trim();
+      const tier: 'common' | 'advanced' | 'rare' =
+        tierRaw === 'common' || tierRaw === 'advanced' || tierRaw === 'rare' ? tierRaw : 'rare';
+
+      const matchedTemplate =
+        (db.frames || []).find((f) => f.rarityTier === tier) || (db.frames || [])[0] || null;
+
+      const rimColor =
+        matchedTemplate?.rimColor ||
+        (tier === 'common' ? 'silver' : tier === 'advanced' ? 'gold' : 'pearl-blue');
+      const rarityText =
+        tier === 'common'
+          ? 'COMMON · LIFE EVENT'
+          : tier === 'advanced'
+            ? 'ADVANCED · LIFE EVENT'
+            : 'RARE · LIFE EVENT';
+
+      // 可选落盘批量上传的图层
+      const bgAsset = persistDataUrlAsset(raw.backgroundDataUrl, 'BACKGROUND', `${cardCode}_background.png`);
+      const subjectAsset = persistDataUrlAsset(raw.subjectDataUrl, 'SUBJECT', `${cardCode}_subject.png`);
+      const structureAsset = persistDataUrlAsset(raw.structureDataUrl, 'OTHER', `${cardCode}_structure.png`);
+      const thumbAsset = persistDataUrlAsset(raw.thumbnailDataUrl, 'PREVIEW', `${cardCode}_preview.png`);
+
+      const pillTags = parsePillTags(raw.tags);
+      const stepsArr = Array.isArray(raw.steps)
+        ? raw.steps
+        : String(raw.steps || '')
+            .split('|')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+      const mainTaskText = String(raw.taskMainText || raw.task?.title || title).replace(/\\n/g, '\n');
+      const subTaskText = String(raw.taskSubText || raw.task?.description || '');
+      const fallbackPlan = String(raw.fallbackPlan || '').trim();
+      const fullTaskDesc = [subTaskText, fallbackPlan ? `平替方案：${fallbackPlan}` : '']
+        .filter(Boolean)
+        .join('\n');
+
+      const mobility = String(raw.mobility || 'nearby').toLowerCase();
+      const locationEnum = mobility === 'still' ? 'INDOOR' : mobility === 'explore' ? 'OUTDOOR' : 'ANY';
+      const reqPurchase = raw.requiresPurchase === true || String(raw.requiresPurchase).toLowerCase() === 'true';
+      const reqStranger =
+        raw.requiresStrangerInteraction === true || String(raw.requiresStrangerInteraction).toLowerCase() === 'true';
+      const estMinutes = Math.max(1, Number(raw.estimatedMinutes) || 10);
+
+      const imagePromptParts = [raw.subjectDesc, raw.backgroundDesc, raw.lightingPalette]
+        .map((x) => (x ? String(x).trim() : ''))
+        .filter(Boolean);
+
+      const cardNumberMatch = cardCode.match(/(\d+)$/);
+      const shortNum = cardNumberMatch ? `#${cardNumberMatch[1].slice(-3).padStart(3, '0')}` : cardCode;
+
+      const existingCard = existingIdx !== -1 ? db.cards[existingIdx] : null;
+      const nowIso = new Date().toISOString();
+
+      const builtCard: CardDefinition = {
+        schemaVersion: '1.0.0',
+        id: existingCard?.id || `card-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+        cardCode,
+        internalName: title,
+        title,
+        subtitle: mainTaskText,
+        description: String(raw.quote || raw.resonanceHook || subTaskText || title),
+        locale: 'zh-CN',
+        seriesId: raw.seriesId || db.series?.[0]?.id || 'series-life-moments',
+        primaryCategoryId: catInfo.id,
+        tags: pillTags.map((t) => `${t.label} ${t.stars}`),
+        characterIds: db.characters?.[0]?.id ? [db.characters[0].id] : [],
+        frameTemplateId: matchedTemplate?.id || null,
+        status: 'DRAFT',
+        version: existingCard ? (existingCard.version || 1) + 1 : 1,
+        contextMatch: {
+          weatherSuitability: splitCsvList(raw.weather || 'any') as any,
+          timeSlots: splitCsvList(raw.timeSlots || 'any') as any,
+          moodTags: splitCsvList(raw.moodTags || 'any') as any,
+          mbtiAffinity: splitCsvList(raw.mbtiAffinity),
+          locationType: (mobility === 'still' ? ['home', 'indoor'] : mobility === 'explore' ? ['outdoor'] : ['any']) as any,
+          hotTopicTag: String(raw.pressureFit || ''),
+          hotTopicSource: String(raw.resonanceHook || ''),
+          imagePrompt: imagePromptParts.join(' | '),
+        },
+        task: {
+          title: mainTaskText,
+          description: fullTaskDesc || subTaskText,
+          steps: stepsArr.length > 0 ? stepsArr : ['按照卡片指引完成本次生活小奇遇'],
+          completionCriteria: '完成任务或在心境中完成平替动作即可解封入册。',
+          estimatedMinutes: estMinutes,
+          difficulty: tier === 'common' ? 'LIGHT' : tier === 'advanced' ? 'NORMAL' : 'BOLD',
+          locationType: locationEnum,
+          budgetLevel: reqPurchase ? 'LOW' : 'FREE',
+          socialIntensity: reqStranger ? 'BOLD' : 'NONE',
+          completionTitle: `${title} · 解封完成！`,
+          completionMessage: String(raw.quote || '今天的生活多了一枚闪光的切片。'),
+          blessingTexts: raw.resonanceHook ? [String(raw.resonanceHook)] : [],
+          recordPrompt: String(raw.recordPrompt || '这一刻你的脑袋里飘过了什么念头？'),
+          recordOptions: ['TEXT', 'IMAGE'],
+          recordRequired: false,
+          allowCollectWithoutRecord: true,
+          defaultRecordVisibility: 'PRIVATE',
+          requiresPurchase: reqPurchase,
+          requiresStrangerInteraction: reqStranger,
+        },
+        visual: {
+          canvasWidth: 1080,
+          canvasHeight: 1440,
+          aspectRatio: '3:4',
+          sourceImageAssetId: existingCard?.visual?.sourceImageAssetId || null,
+          backgroundAssetId: bgAsset?.id || raw.backgroundAssetId || existingCard?.visual?.backgroundAssetId || null,
+          subjectAssetId: subjectAsset?.id || raw.subjectAssetId || existingCard?.visual?.subjectAssetId || null,
+          foregroundOccluderAssetId: structureAsset?.id || raw.structureAssetId || existingCard?.visual?.foregroundOccluderAssetId || null,
+          foregroundAccentAssetId: existingCard?.visual?.foregroundAccentAssetId || null,
+          frameAssetSnapshotId: matchedTemplate?.id || null,
+          stylePresetId: 'style-holo-collectible',
+          compositePreviewAssetId: thumbAsset?.id || existingCard?.visual?.compositePreviewAssetId || null,
+          thumbnailAssetId: thumbAsset?.url || bgAsset?.url || existingCard?.visual?.thumbnailAssetId || null,
+          cardBackTemplateId: existingCard?.visual?.cardBackTemplateId || null,
+          renderConfig: {
+            tcgParameters: {
+              ...(matchedTemplate?.renderParameters || ({} as any)),
+              depth: 1.45,
+              rimColor,
+              structureLightMode:
+                matchedTemplate?.structureLightMode ||
+                (tier === 'common' ? 'subtle-sun' : tier === 'advanced' ? 'tyndall-gold' : 'holo-rainbow'),
+              opticalMask: matchedTemplate?.opticalMask || 'holo-rainbow',
+              isSealed: true,
+            },
+            lifeSealMeta: {
+              tier,
+              enableOverlay: true,
+              badgeCategory: catInfo.badge,
+              badgeCustomText: catInfo.label,
+              cardNumber: shortNum,
+              showSealCrest: true,
+              sealTitle: 'LIFE SEAL',
+              taskHeader: '今日奇遇',
+              taskMainText: mainTaskText,
+              taskSubText: subTaskText,
+              tags: pillTags,
+              sectorState: 'sealed',
+              sectorCustomText: '待解封',
+              rarityText,
+            },
+            rimColor,
+            ...(bgAsset?.url ? { backgroundUrl: bgAsset.url } : {}),
+            ...(subjectAsset?.url ? { subjectUrl: subjectAsset.url } : {}),
+            ...(structureAsset?.url ? { structureUrl: structureAsset.url } : {}),
+            ...(thumbAsset?.url ? { thumbnailUrl: thumbAsset.url } : {}),
+          },
+        },
+        notes: raw.sourceImage ? `sourceImage: ${raw.sourceImage}` : existingCard?.notes,
+        createdAt: existingCard?.createdAt || nowIso,
+        updatedAt: nowIso,
+      };
+
+      if (existingIdx !== -1) {
+        db.cards[existingIdx] = builtCard;
+        updated.push(cardCode);
+      } else {
+        db.cards.unshift(builtCard);
+        created.push(cardCode);
+      }
+    }
+
+    saveDatabase(db);
+    res.json({
+      success: true,
+      summary: {
+        total: incomingCards.length,
+        createdCount: created.length,
+        updatedCount: updated.length,
+        skippedCount: skipped.length,
+        failedCount: failed.length,
+      },
+      created,
+      updated,
+      skipped,
+      failed,
+    });
+  } catch (err: any) {
+    rollbackFromSnapshot(snapshotPath);
+    res.status(500).json({
+      error: `批量导入失败并已自动回滚: ${err?.message || '未知错误'}`,
+      code: 'BATCH_IMPORT_FAILED',
+    });
+  }
 });
 
 app.post('/api/cards', requireAdminAuth, (req: Request, res: Response): void => {
@@ -627,6 +997,112 @@ app.delete('/api/tags/:id', requireAdminAuth, (req: Request, res: Response): voi
 });
 
 // ============================================================================
+// 5.2 AI 热点制卡工坊 (Hot-Topic AIGC Card Synthesizer)
+// ============================================================================
+function buildLocalHotTopicDraft(params: {
+  topic: string;
+  moodHint?: string;
+  weatherHint?: string;
+  rarityHint?: string;
+}) {
+  const topic = params.topic.trim();
+  const shortTitle = topic.length > 8 ? topic.slice(0, 8) : topic;
+  const weather = params.weatherHint || 'any';
+  const mood = params.moodHint || 'curious';
+  const rarity = params.rarityHint || 'RARE';
+
+  return {
+    title: `${shortTitle} · 奇遇`,
+    subtitle: `Hot Topic · ${topic.slice(0, 14)}`,
+    description: `顺应今天关于「${topic}」的街头风向，去创造一个属于你的微小时刻。`,
+    taskTitle: `围绕「${topic}」完成一次 15 分钟真实观察或小行动`,
+    taskDescription: `放下手机信息流，走进真实生活场景，捕捉「${topic}」带给你的一个微小灵感或笑意，并拍照记下它。`,
+    commentary: `热搜会过去，但你亲手触碰到的那个瞬间会一直发光。`,
+    estimatedMinutes: 15,
+    rarity,
+    tags: ['热点联动', shortTitle, '真实观察'],
+    contextMatch: {
+      weatherSuitability: [weather],
+      timeSlots: ['afternoon', 'evening'],
+      moodTags: [mood, 'curious'],
+      mbtiAffinity: ['INFP', 'ENFP', 'INTJ', 'ENTP'],
+      locationType: ['outdoor', 'cafe'],
+      hotTopicTag: topic,
+      hotTopicSource: 'studio-synthesizer',
+      imagePrompt: `Healing anime storybook illustration card art inspired by "${topic}", soft holographic iridescent lighting, dreamy pastel and twilight palette, crisp focal subject in center, no text, portrait 5:7 aspect ratio`,
+    },
+  };
+}
+
+app.post('/api/ai/generate-hottopic-card', requireAdminAuth, async (req: Request, res: Response): Promise<void> => {
+  const { topic, moodHint, weatherHint, rarityHint, apiBaseUrl, apiKey, model } = req.body || {};
+  if (!topic || typeof topic !== 'string' || !topic.trim()) {
+    res.status(400).json({ error: '请输入热点主题关键词', code: 'MISSING_TOPIC' });
+    return;
+  }
+
+  const effectiveKey = (typeof apiKey === 'string' && apiKey.trim()) || process.env.OPENAI_API_KEY || '';
+  const effectiveBase = ((typeof apiBaseUrl === 'string' && apiBaseUrl.trim()) || 'https://api.openai.com/v1').replace(/\/$/, '');
+
+  if (!effectiveKey) {
+    res.json({
+      source: 'local-synthesizer',
+      draft: buildLocalHotTopicDraft({ topic, moodHint, weatherHint, rarityHint }),
+    });
+    return;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    const llmRes = await fetch(`${effectiveBase}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${effectiveKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: (typeof model === 'string' && model.trim()) || 'gpt-4o-mini',
+        temperature: 0.8,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是 LIFE PACK 生活抽卡策划师。根据用户输入的热点主题生成一张治愈又有趣的现实微行动卡片 JSON（仅返回纯 JSON，无 markdown 代码块）。字段必须包含：title (<=8字), subtitle, description, taskTitle, taskDescription, commentary, estimatedMinutes (5-30数字), rarity (NORMAL/RARE/SUPER_RARE/SECRET), tags (数组<=4个), contextMatch: { weatherSuitability: [], timeSlots: [], moodTags: [], mbtiAffinity: [], locationType: [], hotTopicTag, imagePrompt (英文生图提示词) }。',
+          },
+          {
+            role: 'user',
+            content: `热点主题: ${topic}; 推荐心情: ${moodHint || 'curious'}; 推荐天气: ${weatherHint || 'any'}; 目标稀有度: ${rarityHint || 'RARE'}`,
+          },
+        ],
+      }),
+    });
+    clearTimeout(timer);
+
+    if (!llmRes.ok) {
+      throw new Error(`LLM API HTTP ${llmRes.status}`);
+    }
+
+    const llmJson: any = await llmRes.json();
+    const rawContent: string = llmJson?.choices?.[0]?.message?.content || '';
+    const cleaned = rawContent.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+    res.json({
+      source: 'llm',
+      draft: parsed,
+    });
+  } catch (err: any) {
+    // 外部 API 调用异常时回退本地合成器并附带 warning，不阻塞创作流程
+    res.json({
+      source: 'local-synthesizer',
+      warning: err?.message || '外部 API 调用失败，已自动降级为本地结构化模板',
+      draft: buildLocalHotTopicDraft({ topic, moodHint, weatherHint, rarityHint }),
+    });
+  }
+});
+
+// ============================================================================
 // 6. 项目全量导出与恢复 (Backup & Restore)
 // ============================================================================
 app.get('/api/backup/export', (_req: Request, res: Response) => {
@@ -671,6 +1147,232 @@ app.post('/api/backup/import', requireAdminAuth, (req: Request, res: Response): 
       error: `备份写入数据库失败，已自动回滚原数据库: ${err?.message || '未知错误'}`,
       code: 'IMPORT_ROLLBACK_EXECUTED',
     });
+  }
+});
+
+// ============================================================================
+// 7. 批量生图工坊 (Batch Gemini Generation & 2.5D Layer Pipeline)
+// ============================================================================
+app.get('/api/batch/ip-refs', (_req: Request, res: Response) => {
+  const ipRefStatus = inspectIpRefs(DEFAULT_IP_REFS_DIR);
+  res.json({
+    ...ipRefStatus,
+    apiKeyConfigured: hasConfiguredGeminiKey(),
+    defaultImageModel: process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-2.1',
+    defaultTextModel: process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite',
+    defaultImageSize: process.env.DEFAULT_IMAGE_SIZE || '2K',
+    defaultCandidates: Number(process.env.CANDIDATES_PER_CARD) || 2,
+    defaultConcurrency: Number(process.env.BATCH_CONCURRENCY) || 2,
+  });
+});
+
+app.get('/api/batch/jobs', (_req: Request, res: Response) => {
+  const importFiles = fs.existsSync(DEFAULT_IMPORTS_DIR)
+    ? fs
+        .readdirSync(DEFAULT_IMPORTS_DIR)
+        .filter((f) => f.toLowerCase().endsWith('.csv'))
+        .sort()
+    : [];
+  res.json({
+    jobs: listBatchJobs(DEFAULT_BATCH_JOBS_DIR),
+    importFiles,
+    importsDir: DEFAULT_IMPORTS_DIR,
+  });
+});
+
+app.post(
+  '/api/batch/parse-csv',
+  requireAdminAuth,
+  csvUpload.single('file'),
+  (req: Request, res: Response): void => {
+    try {
+      let csvContent: string | Buffer | null = null;
+      let sourceName = 'upload.csv';
+
+      if (req.file?.buffer) {
+        csvContent = req.file.buffer;
+        sourceName = req.file.originalname || 'upload.csv';
+      } else if (typeof req.body?.importFileName === 'string' && req.body.importFileName.trim()) {
+        const safeName = path.basename(req.body.importFileName.trim());
+        const targetPath = path.resolve(DEFAULT_IMPORTS_DIR, safeName);
+        if (!fs.existsSync(targetPath)) {
+          res.status(404).json({ error: `imports/ 目录中未找到文件: ${safeName}`, code: 'CSV_NOT_FOUND' });
+          return;
+        }
+        csvContent = fs.readFileSync(targetPath);
+        sourceName = safeName;
+      } else if (typeof req.body?.csvText === 'string' && req.body.csvText.trim()) {
+        csvContent = req.body.csvText;
+        sourceName = req.body.fileName || 'pasted.csv';
+      }
+
+      if (!csvContent) {
+        res.status(400).json({ error: '请上传 CSV 文件或选择 imports/ 中的 CSV 文件', code: 'MISSING_CSV' });
+        return;
+      }
+
+      const created = createBatchJobFromCsv({
+        csvContent,
+        sourceName,
+        ipRefsDir: DEFAULT_IP_REFS_DIR,
+        jobsDir: DEFAULT_BATCH_JOBS_DIR,
+      });
+
+      res.json(created);
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'CSV 解析失败', code: 'CSV_PARSE_ERROR' });
+    }
+  }
+);
+
+app.put('/api/batch/rows/:jobId', requireAdminAuth, (req: Request, res: Response): void => {
+  try {
+    const state = updateBatchJobRows(String(req.params.jobId), req.body?.rows || [], {
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+      ipRefsDir: DEFAULT_IP_REFS_DIR,
+    });
+    res.json(state);
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || '更新行数据失败', code: 'UPDATE_ROWS_FAILED' });
+  }
+});
+
+app.post('/api/batch/expand-prompts', requireAdminAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { jobId, rowIds } = req.body || {};
+    if (!jobId) {
+      res.status(400).json({ error: '缺少 jobId', code: 'MISSING_JOB_ID' });
+      return;
+    }
+    const updated = await expandPromptsForJob(String(jobId), {
+      rowIds,
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+      ipRefsDir: DEFAULT_IP_REFS_DIR,
+    });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || '扩写提示词失败', code: 'EXPAND_PROMPTS_FAILED' });
+  }
+});
+
+app.post('/api/batch/generate', requireAdminAuth, (req: Request, res: Response): void => {
+  try {
+    const {
+      jobId,
+      rowIds,
+      forceRegenerate = false,
+      candidatesPerCard = Number(process.env.CANDIDATES_PER_CARD) || 2,
+      imageSize = process.env.DEFAULT_IMAGE_SIZE || '2K',
+      concurrency = Number(process.env.BATCH_CONCURRENCY) || 2,
+    } = req.body || {};
+
+    if (!jobId) {
+      res.status(400).json({ error: '缺少 jobId', code: 'MISSING_JOB_ID' });
+      return;
+    }
+
+    if (!hasConfiguredGeminiKey()) {
+      res.status(400).json({
+        error: '尚未在 managment/.env 中配置有效的 GEMINI_API_KEY，无法调用 Gemini 生图接口',
+        code: 'GEMINI_API_KEY_MISSING',
+      });
+      return;
+    }
+
+    // 验证任务存在后再后台异步开跑
+    loadBatchJob(String(jobId), { jobsDir: DEFAULT_BATCH_JOBS_DIR, ipRefsDir: DEFAULT_IP_REFS_DIR });
+
+    void runBatchGeneration(String(jobId), {
+      rowIds,
+      forceRegenerate: Boolean(forceRegenerate),
+      candidatesPerCard: Math.max(1, Math.min(4, Number(candidatesPerCard) || 2)),
+      imageSize: String(imageSize || '2K').toUpperCase(),
+      concurrency: Math.max(1, Math.min(4, Number(concurrency) || 2)),
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+      ipRefsDir: DEFAULT_IP_REFS_DIR,
+    }).catch((err: any) => {
+      console.error(`[Batch Generate Error] job=${jobId}:`, err);
+    });
+
+    res.json({ status: 'started', jobId: String(jobId) });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || '启动批量生图失败', code: 'BATCH_GENERATE_START_FAILED' });
+  }
+});
+
+app.get('/api/batch/status/:jobId', (req: Request, res: Response): void => {
+  try {
+    const state = loadBatchJob(String(req.params.jobId), {
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+      ipRefsDir: DEFAULT_IP_REFS_DIR,
+    });
+    res.json(state);
+  } catch (err: any) {
+    res.status(404).json({ error: err?.message || '任务不存在', code: 'BATCH_JOB_NOT_FOUND' });
+  }
+});
+
+app.post('/api/batch/select-candidate', requireAdminAuth, (req: Request, res: Response): void => {
+  try {
+    const { jobId, cardCode, selectedCandidateUrl } = req.body || {};
+    if (!jobId || !cardCode || !selectedCandidateUrl) {
+      res.status(400).json({ error: '缺少 jobId、cardCode 或 selectedCandidateUrl', code: 'INVALID_PARAMS' });
+      return;
+    }
+    const item = selectCandidateForCard(String(jobId), String(cardCode), String(selectedCandidateUrl), {
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+    });
+    res.json({ success: true, item });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || '选定候选图失败', code: 'SELECT_CANDIDATE_FAILED' });
+  }
+});
+
+app.post('/api/batch/split-layers', requireAdminAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { jobId, cardCode, selectedCandidateUrl, imageSize } = req.body || {};
+    if (!jobId || !cardCode) {
+      res.status(400).json({ error: '缺少 jobId 或 cardCode', code: 'INVALID_PARAMS' });
+      return;
+    }
+    const result = await splitLayersForBatchCard({
+      jobId: String(jobId),
+      cardCode: String(cardCode),
+      selectedCandidateUrl,
+      imageSize,
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+    });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || '2.5D 双层切片拆解失败', code: 'SPLIT_LAYERS_FAILED' });
+  }
+});
+
+app.post('/api/batch/commit', requireAdminAuth, (req: Request, res: Response): void => {
+  try {
+    const { jobId, selectedItems, mode = 'overwrite' } = req.body || {};
+    if (!jobId) {
+      res.status(400).json({ error: '缺少 jobId', code: 'MISSING_JOB_ID' });
+      return;
+    }
+    const result = commitBatchJobToDb({
+      jobId: String(jobId),
+      selectedItems,
+      mode: mode === 'skip' ? 'skip' : 'overwrite',
+      jobsDir: DEFAULT_BATCH_JOBS_DIR,
+      uploadsDir: UPLOADS_DIR,
+      dbOps: {
+        loadDatabase,
+        saveDatabase,
+        createDatabaseSnapshot,
+        rollbackFromSnapshot,
+        inspectImageFile,
+        defaultTcgParameters: DEFAULT_TCG_PARAMETERS,
+      },
+    });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || '写入卡片资产库失败', code: 'BATCH_COMMIT_FAILED' });
   }
 });
 

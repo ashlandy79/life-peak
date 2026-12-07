@@ -36,6 +36,7 @@ export interface TcgHoloCardRef {
 export interface TcgHoloCardProps {
   card?: CardDefinition | null;
   isSealed?: boolean;
+  enableSectorUnseal?: boolean;
   tier?: CardRarityTier;
   initialRotationY?: number;
   customAssets?: Partial<TcgCardAssets>;
@@ -44,6 +45,8 @@ export interface TcgHoloCardProps {
   cardWidth?: number;
   onCardReady?: (handle: ExtendedTcgCardHandle) => void;
   onFlipChange?: (flipped: boolean) => void;
+  onUnseal?: () => void;
+  onUnsealComplete?: () => void;
   onError?: (error: Error) => void;
   style?: any;
 }
@@ -68,6 +71,7 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
     {
       card,
       isSealed = false,
+      enableSectorUnseal = false,
       tier = 'rare',
       initialRotationY = 0,
       customAssets,
@@ -76,6 +80,8 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       cardWidth,
       onCardReady,
       onFlipChange,
+      onUnseal,
+      onUnsealComplete,
       onError,
       style,
     },
@@ -87,6 +93,10 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
     const [errorMessage, setErrorMessage] = useState('');
     const currentMetaRef = useRef<LifeSealCardMeta>(DEFAULT_LIFE_SEAL_META);
     const currentTierRef = useRef<CardRarityTier>(tier);
+    const onUnsealRef = useRef(onUnseal);
+    onUnsealRef.current = onUnseal;
+    const onUnsealCompleteRef = useRef(onUnsealComplete);
+    onUnsealCompleteRef.current = onUnsealComplete;
 
     // Determine effective tier and meta
     const effectiveTier = (card?.tier as CardRarityTier) || tier || 'rare';
@@ -138,27 +148,24 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       unsealCard: async () => {
         if (!handleRef.current) return;
         const spec = CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
-        // 1. Update shader parameters to unsealed
+        const layered = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
         handleRef.current.setParameters({
-          isSealed: false,
           frostedBlur: 0.0,
-          depth: 0.85,
+          depth: layered ? 1.35 : 0.85,
           power: 1.05,
-          rimColor: spec.rimColor,
+          rimColor: initialParameters?.rimColor || spec.rimColor,
           structureLightMode: spec.structureLightMode,
         });
-        // 2. Re-render UI layer texture with crest removed and sector redeemed
-        const newUiUrl = await generateUiTexture(false, currentTierRef.current);
-        await handleRef.current.updateLayerTexture('ui', newUiUrl);
+        handleRef.current.triggerUnsealTransition();
       },
       resealCard: async () => {
         if (!handleRef.current) return;
         const spec = CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
         handleRef.current.setParameters({
           isSealed: true,
-          frostedBlur: 0.65,
-          depth: 0.0,
-          power: 0.0,
+          frostedBlur: 0.14,
+          depth: 0.42,
+          power: 0.72,
           rimColor: spec.rimColor,
         });
         const newUiUrl = await generateUiTexture(true, currentTierRef.current);
@@ -199,7 +206,8 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
 
           const TRANSPARENT_PIXEL =
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-          const isAlbumCard = Boolean(card?.id?.startsWith('card-lp-') && card?.previewImage);
+          const hasRealLayers = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
+          const isAlbumCard = Boolean(!hasRealLayers && card?.id?.startsWith('card-lp-') && card?.previewImage);
 
           const backgroundUrl = resolveAssetUrl(
             isAlbumCard ? card?.previewImage : (card?.backgroundImage || card?.previewImage),
@@ -210,7 +218,10 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
             : resolveAssetUrl(card?.subjectImage, customAssets?.character || '/link_subject.png');
           const structureUrl = isAlbumCard
             ? backgroundUrl
-            : resolveAssetUrl(card?.subjectImage, customAssets?.structure || '/link_subject.png');
+            : resolveAssetUrl(
+                card?.structureImage || card?.subjectImage,
+                customAssets?.structure || '/link_subject.png'
+              );
           const backUrl = resolveAssetUrl(
             card?.backLiningImage,
             customAssets?.back || '/back.png'
@@ -234,14 +245,15 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
           container.style.alignItems = 'center';
           hostRef.current?.append(container);
 
+          const unsealedDepth = hasRealLayers ? 1.35 : 0.85;
           const initialParams: any = {
             ...DEFAULT_TCG_PARAMETERS,
             rimColor: tierSpec.rimColor,
             structureLightMode: tierSpec.structureLightMode,
             isSealed,
-            frostedBlur: isSealed ? 0.65 : 0.0,
-            depth: isSealed ? 0.0 : 0.85,
-            power: isSealed ? 0.0 : 1.05,
+            frostedBlur: isSealed ? 0.14 : 0.0,
+            depth: isSealed ? 0.42 : unsealedDepth,
+            power: isSealed ? 0.72 : 1.05,
             initialRotationY,
             ...initialParameters,
           };
@@ -261,7 +273,33 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
                 onFlipChange?.(flipped);
               }
             },
-            cardWidth
+            cardWidth,
+            {
+              enableSectorUnseal,
+              onUnseal: () => {
+                if (cancelled) return;
+                onUnsealRef.current?.();
+                const spec = CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
+                const layered = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
+                handleRef.current?.setParameters({
+                  frostedBlur: 0.0,
+                  depth: layered ? 1.35 : 0.85,
+                  power: 1.05,
+                  rimColor: initialParameters?.rimColor || spec.rimColor,
+                  structureLightMode: spec.structureLightMode,
+                });
+                generateUiTexture(false, currentTierRef.current).then((newUi) => {
+                  if (!cancelled) {
+                    void handleRef.current?.updateLayerTexture('ui', newUi);
+                  }
+                });
+              },
+              onUnsealComplete: () => {
+                if (!cancelled) {
+                  onUnsealCompleteRef.current?.();
+                }
+              },
+            }
           );
 
           if (cancelled) {
@@ -302,17 +340,18 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       if (isSealed) {
         handleRef.current.setParameters({
           isSealed: true,
-          frostedBlur: 0.65,
-          depth: 0.0,
-          power: 0.0,
+          frostedBlur: 0.14,
+          depth: 0.42,
+          power: 0.72,
         });
       } else {
+        const layered = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
         handleRef.current.setParameters({
           isSealed: false,
           frostedBlur: 0.0,
-          depth: 0.85,
+          depth: layered ? 1.35 : 0.85,
           power: 1.05,
-          rimColor: spec.rimColor,
+          rimColor: initialParameters?.rimColor || spec.rimColor,
           structureLightMode: spec.structureLightMode,
         });
       }
@@ -337,12 +376,15 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
 
     if (Platform.OS !== 'web') {
       const w = cardWidth || 320;
-      const h = Math.round(w * 1.33);
+      const h = Math.round(w * 1.4);
       return (
         <View style={[styles.wrapper, style]}>
           <PearlBlueFoilCard
             card={card || undefined}
             isSealed={isSealed}
+            enableSectorUnseal={enableSectorUnseal}
+            onUnseal={onUnseal}
+            onUnsealComplete={onUnsealComplete}
             width={w}
             height={h}
           />

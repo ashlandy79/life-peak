@@ -1,0 +1,16 @@
+{
+  "mode": "auto",
+  "original": "D:\\myProject\\抽卡项目\\docs\\ip_universe\\cards\\LP-0101_cat.png",
+  "size": [
+    1792,
+    2400
+  ],
+  "subject_coverage": 0.2586848958333333,
+  "boundary_refinement": {
+    "method": "source-seeded-grabcut",
+    "bandPixels": 10,
+    "changedPixels": 1153001,
+    "interiorSeedsPreserved": true,
+    "requiresVisualInspection": true
+  }
+}

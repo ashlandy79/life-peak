@@ -25,7 +25,8 @@ export type TagIconType =
   | 'night'
   | 'self'
   | 'emotion'
-  | 'sparkle';
+  | 'sparkle'
+  | 'lock';
 
 export interface AttributePillTag {
   id: string;

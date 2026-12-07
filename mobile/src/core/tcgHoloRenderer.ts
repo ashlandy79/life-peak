@@ -96,6 +96,184 @@ function injectTcgHoloStyles() {
   pointer-events: none;
   user-select: none;
 }
+
+.tcg-sector-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 15;
+  transform: translateZ(0.08px);
+  pointer-events: none;
+  user-select: none;
+  touch-action: none;
+  transition: opacity 0.3s ease;
+}
+
+@keyframes tcgContractSettle {
+  0% { opacity: 0; transform: translateZ(0.08px) scale(1.05); }
+  58% { opacity: 0; transform: translateZ(0.08px) scale(1.05); }
+  100% { opacity: 1; transform: translateZ(0.08px) scale(1); }
+}
+
+.tcg-sector-layer.is-sealed {
+  animation: tcgContractSettle 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tcg-sector-layer:not(.is-sealed):not(.is-redeemed-anim) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden;
+}
+
+.tcg-sector-layer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.tcg-sector-hit {
+  cursor: default;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.tcg-sector-layer.is-sealed.can-unseal .tcg-sector-hit {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tcg-sector-progress {
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.15s ease;
+}
+
+.tcg-sector-layer.is-pressing .tcg-sector-progress {
+  opacity: 0.92;
+}
+
+.tcg-sector-redeemed-view {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tcg-sector-layer.is-redeemed-anim .tcg-sector-redeemed-view {
+  opacity: 1;
+}
+
+.tcg-sector-arc {
+  opacity: 0;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.tcg-sector-layer.is-pressing .tcg-sector-arc {
+  opacity: 1;
+  stroke: #67e8f9 !important;
+  stroke-width: 8px !important;
+  filter: drop-shadow(0 0 12px #38bdf8);
+}
+
+.tcg-sector-outer-arc {
+  opacity: 0;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.tcg-sector-layer.is-pressing .tcg-sector-outer-arc {
+  opacity: 0.9;
+  stroke: #bae6fd !important;
+  stroke-width: 2.5px !important;
+  filter: drop-shadow(0 0 6px #7dd3fc);
+}
+
+@keyframes tcgSectorShake {
+  0%, 100% { transform: translateZ(0.6px) translateX(0); }
+  20%, 60% { transform: translateZ(0.6px) translateX(-4px) rotate(-1deg); }
+  40%, 80% { transform: translateZ(0.6px) translateX(4px) rotate(1deg); }
+}
+
+.tcg-sector-layer.shake {
+  animation: tcgSectorShake 0.4s ease-in-out;
+}
+
+.tcg-sector-hint {
+  position: absolute;
+  bottom: 27%;
+  left: 20%;
+  transform: translateX(-50%) translateY(4px);
+  background: rgba(10, 15, 29, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7), 0 0 12px rgba(56, 189, 248, 0.35);
+  backdrop-filter: blur(8px);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 20;
+}
+
+.tcg-sector-hint.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@keyframes tcgSectorWarmBloom {
+  0% { opacity: 0; transform: translateZ(0.8px) scale(0.98); }
+  30% {
+    opacity: 0.95;
+    transform: translateZ(0.8px) scale(1.03);
+    filter: drop-shadow(0 0 16px rgba(103, 232, 249, 0.9)) drop-shadow(0 0 28px rgba(253, 224, 71, 0.55));
+  }
+  100% {
+    opacity: 0;
+    transform: translateZ(0.8px) scale(1.08);
+    filter: drop-shadow(0 0 25px rgba(103, 232, 249, 0));
+  }
+}
+
+.tcg-sector-burst {
+  animation: tcgSectorWarmBloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tcg-mist-fireflies {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 25;
+  transform: translateZ(1.2px);
+  overflow: hidden;
+}
+
+.tcg-firefly {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff 25%, #67e8f9 65%, rgba(250, 204, 21, 0.4) 100%);
+  box-shadow: 0 0 8px #67e8f9, 0 0 18px rgba(250, 204, 21, 0.7);
+  opacity: 0;
+  animation: tcgFireflyFloat 1.25s cubic-bezier(0.2, 0.65, 0.35, 1) forwards;
+}
+
+@keyframes tcgFireflyFloat {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.35); }
+  20% { opacity: 0.95; transform: translate(calc(var(--dx) * 0.25), calc(var(--dy) * 0.25)) scale(1.15); }
+  65% { opacity: 0.8; transform: translate(calc(var(--dx) * 0.7 + 8px), calc(var(--dy) * 0.7)) scale(0.9); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+}
   `;
   document.head.appendChild(style);
 }
@@ -120,6 +298,8 @@ uniform int rimColorType;
 uniform int structureLightType;
 uniform int inspectMode;
 uniform float isSealed;
+uniform float unsealProgress;
+uniform float opticsProgress;
 uniform vec3 customRimColor;
 uniform vec3 customBeamColor;
 uniform float useCustomColors;
@@ -191,21 +371,21 @@ float band(vec2 p) {
   return pow(max(0.0, 1.0 - dist / widthFactor), 3.0) * max(0.0, beamIntensity);
 }
 
-// 黄金角螺旋磨砂采样（固着于卡牌表面空间，消除漂浮脱离感）
+// 黄金角螺旋磨砂采样（8-tap 柔滑霜白磨砂玻璃，固着于卡牌表面空间）
 vec4 sampleFrostedOrPrism(sampler2D tex, vec2 coord, float blurAmt, float dispersionAmt) {
   if (blurAmt <= 0.001 && dispersionAmt <= 0.001) {
     return texture2D(tex, coord);
   }
-  float radius = 0.009 * blurAmt;
+  float radius = 0.0115 * blurAmt;
   vec3 accum = vec3(0.0);
   float alphaAccum = 0.0;
   float theta = 0.0;
 
-  for (int i = 0; i < 6; i++) {
-    float r = sqrt(float(i) + 0.5) / sqrt(6.0);
+  for (int i = 0; i < 8; i++) {
+    float r = sqrt(float(i) + 0.5) / sqrt(8.0);
     theta += GOLDEN_ANGLE;
     vec2 offset = r * vec2(cos(theta), sin(theta)) * radius;
-    vec2 disp = offset * 0.35 * dispersionAmt;
+    vec2 disp = offset * 0.28 * dispersionAmt;
 
     float sr = texture2D(tex, clamp(coord + offset + disp, 0.0, 1.0)).r;
     vec4 sg = texture2D(tex, clamp(coord + offset, 0.0, 1.0));
@@ -214,7 +394,7 @@ vec4 sampleFrostedOrPrism(sampler2D tex, vec2 coord, float blurAmt, float disper
     accum += vec3(sr, sg.g, sb);
     alphaAccum += sg.a;
   }
-  return vec4(accum / 6.0, alphaAccum / 6.0);
+  return vec4(accum / 8.0, alphaAccum / 8.0);
 }
 
 // 5 种可选内嵌流光框配色计算
@@ -250,17 +430,33 @@ void main() {
   float edgeDistance = length(max(edge, 0.0)) + min(max(edge.x, edge.y), 0.0) - 0.045;
   float cardMask = 1.0 - smoothstep(-pixelWidth, pixelWidth, edgeDistance);
 
-  float effDepth = isSealed > 0.5 ? 0.0 : depth;
-  float foregroundMask = effDepth > 0.0 ? 1.0 : cardMask;
-  float cropScale = isSealed > 0.5 ? 1.0 : (1.0 / max(1.0, bgZoom));
-  vec2 a = isSealed > 0.5 ? p : (p - view * (effDepth < 0.0 ? 0.06 : 0.08) * effDepth);
-  u = isSealed > 0.5 ? p : (p - view * 0.14 * max(effDepth, 0.0));
-  vec2 b = isSealed > 0.5 ? p : ((p - 0.5) * cropScale + 0.5 - view * 0.25);
+  float mistWeight = 1.0;
+  float mistFringe = 0.0;
+  if (isSealed > 0.5) {
+    if (unsealProgress > 0.0001 && unsealProgress < 0.9999) {
+      float windDist = p.x * 0.55 + p.y * 0.65;
+      float breeze = (valueNoise(p * 5.5) - 0.5) * 0.12 + sin(p.y * 11.0 + p.x * 7.0) * 0.035;
+      float frontDist = unsealProgress * 1.55 - 0.15;
+      float diff = (windDist + breeze) - frontDist;
+      mistWeight = smoothstep(-0.16, 0.14, diff);
+      mistFringe = sin(mistWeight * 3.14159265) * (1.0 - unsealProgress * 0.6);
+    } else if (unsealProgress >= 0.9999) {
+      mistWeight = 0.0;
+    }
+  } else {
+    mistWeight = 0.0;
+  }
 
-  // 判断当前是否启用磨砂模糊或棱镜色散（封印状态下固定使用封印毛玻璃蒙版）
-  float effectiveFrosted = (isSealed > 0.5 && frostedBlur < 0.05) ? 0.65 : frostedBlur;
-  float activeBlur = (glowPass < 0.5) ? (isSealed > 0.5 ? effectiveFrosted : frostedBlur) : 0.0;
-  float activeDisp = (glowPass < 0.5 && maskType == 3 && isSealed <= 0.5) ? maskIntensity : (activeBlur * 0.35);
+  float effDepth = isSealed > 0.5 ? mix(depth, 0.0, mistWeight) : depth;
+  float foregroundMask = effDepth > 0.0 ? 1.0 : cardMask;
+  float cropScale = isSealed > 0.5 ? mix(1.0 / max(1.0, bgZoom), 1.0, mistWeight) : (1.0 / max(1.0, bgZoom));
+  vec2 a = p - view * (effDepth < 0.0 ? 0.06 : 0.08) * effDepth;
+  u = p - view * 0.14 * max(effDepth, 0.0);
+  vec2 b = (p - 0.5) * cropScale + 0.5 - view * (isSealed > 0.5 ? mix(0.25, 0.03, mistWeight) : 0.25);
+
+  float effectiveFrosted = isSealed > 0.5 ? mix(0.0, 0.58, mistWeight) : frostedBlur;
+  float activeBlur = (glowPass < 0.5) ? effectiveFrosted : 0.0;
+  float activeDisp = (glowPass < 0.5 && maskType == 3) ? maskIntensity * (isSealed > 0.5 ? 0.15 : 1.0) : (activeBlur * 0.12);
 
   vec4 ch = sampleFrostedOrPrism(art, a, activeBlur, activeDisp);
   ch.a *= step(0.0, a.x) * step(a.x, 1.0) * step(0.0, a.y) * step(a.y, 1.0);
@@ -306,15 +502,16 @@ void main() {
     return;
   }
 
-  // 需求 1：封印状态下全息虹彩总强度为 0，结构线光效为 0，光学蒙版强度为 0
-  float effectivePower = (isSealed > 0.5 || inspectMode == 1) ? 0.0 : power;
-  float effectiveContour = (isSealed > 0.5 || inspectMode == 1) ? 0.0 : contourBrightness;
-  float effectiveMaskIntensity = (isSealed > 0.5) ? 0.0 : maskIntensity;
-  int effectiveMaskType = (isSealed > 0.5) ? 0 : maskType;
+  // 偏冷霜白哑光封印态：待解锁时大幅克制高光与结构发光，解封瞬间 100% 全功率爆发
+  float opticsAwake = (inspectMode == 1) ? 0.0 : ((isSealed > 0.5) ? mix(0.16, 1.0, opticsProgress) : 1.0);
+  float effectivePower = power * opticsAwake;
+  float effectiveContour = contourBrightness * ((isSealed > 0.5) ? mix(0.0, 1.0, opticsProgress) : opticsAwake);
+  float effectiveMaskIntensity = maskIntensity * ((isSealed > 0.5) ? mix(0.10, 1.0, opticsProgress) : opticsAwake);
+  int effectiveMaskType = maskType;
 
   float phase = p.x * 0.62 + p.y * 0.36 + view.x * 1.9 + view.y * 0.8;
   vec3 spectrum = rainbow(phase * 2.2);
-  float light = band(p);
+  float light = band(p) * opticsAwake;
   float micro = pow(hash(floor(p * vec2(620.0, 868.0))), 28.0);
 
   // 需求 6：普通默认微弱阳光，高级默认暖金丁达尔，稀有默认全息虹彩；旋转卡片时打在卡片上的光束对应改变
@@ -333,24 +530,28 @@ void main() {
   base = mix(base, base * (0.66 + beamColor * 0.68) + beamColor * 0.06 * baseAlpha, light * 0.44 * effectivePower);
 
   // ============================================================================
-  // 需求 1：封印状态下的低饱和度深墨黑层 + 牢固贴合卡面的毛玻璃微表面 (消除悬浮分离感)
+  // 偏冷霜白磨砂哑光层 (Cold Frost-White Matte Coating)
   // ============================================================================
-  if (effectiveFrosted > 0.02) {
-    // 1. 降低画面饱和度，并以低饱和深墨黑/深黑曜石层覆盖压暗 (复刻图 1 细节：“核心画面被封印，仍有部分隐约可见”)
-    float lum = dot(base, vec3(0.299, 0.587, 0.114));
-    vec3 desat = mix(base, vec3(lum), 0.72);
-    // 深黑曜石低饱和暗黑色 (约 #0f1217)
-    vec3 obsidianBlack = vec3(0.06, 0.07, 0.09);
-    float sealDarkenWeight = clamp(effectiveFrosted * 0.82, 0.0, 0.88);
-    base = mix(desat, obsidianBlack * (0.42 + 0.58 * lum), sealDarkenWeight * cardMask);
+  float frostWeight = isSealed > 0.5 ? mistWeight : clamp(frostedBlur * 0.65, 0.0, 1.0);
+  if (frostWeight > 0.01) {
+    float luma = dot(base, vec3(0.299, 0.587, 0.114));
+    vec3 coolMuted = mix(base, vec3(luma) * vec3(0.86, 0.93, 1.02), 0.38 * frostWeight);
+    coolMuted *= mix(1.0, 0.86, frostWeight);
 
-    // 2. 牢固贴在卡牌前表面几何坐标 (p) 上的毛玻璃微晶微粒 (Surface Micro-Grain)
-    // 关键：绝对不随 view 视差偏移，使眼睛明确感知这层磨砂覆盖在卡片表面，旋转时绝无脱落分离感！
-    float surfaceGrain1 = hash(floor(p * vec2(560.0, 750.0)));
-    float surfaceGrain2 = hash(floor(p * vec2(280.0, 375.0)));
-    vec3 microHolo = rainbow(surfaceGrain1 * 2.8 + phase) * step(0.78, surfaceGrain2) * (0.10 + 0.18 * light);
-    float surfaceFrostedSheen = (surfaceGrain1 - 0.5) * 0.07 * effectiveFrosted;
-    base += (vec3(surfaceFrostedSheen) + microHolo * 0.5 * effectivePower) * cardMask;
+    float edgeDistFromCenter = length((p - vec2(0.5, 0.42)) * vec2(1.0, 0.85));
+    float radialFrost = smoothstep(0.08, 0.82, edgeDistFromCenter);
+    vec3 frostTint = mix(vec3(0.82, 0.90, 0.97), vec3(0.90, 0.95, 1.0), radialFrost * 0.65);
+    float veilAlpha = clamp((0.22 + 0.16 * radialFrost) * frostWeight, 0.0, 0.42) * cardMask;
+    base = mix(coolMuted, frostTint, veilAlpha);
+
+    float grainFine = hash(floor(p * vec2(640.0, 860.0)));
+    float grainCoarse = valueNoise(p * vec2(110.0, 148.0));
+    float matteGrain = ((grainFine - 0.5) * 0.075 + (grainCoarse - 0.5) * 0.045) * frostWeight;
+    base += vec3(matteGrain) * cardMask;
+
+    float frostSheen = band(p) * 0.14 * frostWeight;
+    vec3 icyGlint = vec3(0.78, 0.91, 1.0) * frostSheen * (0.65 + 0.35 * grainFine);
+    base += icyGlint * cardMask;
   }
 
   // ============================================================================
@@ -411,7 +612,7 @@ void main() {
   float line = structure(a) * ch.a;
   float envelope = smoothstep(0.025, 0.42, light);
   vec3 emission = vec3(0.0);
-  if (isSealed <= 0.5) {
+  if (effectivePower > 0.001 && effectiveContour > 0.001) {
     if (structureLightType == 0) {
       // 0: 普通级 · 微弱白暖阳光 (Subtle Soft Sunlight) - 低调柔和、不晃眼的素雅线条
       vec3 sunWhite = vec3(1.0, 0.98, 0.92);
@@ -478,6 +679,11 @@ void main() {
     vec3 glowOnly = 1.0 - exp(-(emission * 0.38 + bloom * 0.85));
     gl_FragColor = vec4(pow(clamp(glowOnly, 0.0, 1.0), vec3(1.0 / 2.2)), max(cardMask, ch.a));
     return;
+  }
+
+  if (mistFringe > 0.005) {
+    vec3 mistGlowColor = mix(vec3(0.65, 0.92, 1.0), vec3(1.0, 0.96, 0.78), p.x * 0.5 + 0.5);
+    base += mistGlowColor * mistFringe * 0.38;
   }
 
   vec3 linear = pow(clamp(base, 0.0, 1.0), vec3(2.2));
@@ -586,6 +792,12 @@ function loadAlignedImage(src: string, width: number, height: number): Promise<H
   });
 }
 
+export interface TcgMountOptions {
+  enableSectorUnseal?: boolean;
+  onUnseal?: () => void;
+  onUnsealComplete?: () => void;
+}
+
 export interface ExtendedTcgCardHandle extends TcgCardHandle {
   updateLayerTexture(
     kind: 'character' | 'background' | 'ui' | 'structure' | 'back',
@@ -594,6 +806,7 @@ export interface ExtendedTcgCardHandle extends TcgCardHandle {
   flipToFront(durationMs?: number, onComplete?: () => void): void;
   setRotation(x: number, y: number): void;
   isFlipped(): boolean;
+  triggerUnsealTransition(callback?: () => void): void;
 }
 
 export async function mountTcgHoloCard(
@@ -602,12 +815,14 @@ export async function mountTcgHoloCard(
   initialParams: Partial<TcgHoloParameters> = {},
   onError?: (err: Error) => void,
   onFlipChange?: (flipped: boolean) => void,
-  cardWidth?: number
+  cardWidth?: number,
+  options?: TcgMountOptions
 ): Promise<ExtendedTcgCardHandle> {
   injectTcgHoloStyles();
   let params: TcgHoloParameters = { ...DEFAULT_TCG_PARAMETERS, ...initialParams };
   let inspectMode: TcgInspectionMode = 'composite';
   let freeDrag = true;
+  const allowSectorUnseal = Boolean(options?.enableSectorUnseal);
 
   const stage = document.createElement('div');
   stage.className = 'tcg-stage';
@@ -627,6 +842,131 @@ export async function mountTcgHoloCard(
   front.className = 'tcg-face tcg-front';
   const canvas = document.createElement('canvas');
   front.append(canvas);
+
+  // 构造与 managment 1:1 对齐的左下角扇形封印长按交互层 (1080x1440 坐标系)
+  const sectorLayer = document.createElement('div');
+  sectorLayer.className = `tcg-sector-layer ${params.isSealed ? 'is-sealed' : ''} ${allowSectorUnseal ? 'can-unseal' : ''}`.trim();
+
+  const hintEl = document.createElement('div');
+  hintEl.className = 'tcg-sector-hint';
+  hintEl.innerHTML = '<span>✦</span><span>长按以解除封印</span>';
+  sectorLayer.append(hintEl);
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1080 1440');
+  svg.setAttribute('preserveAspectRatio', 'none');
+
+  const clipId = `tcgSectorClip_${Math.random().toString(36).slice(2, 8)}`;
+  const gradId = `tcgFillGrad_${Math.random().toString(36).slice(2, 8)}`;
+
+  const sectorShapePath = 'M 22 1099.8 Q 325.4 1129.4 373.5 1418 L 58 1418 Q 22 1418 22 1382 Z';
+  const mainArcPath = 'M 22 1099.8 Q 325.4 1129.4 373.5 1418';
+  const outerArcPath = 'M 30 1077.6 Q 347.6 1107.2 399.4 1412';
+
+  const defs = document.createElementNS(svgNS, 'defs');
+  defs.innerHTML = `
+    <clipPath id="${clipId}">
+      <path d="${sectorShapePath}" />
+    </clipPath>
+    <linearGradient id="${gradId}" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.88" />
+      <stop offset="45%" stop-color="#818cf8" stop-opacity="0.92" />
+      <stop offset="85%" stop-color="#facc15" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="tcgRedeemedGrad_${clipId}" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="rgba(52, 211, 153, 0.95)" />
+      <stop offset="55%" stop-color="rgba(6, 182, 212, 0.9)" />
+      <stop offset="100%" stop-color="rgba(59, 130, 246, 0.95)" />
+    </linearGradient>
+  `;
+  svg.append(defs);
+
+  const group = document.createElementNS(svgNS, 'g');
+  group.setAttribute('clip-path', `url(#${clipId})`);
+
+  const progressRect = document.createElementNS(svgNS, 'rect');
+  progressRect.setAttribute('class', 'tcg-sector-progress');
+  progressRect.setAttribute('x', '0');
+  progressRect.setAttribute('y', '1420');
+  progressRect.setAttribute('width', '450');
+  progressRect.setAttribute('height', '360');
+  progressRect.setAttribute('fill', `url(#${gradId})`);
+  group.append(progressRect);
+
+  const waveCircle = document.createElementNS(svgNS, 'circle');
+  waveCircle.setAttribute('cx', '22');
+  waveCircle.setAttribute('cy', '1418');
+  waveCircle.setAttribute('r', '0');
+  waveCircle.setAttribute('fill', 'none');
+  waveCircle.setAttribute('stroke', 'rgba(255, 255, 255, 0.95)');
+  waveCircle.setAttribute('stroke-width', '4');
+  waveCircle.style.opacity = '0';
+  group.append(waveCircle);
+
+  svg.append(group);
+
+  const redeemedGroup = document.createElementNS(svgNS, 'g');
+  redeemedGroup.setAttribute('class', 'tcg-sector-redeemed-view');
+  redeemedGroup.setAttribute('clip-path', `url(#${clipId})`);
+
+  const redeemedBg = document.createElementNS(svgNS, 'rect');
+  redeemedBg.setAttribute('x', '0');
+  redeemedBg.setAttribute('y', '1080');
+  redeemedBg.setAttribute('width', '450');
+  redeemedBg.setAttribute('height', '360');
+  redeemedBg.setAttribute('fill', `url(#tcgRedeemedGrad_${clipId})`);
+  redeemedGroup.append(redeemedBg);
+
+  const starIcon = document.createElementNS(svgNS, 'path');
+  starIcon.setAttribute(
+    'd',
+    'M 155.2 1244.9 Q 155.2 1266.2 176.5 1266.2 Q 155.2 1266.2 155.2 1287.5 Q 155.2 1266.2 133.9 1266.2 Q 155.2 1266.2 155.2 1244.9 Z'
+  );
+  starIcon.setAttribute('fill', '#ffffff');
+  redeemedGroup.append(starIcon);
+
+  const redeemedText = document.createElementNS(svgNS, 'text');
+  redeemedText.setAttribute('x', '155.2');
+  redeemedText.setAttribute('y', '1344');
+  redeemedText.setAttribute('fill', '#ffffff');
+  redeemedText.setAttribute('font-size', '42');
+  redeemedText.setAttribute('font-weight', '700');
+  redeemedText.setAttribute('text-anchor', 'middle');
+  redeemedText.setAttribute(
+    'font-family',
+    '"Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
+  );
+  redeemedText.textContent = '已兑现';
+  redeemedGroup.append(redeemedText);
+
+  svg.append(redeemedGroup);
+
+  const arcEl = document.createElementNS(svgNS, 'path');
+  arcEl.setAttribute('class', 'tcg-sector-arc');
+  arcEl.setAttribute('d', mainArcPath);
+  arcEl.setAttribute('fill', 'none');
+  arcEl.setAttribute('stroke', '#67e8f9');
+  arcEl.setAttribute('stroke-width', '8');
+  svg.append(arcEl);
+
+  const outerArcEl = document.createElementNS(svgNS, 'path');
+  outerArcEl.setAttribute('class', 'tcg-sector-outer-arc');
+  outerArcEl.setAttribute('d', outerArcPath);
+  outerArcEl.setAttribute('fill', 'none');
+  outerArcEl.setAttribute('stroke', '#bae6fd');
+  outerArcEl.setAttribute('stroke-width', '2.5');
+  svg.append(outerArcEl);
+
+  const hitPath = document.createElementNS(svgNS, 'path');
+  hitPath.setAttribute('class', 'tcg-sector-hit');
+  hitPath.setAttribute('d', sectorShapePath);
+  hitPath.setAttribute('fill', 'transparent');
+  svg.append(hitPath);
+
+  sectorLayer.append(svg);
+  front.append(sectorLayer);
 
   const back = document.createElement('div');
   back.className = 'tcg-face tcg-back';
@@ -725,7 +1065,7 @@ export async function mountTcgHoloCard(
     return t;
   });
 
-  canvas.width = window.innerWidth < 640 ? 1036 : 1280;
+  canvas.width = window.innerWidth < 640 ? 920 : 1080;
   canvas.height = Math.round(canvas.width * aspect);
 
   interface RenderTarget {
@@ -775,6 +1115,8 @@ export async function mountTcgHoloCard(
     structureLightType: gl.getUniformLocation(sceneProg, 'structureLightType'),
     inspectMode: gl.getUniformLocation(sceneProg, 'inspectMode'),
     isSealed: gl.getUniformLocation(sceneProg, 'isSealed'),
+    unsealProgress: gl.getUniformLocation(sceneProg, 'unsealProgress'),
+    opticsProgress: gl.getUniformLocation(sceneProg, 'opticsProgress'),
     customRimColor: gl.getUniformLocation(sceneProg, 'customRimColor'),
     customBeamColor: gl.getUniformLocation(sceneProg, 'customBeamColor'),
     useCustomColors: gl.getUniformLocation(sceneProg, 'useCustomColors'),
@@ -809,6 +1151,10 @@ export async function mountTcgHoloCard(
     gl!.drawArrays(gl!.TRIANGLES, 0, 6);
   }
 
+  let unsealing = false;
+  let currentUnsealProgress = 0.0;
+  let currentOpticsProgress = 0.0;
+
   function drawShader(degX: number, degY: number) {
     useProgram(sceneProg);
     artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i));
@@ -838,7 +1184,15 @@ export async function mountTcgHoloCard(
       STRUCTURE_LIGHT_MAP[params.structureLightMode] ?? 2
     );
     gl!.uniform1i(sceneU.inspectMode, INSPECT_MODE_MAP[inspectMode] ?? 0);
-    gl!.uniform1f(sceneU.isSealed, params.isSealed ? 1.0 : 0.0);
+    gl!.uniform1f(sceneU.isSealed, (params.isSealed || unsealing) ? 1.0 : 0.0);
+    gl!.uniform1f(
+      sceneU.unsealProgress,
+      unsealing ? currentUnsealProgress : (params.isSealed ? 0.0 : 1.0)
+    );
+    gl!.uniform1f(
+      sceneU.opticsProgress,
+      unsealing ? currentOpticsProgress : (params.isSealed ? 0.0 : 1.0)
+    );
     const rimRgb = hexToRgb(params.customRimColor || '#67e8f9');
     gl!.uniform3f(sceneU.customRimColor, rimRgb[0], rimRgb[1], rimRgb[2]);
     const beamRgb = hexToRgb(params.customBeamColor || '#ffffff');
@@ -980,16 +1334,26 @@ export async function mountTcgHoloCard(
       const dx = e.clientX - m.px;
       const dy = e.clientY - m.py;
       if (Math.hypot(e.clientX - m.startX, e.clientY - m.startY) > 5) m.moved = true;
-      m.ty += dx * 0.62;
-      m.tx = Math.max(-50, Math.min(50, m.tx - dy * 0.3));
+      if (params.isSealed || unsealing) {
+        m.ty += dx * 0.25;
+        m.tx = Math.max(-14, Math.min(14, m.tx - dy * 0.18));
+      } else {
+        m.ty += dx * 0.62;
+        m.tx = Math.max(-50, Math.min(50, m.tx - dy * 0.3));
+      }
       m.px = e.clientX;
       m.py = e.clientY;
     } else if (!m.down && !motionEnabled) {
       const rect = stage.getBoundingClientRect();
       const relX = (e.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width);
       const relY = (e.clientY - (rect.top + rect.height / 2)) / Math.max(1, rect.height);
-      m.tx = Math.max(-30, Math.min(30, -relY * 36));
-      m.ty = m.base + Math.max(-35, Math.min(35, relX * 44));
+      if (params.isSealed || unsealing) {
+        m.tx = Math.max(-14, Math.min(14, -relY * 16));
+        m.ty = m.base + Math.max(-18, Math.min(18, relX * 20));
+      } else {
+        m.tx = Math.max(-30, Math.min(30, -relY * 36));
+        m.ty = m.base + Math.max(-35, Math.min(35, relX * 44));
+      }
     }
   };
 
@@ -1001,9 +1365,15 @@ export async function mountTcgHoloCard(
       card.releasePointerCapture(e.pointerId);
     }
     if (!m.moved) {
-      flip();
+      if (!unsealing) {
+        flip();
+      }
     } else {
-      m.base = Math.round(m.ty / 180) * 180;
+      if (params.isSealed || unsealing) {
+        m.base = 0;
+      } else {
+        m.base = Math.round(m.ty / 180) * 180;
+      }
       const isNowBack = Math.abs(Math.round(m.base / 180) % 2) === 1;
       onFlipChange?.(isNowBack);
     }
@@ -1022,6 +1392,225 @@ export async function mountTcgHoloCard(
     }
   };
 
+  // ============================================================================
+  // 扇形封印长按交互状态机与晨雾拂散解封动画 (与 managment 1:1 对齐)
+  // ============================================================================
+  let isPressing = false;
+  let pressStartTime = 0;
+  let pressAnimId = 0;
+  let hintTimeoutId = 0;
+  const LONG_PRESS_DURATION = 1200;
+
+  function showHint() {
+    clearTimeout(hintTimeoutId);
+    hintEl.classList.add('show');
+    sectorLayer.classList.remove('shake');
+    void sectorLayer.offsetWidth;
+    sectorLayer.classList.add('shake');
+    hintTimeoutId = window.setTimeout(() => {
+      hintEl.classList.remove('show');
+    }, 1800);
+  }
+
+  function setProgressVisual(p: number) {
+    const yVal = 1420 - p * 360;
+    progressRect.setAttribute('y', String(yVal));
+    if (p > 0.05) {
+      waveCircle.setAttribute('r', String(p * 370));
+      waveCircle.style.opacity = String((1 - p * 0.25).toFixed(2));
+    } else {
+      waveCircle.style.opacity = '0';
+    }
+  }
+
+  function cancelPress(triggerShake = false) {
+    if (!isPressing) return;
+    isPressing = false;
+    sectorLayer.classList.remove('is-pressing');
+    cancelAnimationFrame(pressAnimId);
+
+    const currentY = parseFloat(progressRect.getAttribute('y') || '1420');
+    const currentP = Math.max(0, (1420 - currentY) / 360);
+    if (currentP > 0) {
+      const rollbackStart = performance.now();
+      const rollbackFrom = currentP;
+      const rollbackLoop = (now: number) => {
+        const elapsed = now - rollbackStart;
+        const t = Math.min(1, elapsed / 220);
+        const p = rollbackFrom * (1 - t);
+        setProgressVisual(p);
+        if (t < 1) {
+          requestAnimationFrame(rollbackLoop);
+        } else {
+          setProgressVisual(0);
+        }
+      };
+      requestAnimationFrame(rollbackLoop);
+    }
+
+    if (triggerShake) {
+      showHint();
+    }
+  }
+
+  function spawnMistFireflies() {
+    const fireflyContainer = document.createElement('div');
+    fireflyContainer.className = 'tcg-mist-fireflies';
+
+    const count = 7;
+    for (let i = 0; i < count; i++) {
+      const fly = document.createElement('div');
+      fly.className = 'tcg-firefly';
+
+      const size = 5 + Math.random() * 4;
+      fly.style.width = `${size}px`;
+      fly.style.height = `${size}px`;
+
+      const startX = 8 + Math.random() * 26;
+      const startY = 65 + Math.random() * 24;
+      fly.style.left = `${startX}%`;
+      fly.style.top = `${startY}%`;
+
+      const dx = 45 + Math.random() * 85;
+      const dy = -(70 + Math.random() * 115);
+      fly.style.setProperty('--dx', `${dx}px`);
+      fly.style.setProperty('--dy', `${dy}px`);
+
+      const delay = i * 0.05 + Math.random() * 0.08;
+      fly.style.animationDelay = `${delay}s`;
+
+      fireflyContainer.append(fly);
+    }
+
+    front.append(fireflyContainer);
+    window.setTimeout(() => {
+      fireflyContainer.remove();
+    }, 1500);
+  }
+
+  function triggerUnsealSequence(callback?: () => void) {
+    if (unsealing || !params.isSealed) {
+      callback?.();
+      return;
+    }
+    unsealing = true;
+
+    sectorLayer.classList.add('is-redeemed-anim');
+    sectorLayer.classList.add('tcg-sector-burst');
+    options?.onUnseal?.();
+    spawnMistFireflies();
+
+    m.tx += -1.0;
+    m.ty += 1.2;
+
+    const totalDuration = 1350;
+    const startTime = performance.now();
+    const targetDepth = params.depth === 0 ? 1.35 : params.depth;
+
+    const unsealLoop = (now: number) => {
+      if (disposed) return;
+      const elapsed = now - startTime;
+
+      const mistT = Math.min(1, elapsed / 750);
+      currentUnsealProgress = mistT * mistT * (3 - 2 * mistT);
+
+      if (elapsed > 450) {
+        const opticsT = Math.min(1, (elapsed - 450) / 800);
+        currentOpticsProgress = opticsT * opticsT * (3 - 2 * opticsT);
+      } else {
+        currentOpticsProgress = 0.0;
+      }
+
+      dirty = true;
+
+      if (elapsed < totalDuration) {
+        requestAnimationFrame(unsealLoop);
+      } else {
+        unsealing = false;
+        currentUnsealProgress = 1.0;
+        currentOpticsProgress = 1.0;
+        params.isSealed = false;
+        params.frostedBlur = 0.0;
+        params.depth = targetDepth;
+        sectorLayer.classList.remove('is-sealed');
+        sectorLayer.classList.remove('can-unseal');
+        sectorLayer.classList.remove('tcg-sector-burst');
+        sectorLayer.classList.remove('is-redeemed-anim');
+        setProgressVisual(0);
+        dirty = true;
+        options?.onUnsealComplete?.();
+        callback?.();
+      }
+    };
+    requestAnimationFrame(unsealLoop);
+  }
+
+  function startPress(e: PointerEvent) {
+    if (!allowSectorUnseal || !params.isSealed || unsealing) return;
+    e.stopPropagation();
+    e.preventDefault();
+    isPressing = true;
+    pressStartTime = performance.now();
+    sectorLayer.classList.add('is-pressing');
+    clearTimeout(hintTimeoutId);
+    hintEl.classList.remove('show');
+
+    const loop = (now: number) => {
+      if (!isPressing) return;
+      const elapsed = now - pressStartTime;
+      const p = Math.min(1, elapsed / LONG_PRESS_DURATION);
+      setProgressVisual(p);
+
+      if (p >= 1) {
+        isPressing = false;
+        sectorLayer.classList.remove('is-pressing');
+        triggerUnsealSequence();
+      } else {
+        pressAnimId = requestAnimationFrame(loop);
+      }
+    };
+    pressAnimId = requestAnimationFrame(loop);
+  }
+
+  hitPath.addEventListener('pointerdown', (e) => {
+    if (allowSectorUnseal && params.isSealed && !unsealing) {
+      startPress(e);
+      try {
+        hitPath.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+  });
+
+  hitPath.addEventListener('pointerup', (e) => {
+    e.stopPropagation();
+    try {
+      if (hitPath.hasPointerCapture(e.pointerId)) {
+        hitPath.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    if (isPressing) {
+      const elapsed = performance.now() - pressStartTime;
+      cancelPress(elapsed < LONG_PRESS_DURATION);
+    }
+  });
+
+  hitPath.addEventListener('pointercancel', (e) => {
+    e.stopPropagation();
+    cancelPress(false);
+  });
+
+  hitPath.addEventListener('pointerleave', (e) => {
+    if (isPressing) {
+      e.stopPropagation();
+      cancelPress(true);
+    }
+  });
+
+  hitPath.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+  });
+
   card.addEventListener('keydown', onKeyDown);
   card.addEventListener('pointerdown', onPointerDown);
   stage.addEventListener('pointermove', onPointerMove);
@@ -1032,12 +1621,22 @@ export async function mountTcgHoloCard(
   function frameLoop() {
     if (disposed) return;
     if (motionEnabled && !m.down) {
-      m.tx = sensorX;
-      m.ty = m.base + sensorY;
+      if (params.isSealed) {
+        m.tx = Math.max(-14, Math.min(14, sensorX * 0.45));
+        m.ty = m.base + Math.max(-18, Math.min(18, sensorY * 0.45));
+      } else {
+        m.tx = sensorX;
+        m.ty = m.base + sensorY;
+      }
     }
-    const ease = 0.115;
-    m.x += (m.tx - m.x) * ease;
-    m.y += (m.ty - m.y) * ease;
+    const ease = params.isSealed ? 0.085 : 0.115;
+    if (!unsealing && Math.abs(m.tx - m.x) < 0.03 && Math.abs(m.ty - m.y) < 0.03) {
+      m.x = m.tx;
+      m.y = m.ty;
+    } else {
+      m.x += (m.tx - m.x) * ease;
+      m.y += (m.ty - m.y) * ease;
+    }
     card.style.transform = `rotateX(${m.x}deg) rotateY(${m.y}deg)`;
 
     const visible =
@@ -1080,11 +1679,33 @@ export async function mountTcgHoloCard(
       gl.bindTexture(gl.TEXTURE_2D, artTextures[idx]);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      if (kind === 'ui' && !params.isSealed && !unsealing) {
+        sectorLayer.classList.remove('is-redeemed-anim');
+        sectorLayer.classList.remove('is-sealed');
+        sectorLayer.classList.remove('can-unseal');
+      }
       dirty = true;
     },
     setParameters(value: Partial<TcgHoloParameters>) {
       params = { ...params, ...value };
+      if (params.isSealed) {
+        sectorLayer.classList.add('is-sealed');
+        if (allowSectorUnseal) sectorLayer.classList.add('can-unseal');
+        sectorLayer.classList.remove('is-redeemed-anim');
+        currentUnsealProgress = 0.0;
+        currentOpticsProgress = 0.0;
+      } else {
+        if (!unsealing) {
+          sectorLayer.classList.remove('is-sealed');
+          sectorLayer.classList.remove('can-unseal');
+          sectorLayer.classList.remove('is-redeemed-anim');
+        }
+        setProgressVisual(0);
+      }
       dirty = true;
+    },
+    triggerUnsealTransition(callback?: () => void) {
+      triggerUnsealSequence(callback);
     },
     getParameters() {
       return { ...params };
@@ -1201,6 +1822,8 @@ export async function mountTcgHoloCard(
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(pressAnimId);
+      clearTimeout(hintTimeoutId);
       window.removeEventListener('deviceorientation', onOrientation);
       window.removeEventListener('devicemotion', onMotion);
       card.removeEventListener('keydown', onKeyDown);

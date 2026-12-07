@@ -1,0 +1,16 @@
+{
+  "mode": "auto",
+  "original": "D:\\myProject\\抽卡项目\\docs\\ip_universe\\cards\\LP-0106_bunny.png",
+  "size": [
+    1792,
+    2400
+  ],
+  "subject_coverage": 0.1904017857142857,
+  "boundary_refinement": {
+    "method": "source-seeded-grabcut",
+    "bandPixels": 10,
+    "changedPixels": 746655,
+    "interiorSeedsPreserved": true,
+    "requiresVisualInspection": true
+  }
+}

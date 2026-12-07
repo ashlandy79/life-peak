@@ -3,8 +3,6 @@ import { View, StyleSheet, Platform } from 'react-native';
 import Svg, { Ellipse, Path, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
 
 export const CosmicBackdropOverlay: React.FC<{ opacity?: number }> = ({ opacity = 1 }) => {
-  if (Platform.OS !== 'web') return null;
-
   return (
     <View style={[styles.container, { opacity }]} pointerEvents="none">
       {/* 1. 轨道星环与深空光线 (1:1 复刻设计图背景中的优雅椭圆光环) */}
@@ -72,8 +70,10 @@ export const CosmicBackdropOverlay: React.FC<{ opacity?: number }> = ({ opacity 
       </Svg>
 
       {/* 2. 背景中的自然微光脉动 */}
-      <div className="cosmic-backdrop-pulse" />
-      <style>{`
+      {Platform.OS === 'web' && (
+        <>
+          <div className="cosmic-backdrop-pulse" />
+          <style>{`
         .cosmic-backdrop-pulse {
           position: absolute;
           inset: 0;
@@ -97,6 +97,8 @@ export const CosmicBackdropOverlay: React.FC<{ opacity?: number }> = ({ opacity 
           }
         }
       `}</style>
+        </>
+      )}
     </View>
   );
 };

@@ -5,6 +5,7 @@ import { CardLibraryView } from './components/views/CardLibraryView';
 import { CardStudioView } from './components/views/CardStudioView';
 import { DigitalPackStudioView } from './components/views/DigitalPackStudioView';
 import { CardTemplateLibraryView } from './components/views/CardTemplateLibraryView';
+import { BatchStudioView } from './components/views/BatchStudioView';
 import { api } from './services/api';
 import type {
   CardDefinition,
@@ -16,8 +17,18 @@ import type {
 } from './core/lifepackTypes';
 import { RefreshCw } from 'lucide-react';
 
+const initialStudioView = (): StudioView => {
+  if (typeof window === 'undefined') return 'dashboard';
+  const view = new URLSearchParams(window.location.search).get('view');
+  if (view === 'cards' || view === 'packs' || view === 'templates' || view === 'batch') {
+    return view;
+  }
+  return 'dashboard';
+};
+
 export const App: React.FC = () => {
-  const [currentView, setCurrentView] = useState<StudioView>('dashboard');
+  // 支持 ?view=packs 之类的直达链接，方便设计与验收时直接打开对应工作台。
+  const [currentView, setCurrentView] = useState<StudioView>(initialStudioView);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   // 全局数据状态
@@ -139,6 +150,14 @@ export const App: React.FC = () => {
                 onCloneCard={handleCloneCard}
                 onDeleteCard={handleDeleteCard}
                 onExportCard={handleExportCard}
+                onAiCardCreated={async (cardId) => {
+                  await reloadData();
+                  setSelectedCardId(cardId);
+                  setCurrentView('card-editor');
+                }}
+                onBatchImported={async () => {
+                  await reloadData();
+                }}
               />
             )}
 
@@ -150,6 +169,15 @@ export const App: React.FC = () => {
                   void reloadData();
                 }}
                 onSaved={() => {
+                  void reloadData();
+                }}
+              />
+            )}
+
+            {currentView === 'batch' && (
+              <BatchStudioView
+                onOpenCardStudio={handleOpenCardStudio}
+                onCommittedToLibrary={() => {
                   void reloadData();
                 }}
               />

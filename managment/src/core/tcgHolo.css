@@ -77,3 +77,220 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* ==========================================================================
+   扇形封印长按交互层 (Sector Seal Long-Press Layer) - 1:1 绝对像素重合
+   ========================================================================== */
+.tcg-sector-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 15;
+  transform: translateZ(0.08px);
+  pointer-events: none;
+  user-select: none;
+  touch-action: none;
+  transition: opacity 0.3s ease;
+}
+
+@keyframes tcgContractSettle {
+  0% {
+    opacity: 0;
+    transform: translateZ(0.08px) scale(1.05);
+  }
+  58% {
+    opacity: 0;
+    transform: translateZ(0.08px) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateZ(0.08px) scale(1);
+  }
+}
+
+.tcg-sector-layer.is-sealed {
+  animation: tcgContractSettle 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 解锁状态下（非封印且非动画瞬态），DOM 浮层彻底隐退，保证扇形按钮 100% 属于且仅属于 WebGL 排版层 */
+.tcg-sector-layer:not(.is-sealed):not(.is-redeemed-anim) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden;
+}
+
+.tcg-sector-layer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.tcg-sector-hit {
+  cursor: default;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.tcg-sector-layer.is-sealed .tcg-sector-hit {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* 扇形长按充能进度层 */
+.tcg-sector-progress {
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.15s ease;
+}
+
+.tcg-sector-layer.is-pressing .tcg-sector-progress {
+  opacity: 0.92;
+}
+
+/* 扇形解锁时文字与背景即刻平滑蜕变图层 (0ms 立即启动平滑淡入) */
+.tcg-sector-redeemed-view {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tcg-sector-layer.is-redeemed-anim .tcg-sector-redeemed-view {
+  opacity: 1;
+}
+
+/* 边缘流光弧线：平时保持透明，与底层边框 100% 重合；长按时爆发出高能青蓝极光 */
+.tcg-sector-arc {
+  opacity: 0;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.tcg-sector-layer.is-pressing .tcg-sector-arc {
+  opacity: 1;
+  stroke: #67e8f9 !important;
+  stroke-width: 8px !important;
+  filter: drop-shadow(0 0 12px #38bdf8);
+}
+
+/* 外侧平行细流光轨道线：长按时协同点亮 */
+.tcg-sector-outer-arc {
+  opacity: 0;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.tcg-sector-layer.is-pressing .tcg-sector-outer-arc {
+  opacity: 0.9;
+  stroke: #bae6fd !important;
+  stroke-width: 2.5px !important;
+  filter: drop-shadow(0 0 6px #7dd3fc);
+}
+
+/* 短按未蓄满时的防误触微震颤动画 */
+@keyframes tcgSectorShake {
+  0%, 100% { transform: translateZ(0.6px) translateX(0); }
+  20%, 60% { transform: translateZ(0.6px) translateX(-4px) rotate(-1deg); }
+  40%, 80% { transform: translateZ(0.6px) translateX(4px) rotate(1deg); }
+}
+
+.tcg-sector-layer.shake {
+  animation: tcgSectorShake 0.4s ease-in-out;
+}
+
+/* 短按轻量提示气泡 */
+.tcg-sector-hint {
+  position: absolute;
+  bottom: 27%;
+  left: 20%;
+  transform: translateX(-50%) translateY(4px);
+  background: rgba(10, 15, 29, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7), 0 0 12px rgba(56, 189, 248, 0.35);
+  backdrop-filter: blur(8px);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 20;
+}
+
+.tcg-sector-hint.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 晨曦温润光晕绽放（如小夜灯点亮并温柔融化） */
+@keyframes tcgSectorWarmBloom {
+  0% {
+    opacity: 0;
+    transform: translateZ(0.8px) scale(0.98);
+  }
+  30% {
+    opacity: 0.95;
+    transform: translateZ(0.8px) scale(1.03);
+    filter: drop-shadow(0 0 16px rgba(103, 232, 249, 0.9)) drop-shadow(0 0 28px rgba(253, 224, 71, 0.55));
+  }
+  100% {
+    opacity: 0;
+    transform: translateZ(0.8px) scale(1.08);
+    filter: drop-shadow(0 0 25px rgba(103, 232, 249, 0));
+  }
+}
+
+.tcg-sector-burst {
+  animation: tcgSectorWarmBloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==========================================================================
+   晨雾消散与微风光灵萤火虫 (Morning Mist Fireflies)
+   ========================================================================== */
+.tcg-mist-fireflies {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 25;
+  transform: translateZ(1.2px);
+  overflow: hidden;
+}
+
+.tcg-firefly {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff 25%, #67e8f9 65%, rgba(250, 204, 21, 0.4) 100%);
+  box-shadow: 0 0 8px #67e8f9, 0 0 18px rgba(250, 204, 21, 0.7);
+  opacity: 0;
+  animation: tcgFireflyFloat 1.25s cubic-bezier(0.2, 0.65, 0.35, 1) forwards;
+}
+
+@keyframes tcgFireflyFloat {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.35);
+  }
+  20% {
+    opacity: 0.95;
+    transform: translate(calc(var(--dx) * 0.25), calc(var(--dy) * 0.25)) scale(1.15);
+  }
+  65% {
+    opacity: 0.8;
+    transform: translate(calc(var(--dx) * 0.7 + 8px), calc(var(--dy) * 0.7)) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+}
+

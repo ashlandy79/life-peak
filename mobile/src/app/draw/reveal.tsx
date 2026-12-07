@@ -20,7 +20,7 @@ import { CardRepository } from '../../services/CardRepository';
 import { CollectionRepository } from '../../services/CollectionRepository';
 import { CardDefinition, UserCardInstance } from '../../types/card';
 import { DoodleSparkle } from '../../components/DoodleDeco';
-import { PearlBlueFoilCard } from '../../components/PearlBlueFoilCard';
+import { TcgHoloCard } from '../../components/TcgHoloCard';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { useTheme } from '../../theme/ThemeContext';
 import { componentSizes, typography } from '../../theme/tokens';
@@ -28,7 +28,7 @@ import { SettingsRepository } from '../../services/SettingsRepository';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = Math.min(SCREEN_WIDTH - 64, 320);
-const CARD_HEIGHT = CARD_WIDTH * (4 / 3);
+const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.4);
 
 export default function CardRevealScreen() {
   const router = useRouter();
@@ -141,7 +141,7 @@ export default function CardRevealScreen() {
     );
   }
 
-  const surfaceBg = isDark ? 'rgba(16, 38, 64, 0.90)' : 'rgba(255, 253, 247, 0.94)';
+  const surfaceBg = isDark ? 'rgba(17, 19, 27, 0.88)' : 'rgba(255, 255, 255, 0.94)';
 
   return (
     <View
@@ -176,10 +176,11 @@ export default function CardRevealScreen() {
 
       {/* Main Card */}
       <Animated.View style={[styles.cardContainer, animatedCardStyle]}>
-        <PearlBlueFoilCard
+        <TcgHoloCard
           card={card}
-          width={CARD_WIDTH}
-          height={CARD_HEIGHT}
+          isSealed={instance?.status === 'SEALED'}
+          tier={(card.tier as any) || 'rare'}
+          cardWidth={CARD_WIDTH}
         />
       </Animated.View>
 

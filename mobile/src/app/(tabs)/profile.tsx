@@ -7,31 +7,54 @@ import {
   Switch,
   TouchableOpacity,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { MOCK_USER } from '../../data/mockUser';
 import { DoodleCat, DoodleSparkle } from '../../components/DoodleDeco';
 import { SettingsRepository, DEFAULT_USER_SETTINGS } from '../../services/SettingsRepository';
 import { CollectionRepository } from '../../services/CollectionRepository';
+import { CardRepository } from '../../services/CardRepository';
 import { TaskRepository } from '../../services/TaskRepository';
+import {
+  AchievementService,
+  type AchievementSnapshot,
+  type EquippedRimId,
+} from '../../services/AchievementService';
+import { AchievementCabinetModal } from '../../components/AchievementCabinetModal';
+import {
+  LetterToPlayersModal,
+  hasUnreadPlayerLetter,
+  markPlayerLetterRead,
+} from '../../components/LetterToPlayersModal';
+import type { PolaroidThemeId } from '../../config/achievements';
+import { DESTINY_DRAFT_PACK_ID } from '../../data/mockPacks';
 import { useTheme } from '../../theme/ThemeContext';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { componentSizes, typography } from '../../theme/tokens';
+import { showNotice } from '../../services/NoticeService';
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isDesktop = windowWidth >= 960;
   const { colors, isDark, themeMode, setThemeMode } = useTheme();
 
   const [reduceMotion, setReduceMotion] = useState(DEFAULT_USER_SETTINGS.reduceMotion);
   const [hapticsEnabled, setHapticsEnabled] = useState(DEFAULT_USER_SETTINGS.hapticsEnabled);
   const [soundEnabled, setSoundEnabled] = useState(DEFAULT_USER_SETTINGS.soundEnabled);
 
-  // 动态真实用户统计
+  // 动态真实用户统计与探险成就档案
   const [collectedCount, setCollectedCount] = useState<number>(0);
   const [completedTaskCount, setCompletedTaskCount] = useState<number>(0);
   const [memoryCount, setMemoryCount] = useState<number>(0);
+  const [achievementSnapshot, setAchievementSnapshot] = useState<AchievementSnapshot | null>(null);
+  const [cabinetVisible, setCabinetVisible] = useState(false);
+  const [letterVisible, setLetterVisible] = useState(false);
+  const [hasUnreadLetter, setHasUnreadLetter] = useState(false);
 
   // 加载持久化设置
   useEffect(() => {
@@ -56,12 +79,13 @@ export default function ProfileScreen() {
     };
   }, []);
 
-  // 页面聚焦时刷新真实收集与任务统计
+  // 页面聚焦时刷新真实收集、任务统计与探险成就档案
   const refreshStats = useCallback(async () => {
     try {
-      const [instances, tasks] = await Promise.all([
+      const [instances, tasks, cards] = await Promise.all([
         CollectionRepository.getUserCardInstances(),
         TaskRepository.getDailyTasks(),
+        CardRepository.getAllCards(),
       ]);
 
       const realCollected = instances.filter((i) => i && i.status === 'COLLECTED').length;
@@ -71,10 +95,38 @@ export default function ProfileScreen() {
       setCollectedCount(realCollected);
       setCompletedTaskCount(realTasks);
       setMemoryCount(realMemories);
+
+      const snapshot = await AchievementService.getSnapshot(cards, instances);
+      setAchievementSnapshot(snapshot);
+      const unread = await hasUnreadPlayerLetter();
+      setHasUnreadLetter(unread);
     } catch {
       // ignore
     }
   }, []);
+
+  const handleClaimAchievement = async (achievementId: string) => {
+    const res = await AchievementService.claimReward(achievementId);
+    await refreshStats();
+    if (res.ok) {
+      showNotice({
+        title: '已领取成就奖励',
+        subtitle: res.rewardText || '奖励已发放',
+        tone: 'achievement',
+        icon: '🏆',
+      });
+    }
+  };
+
+  const handleSelectRim = async (rim: EquippedRimId) => {
+    await AchievementService.setEquippedCosmetics({ rim });
+    await refreshStats();
+  };
+
+  const handleSelectBackTheme = async (backTheme: PolaroidThemeId) => {
+    await AchievementService.setEquippedCosmetics({ backTheme });
+    await refreshStats();
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -123,165 +175,356 @@ export default function ProfileScreen() {
     );
   };
 
-  const cardBg = isDark ? 'rgba(16, 38, 64, 0.90)' : 'rgba(255, 253, 247, 0.94)';
+  const cardBg = isDark ? 'rgba(17, 19, 27, 0.88)' : 'rgba(255, 255, 255, 0.94)';
 
   return (
     <View style={styles.screen}>
       {/* 独立全屏双主题背景 */}
       <FullscreenThemeBackground />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: Math.max(insets.top, 16),
-            paddingHorizontal: componentSizes.pageHorizontalPadding, // 20 px
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Profile Card */}
-        <View style={[styles.profileCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-          <Image source={MOCK_USER.avatar} style={[styles.avatar, { borderColor: colors.border }]} contentFit="cover" />
-          <View style={styles.profileInfo}>
-            <View style={styles.nameRow}>
-              <Text style={[styles.nickname, { color: colors.textPrimary }]}>{MOCK_USER.nickname}</Text>
-              <DoodleCat size={18} color={colors.textPrimary} />
+      {(() => {
+        const profileCardNode = (
+          <View style={[styles.profileCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
+            <Image source={MOCK_USER.avatar} style={[styles.avatar, { borderColor: colors.border }]} contentFit="cover" />
+            <View style={styles.profileInfo}>
+              <View style={styles.nameRow}>
+                <Text style={[styles.nickname, { color: colors.textPrimary }]}>{MOCK_USER.nickname}</Text>
+                <DoodleCat size={18} color={colors.textPrimary} />
+              </View>
+              <Text style={[styles.bio, { color: colors.textSecondary }]}>{MOCK_USER.bio}</Text>
+              <Text style={[styles.joinDate, { color: colors.textSecondary }]}>加入于 {MOCK_USER.joinedDate}</Text>
             </View>
-            <Text style={[styles.bio, { color: colors.textSecondary }]}>{MOCK_USER.bio}</Text>
-            <Text style={[styles.joinDate, { color: colors.textSecondary }]}>加入于 {MOCK_USER.joinedDate}</Text>
           </View>
-        </View>
+        );
 
-        {/* Stats Row - 真实统计数据 */}
-        <View style={[styles.statsCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-          <View style={styles.statItem}>
-            <Text style={[styles.statNumber, { color: colors.gold }]}>{collectedCount}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>已正式入册</Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statNumber, { color: colors.gold }]}>{completedTaskCount}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>完成小事</Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statNumber, { color: colors.gold }]}>{memoryCount}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>留存手账</Text>
-          </View>
-        </View>
-
-        {/* Settings Section */}
-        <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>偏好设置</Text>
-        <View style={[styles.settingsGroup, { backgroundColor: cardBg, borderColor: colors.border }]}>
-          {/* 主题选择器 (白天/黑夜快捷切换) */}
-          <View style={styles.settingItem}>
-            <View>
-              <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>视觉主题</Text>
-              <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>白天手账清新风 / 黑夜深邃星空风</Text>
+        const statsCardNode = (
+          <View style={[styles.statsCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
+            <View style={styles.statItem}>
+              <Text style={[styles.statNumber, { color: colors.gold }]}>{collectedCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>已正式入册</Text>
             </View>
-            <View style={styles.themeToggleRow}>
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.statItem}>
+              <Text style={[styles.statNumber, { color: colors.gold }]}>{completedTaskCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>完成小事</Text>
+            </View>
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.statItem}>
+              <Text style={[styles.statNumber, { color: colors.gold }]}>{memoryCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>留存手账</Text>
+            </View>
+          </View>
+        );
+
+        const explorerCardNode = achievementSnapshot ? (
+          <View style={[styles.explorerCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
+            <View style={styles.explorerTopRow}>
+              <View>
+                <Text style={[styles.explorerEyebrow, { color: isDark ? colors.holoBlue : colors.brand }]}>
+                  EXPLORER LEVEL · 奇遇成就系统
+                </Text>
+                <Text style={[styles.explorerLevelTitle, { color: colors.textPrimary }]}>
+                  {achievementSnapshot.levelInfo.badgeEmoji} Lv.{achievementSnapshot.levelInfo.level}{' '}
+                  {achievementSnapshot.levelInfo.title}
+                </Text>
+              </View>
               <TouchableOpacity
                 style={[
-                  styles.themeTabBtn,
-                  themeMode === 'day' && [styles.themeTabBtnActive, { backgroundColor: colors.brand, borderColor: colors.gold }],
+                  styles.cabinetBtn,
+                  {
+                    backgroundColor:
+                      achievementSnapshot.unclaimedCount > 0
+                        ? colors.gold
+                        : isDark
+                        ? 'rgba(56, 189, 248, 0.16)'
+                        : 'rgba(36, 68, 92, 0.1)',
+                    borderColor:
+                      achievementSnapshot.unclaimedCount > 0
+                        ? colors.gold
+                        : isDark
+                        ? colors.holoBlue
+                        : colors.brand,
+                  },
                 ]}
-                onPress={() => setThemeMode('day')}
-                activeOpacity={0.7}
+                onPress={() => setCabinetVisible(true)}
+                activeOpacity={0.8}
               >
-                <Text style={[styles.themeTabText, themeMode === 'day' ? { color: '#FFFFFF' } : { color: colors.textSecondary }]}>
-                  ☀️ 白天
+                <Text
+                  style={[
+                    styles.cabinetBtnText,
+                    {
+                      color:
+                        achievementSnapshot.unclaimedCount > 0
+                          ? '#08090D'
+                          : isDark
+                          ? colors.holoBlue
+                          : colors.brand,
+                    },
+                  ]}
+                >
+                  {achievementSnapshot.unclaimedCount > 0
+                    ? `🏆 领奖励 (${achievementSnapshot.unclaimedCount})`
+                    : '🏆 奇遇成就馆 →'}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.themeTabBtn,
-                  themeMode === 'night' && [styles.themeTabBtnActive, { backgroundColor: colors.brand, borderColor: colors.holoBlue }],
-                ]}
-                onPress={() => setThemeMode('night')}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.themeTabText, themeMode === 'night' ? { color: '#F4F1E9' } : { color: colors.textSecondary }]}>
-                  🌙 黑夜
+            </View>
+
+            <View style={styles.xpBarRow}>
+              <View style={[styles.xpTrack, { backgroundColor: colors.border }]}>
+                <View
+                  style={[
+                    styles.xpFill,
+                    {
+                      width: `${achievementSnapshot.levelInfo.progressPercent}%`,
+                      backgroundColor: isDark ? colors.holoBlue : colors.gold,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.xpNumText, { color: colors.gold }]}>
+                {achievementSnapshot.levelInfo.nextLevelXp
+                  ? `${achievementSnapshot.levelInfo.totalXp}/${achievementSnapshot.levelInfo.nextLevelXp} XP`
+                  : `${achievementSnapshot.levelInfo.totalXp} XP`}
+              </Text>
+            </View>
+
+            <View style={styles.achPreviewRow}>
+              {achievementSnapshot.achievements.slice(0, 3).map((item) => (
+                <TouchableOpacity
+                  key={item.definition.id}
+                  style={[
+                    styles.achMiniChip,
+                    {
+                      borderColor: item.unlocked ? colors.gold : colors.border,
+                      backgroundColor: isDark
+                        ? 'rgba(255, 255, 255, 0.04)'
+                        : 'rgba(13, 16, 23, 0.03)',
+                    },
+                  ]}
+                  onPress={() => setCabinetVisible(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.achMiniIcon}>{item.definition.icon}</Text>
+                  <Text style={[styles.achMiniTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {item.definition.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.achMiniStatus,
+                      { color: item.unlocked ? colors.gold : colors.textSecondary },
+                    ]}
+                  >
+                    {item.unlocked ? (item.claimed ? '已领取' : '可领取!') : `${item.currentValue}/${item.targetValue}`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ) : null;
+
+        const settingsGroupNode = (
+          <>
+            <Text style={[styles.sectionHeader, isDesktop && { marginTop: 0 }, { color: colors.textPrimary }]}>偏好设置</Text>
+            <View style={[styles.settingsGroup, { backgroundColor: cardBg, borderColor: colors.border }]}>
+              {/* 主题选择器 (白天/黑夜快捷切换) */}
+              <View style={styles.settingItem}>
+                <View>
+                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>视觉主题</Text>
+                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>白天手账清新风 / 黑夜深邃星空风</Text>
+                </View>
+                <View style={styles.themeToggleRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.themeTabBtn,
+                      themeMode === 'day' && [styles.themeTabBtnActive, { backgroundColor: colors.brand, borderColor: colors.gold }],
+                    ]}
+                    onPress={() => setThemeMode('day')}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.themeTabText, themeMode === 'day' ? { color: '#FFFFFF' } : { color: colors.textSecondary }]}>
+                      ☀️ 白天
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.themeTabBtn,
+                      themeMode === 'night' && [styles.themeTabBtnActive, { backgroundColor: colors.brand, borderColor: colors.holoBlue }],
+                    ]}
+                    onPress={() => setThemeMode('night')}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.themeTabText, themeMode === 'night' ? { color: '#F4F1E9' } : { color: colors.textSecondary }]}>
+                      🌙 黑夜
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.settingItem}>
+                <View>
+                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>减少动态效果</Text>
+                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>开启后开包动效和卡片翻转将简化</Text>
+                </View>
+                <Switch
+                  value={reduceMotion}
+                  onValueChange={handleToggleReduceMotion}
+                  trackColor={{ false: colors.border, true: colors.brand }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.settingItem}>
+                <View>
+                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>触感震动反馈</Text>
+                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>撕开封口与完成任务时的轻触微震</Text>
+                </View>
+                <Switch
+                  value={hapticsEnabled}
+                  onValueChange={handleToggleHaptics}
+                  trackColor={{ false: colors.border, true: colors.brand }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.settingItem}>
+                <View>
+                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>音效反馈</Text>
+                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>卡包撕开声与清脆入册声效</Text>
+                </View>
+                <Switch
+                  value={soundEnabled}
+                  onValueChange={handleToggleSound}
+                  trackColor={{ false: colors.border, true: colors.brand }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </View>
+          </>
+        );
+
+        const aboutGroupNode = (
+          <>
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>关于 LIFE PACK</Text>
+            <TouchableOpacity
+              style={[
+                styles.infoCard,
+                {
+                  backgroundColor: cardBg,
+                  borderColor: hasUnreadLetter ? colors.gold : colors.border,
+                  marginBottom: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                },
+              ]}
+              activeOpacity={0.82}
+              onPress={() => {
+                setLetterVisible(true);
+                setHasUnreadLetter(false);
+                void markPlayerLetterRead();
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>
+                    💌 给玩家的一封信（v1.2 更新日志）
+                  </Text>
+                  {hasUnreadLetter && <View style={styles.unreadDot} />}
+                </View>
+                <Text style={[styles.infoText, { color: colors.textSecondary, marginTop: 3 }]}>
+                  主理人碎碎念、4 位 IP 彩蛋与官方小红书 / B站传送门
                 </Text>
-              </TouchableOpacity>
+              </View>
+              <Text style={{ color: colors.gold, fontSize: 16, fontWeight: '800' }}>→</Text>
+            </TouchableOpacity>
+
+            <View style={[styles.infoCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
+              <View style={styles.infoTitleRow}>
+                <DoodleSparkle size={18} color={colors.gold} />
+                <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>把生活，收藏成卡片</Text>
+              </View>
+              <Text style={[styles.infoText, { color: colors.textSecondary }]}>
+                不做打卡压力，不做连续签到惩罚。我们相信每一个微小瞬间的体验才是核心。只要你愿意，随时拆开一个卡包，去生活中遇见一段轻盈的奇遇。
+              </Text>
             </View>
-          </View>
 
-          <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
+            {/* Reset button: 规范次按钮高度 46 px, 圆角 23 px */}
+            <TouchableOpacity
+              style={[
+                styles.resetButton,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={handleResetData}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.resetText, { color: colors.textSecondary }]}>清空本地演示数据</Text>
+            </TouchableOpacity>
+          </>
+        );
 
-          <View style={styles.settingItem}>
-            <View>
-              <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>减少动态效果</Text>
-              <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>开启后开包动效和卡片翻转将简化</Text>
-            </View>
-            <Switch
-              value={reduceMotion}
-              onValueChange={handleToggleReduceMotion}
-              trackColor={{ false: colors.border, true: colors.brand }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
+        return (
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {
+                paddingTop: Math.max(insets.top, isDesktop ? 28 : 16),
+                paddingHorizontal: componentSizes.pageHorizontalPadding, // 20 px
+              },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            {isDesktop ? (
+              <View style={styles.desktopGrid}>
+                <View style={styles.desktopCol}>
+                  {profileCardNode}
+                  {statsCardNode}
+                  {explorerCardNode}
+                </View>
+                <View style={styles.desktopCol}>
+                  {settingsGroupNode}
+                  {aboutGroupNode}
+                </View>
+              </View>
+            ) : (
+              <>
+                {profileCardNode}
+                {statsCardNode}
+                {explorerCardNode}
+                {settingsGroupNode}
+                {aboutGroupNode}
+              </>
+            )}
+          </ScrollView>
+        );
+      })()}
 
-          <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
+      <AchievementCabinetModal
+        visible={cabinetVisible}
+        snapshot={achievementSnapshot}
+        onClose={() => setCabinetVisible(false)}
+        onClaimReward={handleClaimAchievement}
+        onSelectRim={handleSelectRim}
+        onSelectBackTheme={handleSelectBackTheme}
+        onOpenDraftPack={() => {
+          setCabinetVisible(false);
+          router.push(`/pack/opening?packId=${DESTINY_DRAFT_PACK_ID}` as any);
+        }}
+      />
 
-          <View style={styles.settingItem}>
-            <View>
-              <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>触感震动反馈</Text>
-              <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>撕开封口与完成任务时的轻触微震</Text>
-            </View>
-            <Switch
-              value={hapticsEnabled}
-              onValueChange={handleToggleHaptics}
-              trackColor={{ false: colors.border, true: colors.brand }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-
-          <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
-
-          <View style={styles.settingItem}>
-            <View>
-              <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>音效反馈</Text>
-              <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>卡包撕开声与清脆入册声效</Text>
-            </View>
-            <Switch
-              value={soundEnabled}
-              onValueChange={handleToggleSound}
-              trackColor={{ false: colors.border, true: colors.brand }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-        </View>
-
-        {/* Product philosophy info */}
-        <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>关于 LIFE PACK</Text>
-        <View style={[styles.infoCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-          <View style={styles.infoTitleRow}>
-            <DoodleSparkle size={18} color={colors.gold} />
-            <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>把生活，收藏成卡片</Text>
-          </View>
-          <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-            不做打卡压力，不做连续签到惩罚。我们相信每一个微小瞬间的体验才是核心。只要你愿意，随时拆开一个卡包，去生活中遇见一段轻盈的奇遇。
-          </Text>
-        </View>
-
-        {/* Reset button: 规范次按钮高度 46 px, 圆角 23 px */}
-        <TouchableOpacity
-          style={[
-            styles.resetButton,
-            {
-              backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
-              borderColor: colors.border,
-            },
-          ]}
-          onPress={handleResetData}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.resetText, { color: colors.textSecondary }]}>清空本地演示数据</Text>
-        </TouchableOpacity>
-      </ScrollView>
+      <LetterToPlayersModal
+        visible={letterVisible}
+        onClose={() => setLetterVisible(false)}
+      />
     </View>
   );
 }
@@ -297,7 +540,19 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 118,
+  },
+  desktopGrid: {
+    width: '100%',
+    maxWidth: 1080,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 28,
+  },
+  desktopCol: {
+    flex: 1,
+    minWidth: 0,
   },
   profileCard: {
     flexDirection: 'row',
@@ -459,5 +714,93 @@ const styles = StyleSheet.create({
   resetText: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  explorerCard: {
+    borderRadius: componentSizes.panelRadius,
+    padding: 16,
+    borderWidth: 1.2,
+    marginBottom: 20,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  explorerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 10,
+  },
+  explorerEyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+  },
+  explorerLevelTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  cabinetBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  cabinetBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  xpBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  xpTrack: {
+    flex: 1,
+    height: 7,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  xpFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  xpNumText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  achPreviewRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  achMiniChip: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 8,
+    alignItems: 'center',
+  },
+  achMiniIcon: {
+    fontSize: 18,
+    marginBottom: 3,
+  },
+  achMiniTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  achMiniStatus: {
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
   },
 });

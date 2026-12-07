@@ -20,27 +20,51 @@ class CardRepositoryImpl {
       if (res.ok) {
         const remoteCards: any[] = await res.json();
         if (Array.isArray(remoteCards) && remoteCards.length > 0) {
+          const looksLikeUrlOrPath = (val?: string | null): string | undefined => {
+            if (!val || typeof val !== 'string') return undefined;
+            if (val.startsWith('/') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('data:')) {
+              return val;
+            }
+            return undefined;
+          };
+
           const mappedCards: CardDefinition[] = remoteCards.map((rc, idx) => {
             const visual = rc.visual || {};
-            const bgUrl = resolveAssetUrl(visual.backgroundAssetId || visual.renderConfig?.backgroundUrl);
-            const subUrl = resolveAssetUrl(visual.subjectAssetId || visual.renderConfig?.subjectUrl);
-            const prevUrl = resolveAssetUrl(visual.compositePreviewAssetId || visual.thumbnailAssetId);
+            const renderCfg = visual.renderConfig || {};
+            const bgUrl = resolveAssetUrl(renderCfg.backgroundUrl || looksLikeUrlOrPath(visual.backgroundAssetId));
+            const subUrl = resolveAssetUrl(renderCfg.subjectUrl || looksLikeUrlOrPath(visual.subjectAssetId));
+            const structUrl = resolveAssetUrl(renderCfg.structureUrl || looksLikeUrlOrPath(visual.foregroundOccluderAssetId));
+            const prevUrl = resolveAssetUrl(
+              renderCfg.thumbnailUrl ||
+                looksLikeUrlOrPath(visual.thumbnailAssetId) ||
+                looksLikeUrlOrPath(visual.compositePreviewAssetId)
+            );
 
-            // 统一管理端与移动端稀有度契约
+            // 统一管理端与移动端稀有度契约 (common < advanced < rare)
             let rarityTag: 'UR' | 'SSR' | 'SR' | 'R' = 'SR';
-            let tier: 'advanced' | 'rare' | 'common' = 'rare';
+            let tier: 'advanced' | 'rare' | 'common' = 'advanced';
 
             const rawRarity = String(rc.rarity || rc.rarityTag || '').toUpperCase();
+            const metaTier = String(renderCfg.lifeSealMeta?.tier || '').toLowerCase();
             if (rawRarity === 'SECRET' || rawRarity === 'UR') {
               rarityTag = 'UR';
-              tier = 'advanced';
+              tier = 'rare';
             } else if (rawRarity === 'SUPER_RARE' || rawRarity === 'SSR') {
               rarityTag = 'SSR';
-              tier = 'advanced';
+              tier = 'rare';
             } else if (rawRarity === 'RARE' || rawRarity === 'SR') {
               rarityTag = 'SR';
-              tier = 'rare';
+              tier = 'advanced';
             } else if (rawRarity === 'NORMAL' || rawRarity === 'R' || rawRarity === 'COMMON') {
+              rarityTag = 'R';
+              tier = 'common';
+            } else if (metaTier === 'rare') {
+              rarityTag = 'SSR';
+              tier = 'rare';
+            } else if (metaTier === 'advanced') {
+              rarityTag = 'SR';
+              tier = 'advanced';
+            } else if (metaTier === 'common') {
               rarityTag = 'R';
               tier = 'common';
             }
@@ -48,6 +72,10 @@ class CardRepositoryImpl {
             const id = rc.id || `remote-card-${idx}`;
             const cardCode = rc.cardCode || `#${String(idx + 1).padStart(3, '0')}`;
             const title = rc.title || '今日生活奇遇';
+            const rawCharacterIds = Array.isArray(rc.characterIds)
+              ? rc.characterIds.filter(Boolean)
+              : undefined;
+            const ipId = rc.ipId || (rawCharacterIds && rawCharacterIds[0]) || undefined;
 
             return {
               id,
@@ -55,18 +83,30 @@ class CardRepositoryImpl {
               title,
               subtitle: rc.subtitle || rc.task?.description || '',
               seriesId: rc.seriesId || 'series-remote',
-              seriesName: rc.internalName || '城市漫游 · 生活奇遇',
+              seriesName: rc.seriesName || rc.internalName || '城市漫游 · 生活奇遇',
               quote: rc.quote || rc.flavorText || rc.description || '在琐碎日常里，打捞微小的闪光。',
               taskTitle: rc.task?.title || rc.taskTitle || rc.title || '生活微习惯',
               taskDescription: rc.task?.description || rc.taskDescription || rc.description || '放慢脚步，感知世界。',
               taskDurationMinutes: Number(rc.task?.estimatedMinutes || rc.taskDurationMinutes) || 15,
+              recordPrompt: rc.task?.recordPrompt || rc.recordPrompt || undefined,
+              resonanceHook: rc.contextMatch?.hotTopicSource || rc.task?.blessingTexts?.[0] || undefined,
+              requiresPurchase: Boolean(rc.task?.requiresPurchase),
+              requiresStrangerInteraction: Boolean(rc.task?.requiresStrangerInteraction),
               tags: Array.isArray(rc.tags) && rc.tags.length > 0 ? rc.tags : ['生活', '探索'],
-              previewImage: prevUrl ? { uri: prevUrl } : require('../../assets/cards/link_subject.png'),
+              ipId,
+              characterIds: rawCharacterIds,
+              artCategory: rc.artCategory || 'daily_event',
+              poolType: rc.poolType || 'official',
+              dimensionScores: rc.dimensionScores,
+              previewImage: prevUrl ? { uri: prevUrl } : bgUrl ? { uri: bgUrl } : require('../../assets/cards/link_subject.png'),
               backgroundImage: bgUrl ? { uri: bgUrl } : require('../../assets/cards/forest_bg.jpg'),
               subjectImage: subUrl ? { uri: subUrl } : require('../../assets/cards/link_subject.png'),
+              structureImage: structUrl ? { uri: structUrl } : undefined,
+              hasLayeredArt: Boolean(bgUrl && subUrl),
               backLiningImage: require('../../assets/packs/inner_lining_texture.png'),
               tier,
               rarityTag,
+              contextMatch: rc.contextMatch,
             };
           });
 

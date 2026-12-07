@@ -123,6 +123,30 @@ export const api = {
     });
   },
 
+  async batchImportCards(
+    cards: Record<string, any>[],
+    mode: 'skip' | 'overwrite' = 'skip'
+  ): Promise<{
+    success: boolean;
+    summary: {
+      total: number;
+      createdCount: number;
+      updatedCount: number;
+      skippedCount: number;
+      failedCount: number;
+    };
+    created: string[];
+    updated: string[];
+    skipped: string[];
+    failed: { cardCode: string; reason: string }[];
+  }> {
+    return request('/cards/batch-import', {
+      method: 'POST',
+      body: JSON.stringify({ cards, mode }),
+      timeoutMs: UPLOAD_TIMEOUT_MS,
+    });
+  },
+
   async updateCard(id: string, card: Partial<CardDefinition>): Promise<CardDefinition> {
     return request(`/cards/${id}`, {
       method: 'PUT',
@@ -307,6 +331,184 @@ export const api = {
     return request('/backup/import', {
       method: 'POST',
       body: JSON.stringify({ data }),
+    });
+  },
+
+  // AI 热点制卡工坊
+  async generateHotTopicCard(payload: {
+    topic: string;
+    moodHint?: string;
+    weatherHint?: string;
+    rarityHint?: string;
+    apiBaseUrl?: string;
+    apiKey?: string;
+    model?: string;
+  }): Promise<{
+    source: string;
+    warning?: string;
+    draft: any;
+  }> {
+    return request('/ai/generate-hottopic-card', {
+      method: 'POST',
+      timeoutMs: 25000,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // ==========================================================================
+  // 批量生卡工坊 (Batch Gemini Studio)
+  // ==========================================================================
+  async getBatchIpRefs(): Promise<{
+    ipRefsDir: string;
+    readyCount: number;
+    totalCount: number;
+    allReady: boolean;
+    missingFiles: string[];
+    apiKeyConfigured: boolean;
+    defaultImageModel: string;
+    defaultTextModel: string;
+    defaultImageSize: string;
+    defaultCandidates: number;
+    defaultConcurrency: number;
+    items: {
+      ipId: string;
+      zhName: string;
+      enName: string;
+      expectedFileName: string;
+      anchorPrompt: string;
+      ready: boolean;
+      fileName: string | null;
+      previewUrl: string | null;
+    }[];
+  }> {
+    return request('/batch/ip-refs');
+  },
+
+  async listBatchJobs(): Promise<{
+    jobs: {
+      jobId: string;
+      sourceName: string;
+      createdAt: string;
+      updatedAt: string;
+      total: number;
+      completed: number;
+      failed: number;
+      running: boolean;
+    }[];
+    importFiles: string[];
+    importsDir: string;
+  }> {
+    return request('/batch/jobs');
+  },
+
+  async parseBatchCsvFile(file: File): Promise<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+    const headers: Record<string, string> = {};
+    if (adminToken) headers['x-lifepack-admin-token'] = adminToken;
+    try {
+      const res = await fetch(`${API_BASE}/batch/parse-csv`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `CSV 解析失败: HTTP ${res.status}`);
+      }
+      return res.json();
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  },
+
+  async parseBatchImportFile(importFileName: string): Promise<any> {
+    return request('/batch/parse-csv', {
+      method: 'POST',
+      body: JSON.stringify({ importFileName }),
+    });
+  },
+
+  async updateBatchRows(jobId: string, rows: any[]): Promise<any> {
+    return request(`/batch/rows/${encodeURIComponent(jobId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ rows }),
+    });
+  },
+
+  async expandBatchPrompts(jobId: string, rowIds?: string[]): Promise<any> {
+    return request('/batch/expand-prompts', {
+      method: 'POST',
+      timeoutMs: 120000,
+      body: JSON.stringify({ jobId, rowIds }),
+    });
+  },
+
+  async startBatchGenerate(payload: {
+    jobId: string;
+    rowIds?: string[];
+    forceRegenerate?: boolean;
+    candidatesPerCard?: number;
+    imageSize?: '1K' | '2K' | '4K';
+    concurrency?: number;
+  }): Promise<{ status: string; jobId: string }> {
+    return request('/batch/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getBatchStatus(jobId: string): Promise<any> {
+    return request(`/batch/status/${encodeURIComponent(jobId)}`);
+  },
+
+  async selectBatchCandidate(
+    jobId: string,
+    cardCode: string,
+    selectedCandidateUrl: string
+  ): Promise<any> {
+    return request('/batch/select-candidate', {
+      method: 'POST',
+      body: JSON.stringify({ jobId, cardCode, selectedCandidateUrl }),
+    });
+  },
+
+  async splitBatchCardLayers(payload: {
+    jobId: string;
+    cardCode: string;
+    selectedCandidateUrl?: string;
+    imageSize?: '1K' | '2K' | '4K';
+  }): Promise<{
+    cardCode: string;
+    previewUrl: string;
+    backgroundImage: string;
+    subjectImage: string;
+    engine: string;
+  }> {
+    return request('/batch/split-layers', {
+      method: 'POST',
+      timeoutMs: 120000,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async commitBatchJob(payload: {
+    jobId: string;
+    selectedItems?: { cardCode: string; selectedCandidateUrl?: string }[];
+    mode?: 'skip' | 'overwrite';
+  }): Promise<{
+    importedCount: number;
+    skippedCount: number;
+    cardIds: string[];
+    skipped: string[];
+  }> {
+    return request('/batch/commit', {
+      method: 'POST',
+      timeoutMs: UPLOAD_TIMEOUT_MS,
+      body: JSON.stringify(payload),
     });
   },
 };

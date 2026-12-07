@@ -9,6 +9,7 @@ export interface ThreePackConfig {
   directionalLight: number;   // 主定向光 (0.2 ~ 2.5)
   exposure: number;           // 色调映射曝光 (0.5 ~ 1.8)
   pointLightStrength: number; // 边缘彩色轮廓光 (0.0 ~ 2.0)
+  metalLip: number;           // 撕裂断口银白铝箔金属拉丝光 (0.0 ~ 1.0)
 
   // 物理与形变 (Physics & Morphing)
   waistPinch: number;         // 气压释放收腰幅度 (0.0 ~ 0.15)
@@ -16,7 +17,10 @@ export interface ThreePackConfig {
   bendZ: number;              // 撕条剥离拱起高度 (0.5 ~ 3.0)
   liftY: number;              // 撕条上翘抬升量 (0.2 ~ 2.0)
   twistZ: number;             // 撕条微扭曲度 (0.0 ~ 0.3)
+  tearSnag: number;           // 撕裂边缘微锯齿毛茬感 (0.0 ~ 1.0)
   sparkEnabled: boolean;      // 金属撕裂火花 (true/false)
+  pullDepth: number;          // 鱼嘴开腔深度 (0.1 ~ 0.6)
+  pullStretchY: number;       // 前膜向下翻卷拉伸幅度 (0.2 ~ 1.0)
 
   // 视差与图层定位微调 (Parallax & Layer Positioning)
   tiltSensitivity: number;    // 3D 偏转灵敏度 (0.00 ~ 0.12, 默认 0.045 消除大角度黑线)
@@ -36,19 +40,23 @@ export const DEFAULT_THREE_PACK_CONFIG: ThreePackConfig = {
   directionalLight: 1.00,
   exposure: 1.00,
   pointLightStrength: 0.60,
+  metalLip: 0.65,
   waistPinch: 0.038,
   lipCurl: 0.15,
   bendZ: 1.55,
   liftY: 0.95,
   twistZ: 0.12,
+  tearSnag: 0.35,
   sparkEnabled: true,
+  pullDepth: 0.32,
+  pullStretchY: 0.65,
   tiltSensitivity: 0.045,
   stripOffsetY: 0.000,
   stripOffsetX: 0.000,
-  stripOverlap: 0.018,
+  stripOverlap: 0.022,
   bodyOffsetY: 0.000,
   bodyOffsetX: 0.000,
-  layerGapZ: 0.003,
+  layerGapZ: 0.000,
 };
 
 export const PACK_CONFIG_PRESETS: Record<
@@ -76,12 +84,16 @@ export const PACK_CONFIG_PRESETS: Record<
       directionalLight: 0.85,
       exposure: 0.95,
       pointLightStrength: 0.25,
+      metalLip: 0.40,
       waistPinch: 0.022,
       lipCurl: 0.10,
       bendZ: 1.30,
       liftY: 0.80,
       twistZ: 0.08,
+      tearSnag: 0.50,
       sparkEnabled: false,
+      pullDepth: 0.25,
+      pullStretchY: 0.55,
       tiltSensitivity: 0.035,
     },
   },
@@ -98,12 +110,16 @@ export const PACK_CONFIG_PRESETS: Record<
       directionalLight: 1.35,
       exposure: 1.08,
       pointLightStrength: 1.20,
+      metalLip: 0.85,
       waistPinch: 0.055,
       lipCurl: 0.20,
       bendZ: 1.80,
       liftY: 1.10,
       twistZ: 0.16,
+      tearSnag: 0.30,
       sparkEnabled: true,
+      pullDepth: 0.38,
+      pullStretchY: 0.75,
       tiltSensitivity: 0.055,
     },
   },
@@ -120,12 +136,16 @@ export const PACK_CONFIG_PRESETS: Record<
       directionalLight: 1.00,
       exposure: 1.00,
       pointLightStrength: 0.40,
+      metalLip: 0.30,
       waistPinch: 0.000,
       lipCurl: 0.06,
       bendZ: 1.25,
       liftY: 0.70,
       twistZ: 0.05,
+      tearSnag: 0.15,
       sparkEnabled: true,
+      pullDepth: 0.18,
+      pullStretchY: 0.40,
       tiltSensitivity: 0.025,
     },
   },
@@ -134,6 +154,9 @@ export const PACK_CONFIG_PRESETS: Record<
 export interface ThreePackInstance {
   setProgress: (p: number) => void;
   getProgress: () => number;
+  setSteer: (steer: number) => void;
+  setPullProgress: (pp: number) => void;
+  getPullProgress: () => number;
   setMouse: (normX: number, normY: number) => void;
   setCardProgress: (cp: number) => void;
   updateCardTexture: (url: string) => void;
@@ -228,6 +251,11 @@ export function mountThreePack(
   );
   openedTex.colorSpace = THREE.SRGBColorSpace;
 
+  const sealedTex = textureLoader.load(
+    options.sealedTextureUrl || '/packs/pack_sealed_norm.png'
+  );
+  sealedTex.colorSpace = THREE.SRGBColorSpace;
+
   // 内衬深绿花纹贴图
   const liningCanvas = document.createElement('canvas');
   liningCanvas.width = 512;
@@ -259,6 +287,8 @@ export function mountThreePack(
     uSpecularPower: { value: currentConfig.specularPower },
     uSpecularIntensity: { value: currentConfig.specularIntensity },
     uOpacity: { value: 1.0 },
+    uTearP: { value: 0.0 },
+    uMetalLip: { value: currentConfig.metalLip },
   };
 
   const createHoloMaterial = (tex: THREE.Texture, transparent = true) => {
@@ -287,6 +317,8 @@ export function mountThreePack(
         uniform float uSpecularPower;
         uniform float uSpecularIntensity;
         uniform float uOpacity;
+        uniform float uTearP;
+        uniform float uMetalLip;
         varying vec2 vUv;
         varying vec3 vNormal;
         varying vec3 vWorldPosition;
@@ -314,6 +346,18 @@ export function mountThreePack(
           rgb = mix(rgb, rgb * (0.85 + holo * 0.35) + holo * 0.08, uHoloPower);
           rgb += vec3(spec * uSpecularIntensity);
 
+          // holo.yashb.xyz 精髓：撕裂断口边缘银白金属截面拉丝光 (Torn Metal Lip Highlight)
+          if (uTearP > 0.005 && uTearP < 0.995 && uMetalLip > 0.01) {
+            float distToCrest = abs(vUv.x - uTearP);
+            if (distToCrest < 0.038) {
+              float lipIntensity = (1.0 - smoothstep(0.0, 0.038, distToCrest));
+              // 金属截面微拉丝反光噪波
+              float microGlitter = 0.85 + 0.35 * cos(vUv.y * 80.0 + uTime * 6.0);
+              vec3 metalSilver = vec3(0.96, 0.98, 1.0) * 1.85 * microGlitter;
+              rgb += metalSilver * lipIntensity * uMetalLip;
+            }
+          }
+
           gl_FragColor = vec4(rgb, texColor.a * uOpacity);
         }
       `,
@@ -334,7 +378,7 @@ export function mountThreePack(
   // ============================================================================
   // 5.1 后背板与袋内深绿内衬 (Back Shell)
   // ============================================================================
-  const backGeo = new THREE.PlaneGeometry(packW, packH, 16, 24);
+  const backGeo = new THREE.PlaneGeometry(packW, packH, 24, 48);
   const backMat = new THREE.MeshStandardMaterial({
     map: liningTex,
     roughness: 0.45,
@@ -343,45 +387,87 @@ export function mountThreePack(
     side: THREE.DoubleSide,
   });
   const backMesh = new THREE.Mesh(backGeo, backMat);
-  backMesh.position.set(0, 0, -0.12);
+  backMesh.position.set(0, 0, -0.06);
   packGroup.add(backMesh);
+  const backBasePositions = backGeo.attributes.position.array.slice();
 
   // ============================================================================
-  // 5.2 实体卡片 (Card inside pocket) - 破袋后升起并居中放大展示
+  // 5.2 实体卡片 (Card inside pocket) - 坚硬挺拔，随卡包下拉逐步褪壳显露
+  // 贴图精致呈现同心星轨、行星与璀璨八芒星全息质感 (趋近参考视频)
   // ============================================================================
   const cardW = 1.34;
   const cardH = 1.88;
   const cardGeo = new THREE.PlaneGeometry(cardW, cardH);
 
   const cardCanvas = document.createElement('canvas');
-  cardCanvas.width = 540;
-  cardCanvas.height = 720;
+  cardCanvas.width = 600;
+  cardCanvas.height = 840;
   const cctx = cardCanvas.getContext('2d')!;
-  cctx.fillStyle = '#0f172a';
-  cctx.fillRect(0, 0, 540, 720);
-  cctx.strokeStyle = '#67e8f9';
-  cctx.lineWidth = 14;
-  cctx.strokeRect(16, 16, 508, 688);
-  cctx.fillStyle = '#f8fafc';
-  cctx.font = 'bold 36px sans-serif';
-  cctx.fillText('LIFE PACK', 48, 80);
-  cctx.fillStyle = '#38bdf8';
-  cctx.font = 'bold 24px monospace';
-  cctx.fillText('LP-0007 · RARE', 48, 120);
 
-  cctx.fillStyle = '#1e293b';
-  cctx.fillRect(48, 150, 444, 480);
-  cctx.fillStyle = '#e2e8f0';
-  cctx.font = '24px sans-serif';
-  cctx.fillText('✨ 奇遇特饮 · 全息闪卡', 140, 400);
+  // 1. 底色渐变 (深邃神秘星空微光)
+  const bgGrad = cctx.createRadialGradient(300, 380, 40, 300, 420, 450);
+  bgGrad.addColorStop(0, '#fef08a');
+  bgGrad.addColorStop(0.2, '#c084fc');
+  bgGrad.addColorStop(0.5, '#60a5fa');
+  bgGrad.addColorStop(0.8, '#312e81');
+  bgGrad.addColorStop(1, '#0f172a');
+  cctx.fillStyle = bgGrad;
+  cctx.fillRect(0, 0, 600, 840);
+
+  // 2. 绘制星轨同心圆弧 (Refined Celestial Orbits)
+  cctx.save();
+  cctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  cctx.lineWidth = 3.5;
+  for (let r = 90; r < 580; r += 55) {
+    cctx.beginPath();
+    cctx.arc(300, 340, r, 0, Math.PI * 2);
+    cctx.stroke();
+  }
+  // 放射线
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+    cctx.beginPath();
+    cctx.moveTo(300, 340);
+    cctx.lineTo(300 + Math.cos(a) * 450, 340 + Math.sin(a) * 450);
+    cctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+    cctx.lineWidth = 2;
+    cctx.stroke();
+  }
+  cctx.restore();
+
+  // 3. 绘制中央行星与星芒
+  cctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  cctx.beginPath();
+  cctx.arc(220, 400, 24, 0, Math.PI * 2);
+  cctx.fill();
+  cctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  cctx.lineWidth = 4;
+  cctx.beginPath();
+  cctx.ellipse(220, 400, 46, 12, -0.35, 0, Math.PI * 2);
+  cctx.stroke();
+
+  // 4. 精美银白金属外边框 (Metallic Silver Border)
+  cctx.strokeStyle = '#e2e8f0';
+  cctx.lineWidth = 20;
+  cctx.strokeRect(10, 10, 580, 820);
+  cctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  cctx.lineWidth = 4;
+  cctx.strokeRect(22, 22, 556, 796);
+
+  // 5. 标识文字
+  cctx.fillStyle = '#ffffff';
+  cctx.font = 'bold 32px sans-serif';
+  cctx.fillText('LIFE PACK', 48, 70);
+  cctx.fillStyle = '#38bdf8';
+  cctx.font = 'bold 20px monospace';
+  cctx.fillText('LP-0007 · SECRET RARE', 48, 105);
 
   const cardTex = new THREE.CanvasTexture(cardCanvas);
   cardTex.colorSpace = THREE.SRGBColorSpace;
 
   const cardMat = new THREE.MeshStandardMaterial({
     map: cardTex,
-    roughness: 0.3,
-    metalness: 0.4,
+    roughness: 0.25,
+    metalness: 0.55,
     side: THREE.FrontSide,
   });
   const cardMesh = new THREE.Mesh(cardGeo, cardMat);
@@ -390,9 +476,34 @@ export function mountThreePack(
   rootGroup.add(cardMesh);
 
   // ============================================================================
-  // 5.3 袋身前膜 (Front Pouch Body) - 开口袋身主体
+  // 5.25 接缝防漏光全息补强底衬 (Seam Underlay Patch - 100% 杜绝黑线透出)
+  // 放置在撕条与袋口开口后方 0.001 处，采样原版密封铝箔全息纹理
+  // 即使在微距、倾角下，也绝不透出背景深色内衬
   // ============================================================================
-  const frontGeo = new THREE.PlaneGeometry(packW, packH, 32, 48);
+  const seamPatchH = 0.08;
+  const seamGeo = new THREE.PlaneGeometry(packW, seamPatchH, 24, 2);
+  const seamUvAttr = seamGeo.attributes.uv;
+  for (let i = 0; i < seamUvAttr.count; i++) {
+    const vInPatch = seamUvAttr.getY(i); // 0 (底) .. 1 (顶)
+    // 对应原版密封卡包中切口交界处的归一化 V 坐标 (撕条切口在顶部约 93.7% 高度)
+    const baseV = 0.938;
+    const vTotal = baseV + (vInPatch - 0.5) * (seamPatchH / packH);
+    seamUvAttr.setY(i, Math.max(0.0, Math.min(1.0, vTotal)));
+  }
+  seamUvAttr.needsUpdate = true;
+  const seamMat = createHoloMaterial(sealedTex, true);
+  const seamMesh = new THREE.Mesh(seamGeo, seamMat);
+  seamMesh.position.set(
+    currentConfig.bodyOffsetX,
+    stripBaseY - currentConfig.stripOverlap * 0.5,
+    0.038
+  );
+  packGroup.add(seamMesh);
+
+  // ============================================================================
+  // 5.3 袋身前膜 (Front Pouch Body) - 开口袋身主体 (细分网格支持鱼嘴开腔与金属折痕)
+  // ============================================================================
+  const frontGeo = new THREE.PlaneGeometry(packW, packH, 36, 64);
   const frontMat = createHoloMaterial(openedTex, true);
   const frontMesh = new THREE.Mesh(frontGeo, frontMat);
   frontMesh.position.set(currentConfig.bodyOffsetX, currentConfig.bodyOffsetY, 0.04);
@@ -445,21 +556,32 @@ export function mountThreePack(
   // ============================================================================
   let currentProgress = 0;
   let targetProgress = 0;
+  let currentPullProgress = 0;
+  let targetPullProgress = 0;
   let currentCardProgress = 0;
   let targetCardProgress = 0;
+  let currentSteer = 0;
+  let targetSteer = 0;
   let mouse = new THREE.Vector2(0, 0);
 
   function updateMeshes() {
     // 平滑进度缓动
     currentProgress += (targetProgress - currentProgress) * 0.16;
+    currentPullProgress += (targetPullProgress - currentPullProgress) * 0.15;
     currentCardProgress += (targetCardProgress - currentCardProgress) * 0.12;
+    currentSteer += (targetSteer - currentSteer) * 0.18;
+
     const p = Math.min(1.0, Math.max(0.0, currentProgress));
+    const pp = Math.min(1.0, Math.max(0.0, currentPullProgress));
     const cp = Math.min(1.0, Math.max(0.0, currentCardProgress));
+
+    uniforms.uTearP.value = p;
+    uniforms.uMetalLip.value = currentConfig.metalLip;
 
     const sPos = calcStripPos();
 
     // ------------------------------------------------------------------------
-    // 6.1 撕条顶点连续弯折 (细分网格贝塞尔受力曲线)
+    // 6.1 撕条顶点连续弯折 (细分网格贝塞尔受力曲线 + 动态舵向 Steering + 微锯齿断口 Snag)
     // ------------------------------------------------------------------------
     const stripPos = stripGeo.attributes.position.array as Float32Array;
     const tearX = -packW * 0.5 + p * packW;
@@ -482,115 +604,189 @@ export function mountThreePack(
         const t = Math.min(1.0, dist / Math.max(0.001, p));
 
         const bendZ = dist * currentConfig.bendZ * (1.0 + 0.5 * Math.sin(t * Math.PI));
-        const liftY = dist * currentConfig.liftY * (1.0 + 0.3 * t);
+        // holo.yashb.xyz 精髓：动态舵向 (Dynamic Steering) - 手指斜向拖拽拉动已剥离薄膜上下偏转
+        const steerInfluence = currentSteer * dist * 0.42;
+        const liftY = dist * currentConfig.liftY * (1.0 + 0.3 * t) + steerInfluence;
         const shiftX = dist * 0.14;
         const twistZ = (by / stripH) * currentConfig.twistZ * Math.sin(t * Math.PI);
 
-        stripPos[i] = bx + shiftX;
-        stripPos[i + 1] = by + liftY;
+        // 撕裂断口微锯齿毛茬感 (Micro-sawtooth Jagged Crest Wander)
+        let snagOffsetY = 0;
+        let snagOffsetX = 0;
+        if (currentConfig.tearSnag > 0.01) {
+          const snagDist = Math.abs(u - p);
+          if (snagDist < 0.08) {
+            const snagWeight = 1.0 - snagDist / 0.08;
+            const snagWave = Math.sin(bx * 75.0 + by * 35.0);
+            snagOffsetY = snagWave * 0.0065 * currentConfig.tearSnag * snagWeight;
+            snagOffsetX = Math.cos(bx * 60.0) * 0.0035 * currentConfig.tearSnag * snagWeight;
+          }
+        }
+
+        stripPos[i] = bx + shiftX + snagOffsetX;
+        stripPos[i + 1] = by + liftY + snagOffsetY;
         stripPos[i + 2] = bz + bendZ + twistZ;
       }
     }
     stripGeo.attributes.position.needsUpdate = true;
     stripGeo.computeVertexNormals();
 
-    // 当完全撕开时，撕条逐渐飞离或隐去
+    // 当完全撕开时，撕条自然向后弯卷立在卡顶后方 (趋近参考视频，不生硬飞离)
     if (p > 0.94) {
-      const flyFactor = (p - 0.94) / 0.06;
-      stripMesh.position.x = sPos.x + flyFactor * 1.8;
-      stripMesh.position.y = sPos.y + flyFactor * 0.9;
-      stripMesh.rotation.z = flyFactor * 0.5;
-      stripMat.opacity = Math.max(0.0, (1.0 - flyFactor) * uniforms.uOpacity.value);
+      const settleP = (p - 0.94) / 0.06;
+      // 撕条向后上方弯折拱起，随向下拉扯 pp 逐渐伏倒在卡片后方
+      stripMesh.position.x = sPos.x + settleP * 0.25;
+      stripMesh.position.y = sPos.y + settleP * 0.15 - pp * 0.8;
+      stripMesh.position.z = sPos.z - settleP * 0.08 - pp * 0.15;
+      stripMesh.rotation.z = settleP * 0.18;
+      stripMesh.rotation.x = -settleP * 0.5 - pp * 0.6;
+      stripMat.opacity = Math.max(0.0, (1.0 - pp * 0.9) * uniforms.uOpacity.value);
     } else {
       stripMesh.position.set(sPos.x, sPos.y, sPos.z);
-      stripMesh.rotation.z = 0;
+      stripMesh.rotation.set(0, 0, 0);
       stripMat.opacity = uniforms.uOpacity.value;
     }
 
-    // 撕裂金属火花光点
+    // 接缝防漏光全息补强底衬：撕开完成后随着撕裂点同步淡出，未撕开处 100% 遮蔽缝隙
+    if (p > 0.92) {
+      const seamFade = Math.max(0.0, (1.0 - (p - 0.92) / 0.08) * (1.0 - pp));
+      seamMat.opacity = seamFade * uniforms.uOpacity.value;
+    } else {
+      seamMat.opacity = (1.0 - pp * 0.8) * uniforms.uOpacity.value;
+    }
+
+    // 撕裂金属火花光点 (跟随撕裂锋面与舵向倾角)
     if (currentConfig.sparkEnabled && p > 0.02 && p < 0.96) {
-      sparkMesh.position.set(tearX + sPos.x, sPos.y, 0.12);
-      sparkMat.opacity = 0.9 * uniforms.uOpacity.value;
-      sparkMesh.scale.setScalar(1.0 + Math.sin(uniforms.uTime.value * 20.0) * 0.3);
+      sparkMesh.position.set(tearX + sPos.x, sPos.y + currentSteer * 0.08, 0.12);
+      sparkMat.opacity = 0.95 * uniforms.uOpacity.value;
+      sparkMesh.scale.setScalar(1.0 + Math.sin(uniforms.uTime.value * 22.0) * 0.35);
     } else {
       sparkMat.opacity = 0;
     }
 
     // ------------------------------------------------------------------------
-    // 6.2 袋身收腰与前唇外翻 (Hourglass Waist Pinch & Front Lip Curl)
+    // 6.2 袋身前膜与后背板物理形变：
+    // 严格按照真实视频模拟：铝箔在坚硬卡片支撑下，被向下强烈挤压、手风琴折叠堆叠
+    // (Foil Accordion Compression & Origami Diamond Buckling Crumple)
     // ------------------------------------------------------------------------
     const frontPos = frontGeo.attributes.position.array as Float32Array;
+    const backPos = backGeo.attributes.position.array as Float32Array;
+    const topY = packH * 0.5;
+
+    // 前膜高真实度物理压缩与折痕
     for (let i = 0; i < frontPos.length; i += 3) {
       const bx = frontBasePositions[i];
       const by = frontBasePositions[i + 1];
       const bz = frontBasePositions[i + 2];
 
-      const v = (by + packH * 0.5) / packH; // 0 (底) .. 1 (顶)
+      const v = (by + topY) / packH; // 0 (底) .. 1 (顶)
+      const normX = bx / (packW * 0.5); // -1 .. +1
 
-      // 1. 袋身侧边收腰 (气压释放微凹折，使用配置参数控制)
+      // 1. 撕裂阶段基础微弹性：气压释放侧腰微凹折与自然微膨
       const pinchFactor = Math.sin(v * Math.PI) * currentConfig.waistPinch * p;
-      const nx = bx * (1.0 - pinchFactor);
+      const puffZ = Math.sin(v * Math.PI) * 0.038;
 
-      // 2. 撕开后，袋口顶唇向前轻微翻开 (Top Lip Curl)
+      // 撕裂后、未下拉时顶唇的自然微松弛外翻
       const isTopLip = Math.max(0.0, (v - 0.82) / 0.18);
-      const curlZ = Math.pow(isTopLip, 2.0) * currentConfig.lipCurl * p;
-      const curlY = -Math.pow(isTopLip, 2.0) * (currentConfig.lipCurl * 0.35) * p;
+      const naturalCurlZ = Math.pow(isTopLip, 2.0) * currentConfig.lipCurl * p * (1.0 - pp);
+      const naturalCurlY = -Math.pow(isTopLip, 2.0) * (currentConfig.lipCurl * 0.35) * p * (1.0 - pp);
 
-      // 3. 基础自然微膨度
-      const puffZ = Math.sin(v * Math.PI) * 0.04;
+      // 2. 纵向手风琴压缩堆叠 (Accordion Vertical Compression)
+      // 随着手指向下拉扯 pp 增加，顶部被压低至原高约 30%，薄膜向下堆叠折聚
+      const compressRate = pp * 0.74; // 压缩至约 26% 高度
+      const compY = -topY + (by + topY) * (1.0 - compressRate);
+
+      // 3. 袋口非对称 V 领深度下塌 (Asymmetrical V-Sag)
+      // 对应视频中撕口处深陷、中央大幅下折露出卡片的折领形态
+      const sagWeight = Math.pow(v, 1.6);
+      const asymmetricalV = 1.0 - 0.28 * normX - 0.32 * normX * normX;
+      const vSagY = -pp * 0.45 * sagWeight * Math.max(0.0, asymmetricalV);
+
+      // 4. 铝箔多面体金属折痕 (Origami Diamond Buckling & Pleat Waves)
+      // 真实金属铝箔在纵向挤压时自发产生的斜向菱形抗折力波浪与横向多层堆叠褶皱
+      const waveFreq = 16.0 + pp * 14.0;
+      const accordionPleat = Math.sin(v * waveFreq) * 0.085;
+      const diagCrease1 = Math.sin((bx * 5.2 + v * 15.0) * 1.15) * 0.075;
+      const diagCrease2 = Math.cos((bx * 5.8 - v * 13.5) * 1.10) * 0.065;
+      const crumpleWave = (accordionPleat + diagCrease1 + diagCrease2) * Math.sin(v * Math.PI);
+      const crumpleZ = pp * crumpleWave * currentConfig.pullStretchY;
+
+      // 5. 前拱厚度与卡片防护空间 (Forward Pocket Bulge)
+      // 卡片位于袋内，前膜挤压时只能向前翻卷拱出，形成极具厚度感的折叠团
+      const forwardBulge = pp * currentConfig.pullDepth * 0.85 * Math.sin(v * 0.9 * Math.PI) * Math.max(0.0, Math.cos(normX * 1.2));
+
+      // 6. 两侧边缘折纸锯齿起伏 (Lateral Origami Flare)
+      const edgeFlare = pp * 0.09 * Math.sin(v * 18.0) * Math.sign(bx);
+
+      const nx = bx * (1.0 - pinchFactor) + edgeFlare;
+      const ny = by * (1.0 - pp) + (compY + vSagY) * pp + naturalCurlY;
+      const nz = bz + puffZ + naturalCurlZ + (crumpleZ + forwardBulge);
 
       frontPos[i] = nx;
-      frontPos[i + 1] = by + curlY;
-      frontPos[i + 2] = bz + curlZ + puffZ;
+      frontPos[i + 1] = ny;
+      frontPos[i + 2] = nz;
     }
     frontGeo.attributes.position.needsUpdate = true;
     frontGeo.computeVertexNormals();
 
+    // 后背板同步向后下方压缩堆叠，露出卡片上半身
+    for (let i = 0; i < backPos.length; i += 3) {
+      const by = backBasePositions[i + 1];
+      const v = (by + topY) / packH;
+      const compY = -topY + (by + topY) * (1.0 - pp * 0.72);
+      backPos[i + 1] = by * (1.0 - pp) + compY * pp;
+      // 底部微拱
+      backPos[i + 2] = backBasePositions[i + 2] - pp * 0.04 * Math.sin(v * Math.PI);
+    }
+    backGeo.attributes.position.needsUpdate = true;
+    backGeo.computeVertexNormals();
+
     // ------------------------------------------------------------------------
-    // 6.3 卡片破袋升起并居中，同时卡包向下滑落退出视口 (Center Stage Drop Out)
+    // 6.3 卡片破袋升起并居中 (随着卡包褪下，卡片稳稳展露并高光悬浮)
     // ------------------------------------------------------------------------
     if (cp <= 0.001) {
-      // 待机状态：卡包归位，卡片静置在袋腹深处
+      // 下拉阶段：卡包在中央压缩堆叠，卡片在袋内稳健挺立并随着褪壳自然露出
       packGroup.position.set(0, 0, 0);
       packGroup.scale.set(1, 1, 1);
       uniforms.uOpacity.value = 1.0;
       backMat.opacity = 1.0;
 
-      cardMesh.position.set(0, cardBaseY, -0.04);
+      // 随卡包向下褪去，卡片适度微幅向上舒展 (0.15 单位) 呈现脱壳而出的立卡仪式感
+      const revealCardY = cardBaseY + pp * 0.16;
+      cardMesh.position.set(0, revealCardY, -0.02);
       cardMesh.scale.set(1.0, 1.0, 1.0);
       cardMesh.rotation.set(0, 0, 0);
     } else {
-      // 1. 卡包平滑向下滑落移出视口 (Pack Slide Down Exit)
-      // 在 cp >= 0.15 之后，卡包随着重力平滑加速下沉移出视口
-      const dropT = Math.min(1.0, Math.max(0.0, (cp - 0.15) / 0.85));
-      const dropY = -Math.pow(dropT, 1.6) * 4.2;
+      // 卡片完全破袋升起并居中放大，卡包已压瘪成为底部闪光底托并随重力下沉淡出
+      const dropT = Math.min(1.0, Math.max(0.0, cp));
+      const dropY = -Math.pow(dropT, 1.5) * 3.8;
       packGroup.position.y = dropY;
-      packGroup.position.z = -dropT * 0.3;
+      packGroup.position.z = -dropT * 0.25;
 
-      const fadeOpacity = Math.max(0.0, 1.0 - Math.pow(dropT, 1.6));
+      const fadeOpacity = Math.max(0.0, 1.0 - Math.pow(dropT, 1.8));
       uniforms.uOpacity.value = fadeOpacity;
       backMat.opacity = fadeOpacity;
 
-      // 2. 卡片顺势破袋升起，并精准移动到屏幕正中央 (Center Stage Display)
-      let targetCardY = cardBaseY;
-      let targetCardZ = -0.04;
+      // 卡片顺势平滑移动至屏幕正中央
+      let targetCardY = cardBaseY + 0.16;
+      let targetCardZ = -0.02;
       let targetScale = 1.0;
 
-      if (cp <= 0.4) {
-        const t1 = cp / 0.4;
-        targetCardY = THREE.MathUtils.lerp(cardBaseY, 0.35, t1);
-        targetCardZ = THREE.MathUtils.lerp(-0.04, 0.15, Math.pow(t1, 1.3));
+      if (cp <= 0.45) {
+        const t1 = cp / 0.45;
+        targetCardY = THREE.MathUtils.lerp(cardBaseY + 0.16, 0.32, t1);
+        targetCardZ = THREE.MathUtils.lerp(-0.02, 0.18, Math.pow(t1, 1.2));
         targetScale = 1.0;
       } else {
-        const t2 = (cp - 0.4) / 0.6;
-        targetCardY = THREE.MathUtils.lerp(0.35, 0.0, t2);
-        targetCardZ = THREE.MathUtils.lerp(0.15, 0.45, t2);
+        const t2 = (cp - 0.45) / 0.55;
+        targetCardY = THREE.MathUtils.lerp(0.32, 0.0, t2);
+        targetCardZ = THREE.MathUtils.lerp(0.18, 0.45, t2);
         targetScale = THREE.MathUtils.lerp(1.0, 1.25, t2);
       }
 
       cardMesh.scale.set(targetScale, targetScale, 1.0);
 
-      // 完全居中后，提供非常精致的微幅悬浮浮动
+      // 完全居中后微幅精致悬浮浮动
       if (cp >= 0.98) {
         const floatY = Math.sin(uniforms.uTime.value * 2.2) * 0.035;
         const floatRot = Math.sin(uniforms.uTime.value * 1.6) * 0.025;
@@ -651,6 +847,13 @@ export function mountThreePack(
       options.onTearProgress?.(targetProgress);
     },
     getProgress: () => currentProgress,
+    setSteer: (steer: number) => {
+      targetSteer = Math.max(-0.55, Math.min(0.55, steer));
+    },
+    setPullProgress: (pp: number) => {
+      targetPullProgress = Math.min(1.0, Math.max(0.0, pp));
+    },
+    getPullProgress: () => currentPullProgress,
     setMouse: (normX: number, normY: number) => {
       mouse.set(normX, normY);
       uniforms.uMouse.value.set(normX, normY);
@@ -676,6 +879,9 @@ export function mountThreePack(
       if (newCfg.specularIntensity !== undefined) {
         uniforms.uSpecularIntensity.value = newCfg.specularIntensity;
       }
+      if (newCfg.metalLip !== undefined) {
+        uniforms.uMetalLip.value = newCfg.metalLip;
+      }
       if (newCfg.ambientLight !== undefined) {
         ambientLight.intensity = newCfg.ambientLight;
       }
@@ -691,6 +897,11 @@ export function mountThreePack(
       }
       if (newCfg.bodyOffsetX !== undefined || newCfg.bodyOffsetY !== undefined) {
         frontMesh.position.set(currentConfig.bodyOffsetX, currentConfig.bodyOffsetY, 0.04);
+        seamMesh.position.set(
+          currentConfig.bodyOffsetX,
+          stripBaseY - currentConfig.stripOverlap * 0.5,
+          0.038
+        );
       }
       if (
         newCfg.stripOffsetX !== undefined ||
@@ -700,15 +911,25 @@ export function mountThreePack(
       ) {
         const sp = calcStripPos();
         stripMesh.position.set(sp.x, sp.y, sp.z);
+        seamMesh.position.set(
+          currentConfig.bodyOffsetX,
+          stripBaseY - currentConfig.stripOverlap * 0.5,
+          0.038
+        );
       }
     },
     getConfig: () => ({ ...currentConfig }),
     recenter: () => {
       mouse.set(0, 0);
       uniforms.uMouse.value.set(0, 0);
+      uniforms.uTearP.value = 0;
+      targetSteer = 0;
+      currentSteer = 0;
       rootGroup.rotation.set(0, 0, 0);
       packGroup.position.set(0, 0, 0);
       packGroup.scale.set(1, 1, 1);
+      targetPullProgress = 0;
+      currentPullProgress = 0;
       uniforms.uOpacity.value = 1.0;
       backMat.opacity = 1.0;
       cardMesh.position.set(0, cardBaseY, -0.04);
@@ -722,10 +943,12 @@ export function mountThreePack(
       backGeo.dispose();
       frontGeo.dispose();
       stripGeo.dispose();
+      seamGeo.dispose();
       cardGeo.dispose();
       sparkGeo.dispose();
       frontMat.dispose();
       stripMat.dispose();
+      seamMat.dispose();
       backMat.dispose();
       cardMat.dispose();
       sparkMat.dispose();

@@ -283,6 +283,47 @@ export function drawCategoryVectorIcon(
       break;
     }
 
+    case 'lock': {
+      // 几何星芒封印锁 (Padlock with Star Core)
+      ctx.lineWidth = 3.2;
+      // 锁环 (Shackle)
+      ctx.beginPath();
+      ctx.arc(0, -5.5, 7.5, Math.PI, 0, false);
+      ctx.lineTo(7.5, 1.5);
+      ctx.moveTo(-7.5, -5.5);
+      ctx.lineTo(-7.5, 1.5);
+      ctx.stroke();
+
+      // 锁体圆角矩形
+      const bx = -12;
+      const by = 0.5;
+      const bw = 24;
+      const bh = 16.5;
+      const br = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(bx + br, by);
+      ctx.arcTo(bx + bw, by, bx + bw, by + bh, br);
+      ctx.arcTo(bx + bw, by + bh, bx, by + bh, br);
+      ctx.arcTo(bx, by + bh, bx, by, br);
+      ctx.arcTo(bx, by, bx + bw, by, br);
+      ctx.closePath();
+      ctx.fill();
+
+      // 锁芯内凹四角星芒孔
+      ctx.fillStyle = color === '#ffffff' ? '#0f172a' : '#ffffff';
+      const ky = 8.6;
+      const kr = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(0, ky - kr);
+      ctx.quadraticCurveTo(0, ky, kr, ky);
+      ctx.quadraticCurveTo(0, ky, 0, ky + kr);
+      ctx.quadraticCurveTo(0, ky, -kr, ky);
+      ctx.quadraticCurveTo(0, ky, 0, ky - kr);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+
     case 'sparkle':
     default: {
       ctx.beginPath();
@@ -561,83 +602,132 @@ export async function renderLifeSealUiLayer(
   }
 
   // ============================================================================
-  // 4. 中央：封印纹样 (LIFE SEAL 星芒罗盘与棱镜几何徽记)
-  // 需求 4：解封过后的卡片直接隐藏中央封印纹样，仅在封印状态且 showSealCrest 为 true 时显示
+  // 4. 中央：偏冷霜白封印徽记 (中心星芒锁芯 + 双环霜纹结界 + 待解封胶囊标识)
+  // 仅在封印状态且 showSealCrest 为 true 时显示，解封后完全隐藏
   // ============================================================================
   if (meta.showSealCrest && meta.sectorState === 'sealed') {
     const cx = width * 0.5;
-    const cy = height * 0.375;
-    const r = 86 * s;
+    const cy = height * 0.36;
+    const r = 104 * s;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(103, 232, 249, 0.6)';
-    ctx.shadowBlur = 14 * s;
 
-    // 外层纤细几何圆环
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
-    ctx.lineWidth = 2.2 * s;
+    // 4.1 极细霜白结界斜向/水平丝线（营造封印封条氛围）
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.30)';
+    ctx.lineWidth = 1.8 * s;
+    ctx.beginPath();
+    ctx.moveTo(cx - 280 * s, cy);
+    ctx.lineTo(cx - r * 1.32, cy);
+    ctx.moveTo(cx + r * 1.32, cy);
+    ctx.lineTo(cx + 280 * s, cy);
+    ctx.stroke();
+
+    // 4.2 霜白磨砂玻璃徽章底托（半透深冰蓝底 + 霜白微光外环，确保在任何原画上都清晰可读）
+    const discGrad = ctx.createRadialGradient(cx, cy - 18 * s, 10 * s, cx, cy, r * 1.15);
+    discGrad.addColorStop(0, 'rgba(30, 41, 59, 0.62)');
+    discGrad.addColorStop(0.7, 'rgba(15, 23, 42, 0.56)');
+    discGrad.addColorStop(1, 'rgba(148, 163, 184, 0.16)');
+    ctx.fillStyle = discGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4.3 双层冰霜几何封印环 + 四向刻度
+    ctx.shadowColor = 'rgba(186, 230, 253, 0.72)';
+    ctx.shadowBlur = 18 * s;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.88)';
+    ctx.lineWidth = 2.8 * s;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 内部菱形连线
-    ctx.strokeStyle = 'rgba(165, 243, 252, 0.45)';
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+    ctx.lineWidth = 1.6 * s;
+    ctx.setLineDash([8 * s, 8 * s]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 内层菱形星盘框
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.50)';
     ctx.lineWidth = 1.6 * s;
     ctx.beginPath();
-    ctx.moveTo(cx, cy - r * 1.35);
-    ctx.lineTo(cx + r * 0.85, cy);
-    ctx.lineTo(cx, cy + r * 1.35);
-    ctx.lineTo(cx - r * 0.85, cy);
+    ctx.moveTo(cx, cy - r * 1.38);
+    ctx.lineTo(cx + r * 0.92, cy);
+    ctx.lineTo(cx, cy + r * 1.38);
+    ctx.lineTo(cx - r * 0.92, cy);
     ctx.closePath();
     ctx.stroke();
 
-    // 左右延伸水平细线
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
-    ctx.lineWidth = 2 * s;
-    ctx.beginPath();
-    ctx.moveTo(cx - 235 * s, cy);
-    ctx.lineTo(cx - 125 * s, cy);
-    ctx.moveTo(cx + 125 * s, cy);
-    ctx.lineTo(cx + 235 * s, cy);
-    ctx.stroke();
-
-    // 上下棱镜长芒针 (复刻图 1 中央彩色折光棱镜针)
-    const needleGrad = ctx.createLinearGradient(cx, cy - 135 * s, cx, cy + 135 * s);
-    needleGrad.addColorStop(0, '#67e8f9');
-    needleGrad.addColorStop(0.4, '#ffffff');
-    needleGrad.addColorStop(0.6, '#c084fc');
-    needleGrad.addColorStop(1, '#38bdf8');
+    // 4.4 上下左右冰霜星芒折光长针（中心星芒背光）
+    const needleGrad = ctx.createLinearGradient(cx, cy - 150 * s, cx, cy + 150 * s);
+    needleGrad.addColorStop(0, '#bae6fd');
+    needleGrad.addColorStop(0.5, '#ffffff');
+    needleGrad.addColorStop(1, '#93c5fd');
+    ctx.fillStyle = needleGrad;
 
     // 上芒针
-    ctx.fillStyle = needleGrad;
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 142 * s);
-    ctx.lineTo(cx + 11 * s, cy - 28 * s);
-    ctx.lineTo(cx, cy - 18 * s);
-    ctx.lineTo(cx - 11 * s, cy - 28 * s);
+    ctx.moveTo(cx, cy - 154 * s);
+    ctx.lineTo(cx + 10 * s, cy - r * 0.72);
+    ctx.lineTo(cx, cy - r * 0.58);
+    ctx.lineTo(cx - 10 * s, cy - r * 0.72);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5 * s;
-    ctx.stroke();
 
     // 下芒针
     ctx.beginPath();
-    ctx.moveTo(cx, cy + 142 * s);
-    ctx.lineTo(cx + 11 * s, cy + 28 * s);
-    ctx.lineTo(cx, cy + 18 * s);
-    ctx.lineTo(cx - 11 * s, cy + 28 * s);
+    ctx.moveTo(cx, cy + 154 * s);
+    ctx.lineTo(cx + 10 * s, cy + r * 0.72);
+    ctx.lineTo(cx, cy + r * 0.58);
+    ctx.lineTo(cx - 10 * s, cy + r * 0.72);
     ctx.closePath();
     ctx.fill();
+
+    // 左右小星尖
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dir * 136 * s, cy);
+      ctx.lineTo(cx + dir * (r * 0.92), cy - 7 * s);
+      ctx.lineTo(cx + dir * (r * 0.78), cy);
+      ctx.lineTo(cx + dir * (r * 0.92), cy + 7 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4.5 核心主体：中心星芒锁芯 (Star-Core Frost Padlock)
+    ctx.save();
+    ctx.shadowColor = 'rgba(224, 242, 254, 0.9)';
+    ctx.shadowBlur = 16 * s;
+    drawCategoryVectorIcon(ctx, 'lock', cx, cy - 4 * s, 96 * s, '#ffffff');
+    ctx.restore();
+
+    // 4.6 底部霜白磨砂「LIFE SEAL · 待解封」胶囊铭牌
+    const badgeW = 296 * s;
+    const badgeH = 50 * s;
+    const badgeX = cx - badgeW / 2;
+    const badgeY = cy + r + 26 * s;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.68)';
+    ctx.shadowBlur = 14 * s;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
+    roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.78)';
+    ctx.lineWidth = 2.0 * s;
     ctx.stroke();
 
-    // 中央 LIFE SEAL 英文标识
-    ctx.font = `600 ${Math.round(28 * s)}px "Cinzel", "Plus Jakarta Sans", sans-serif`;
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+    ctx.font = `700 ${Math.round(23 * s)}px "Plus Jakarta Sans", "PingFang SC", sans-serif`;
+    ctx.fillStyle = '#f0f9ff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const spacedTitle = (meta.sealTitle || 'LIFE SEAL').split('').join(' ');
-    ctx.fillText(spacedTitle, cx, cy);
+    const sealBadgeText = `${(meta.sealTitle || 'LIFE SEAL').trim()} · 待解封`;
+    ctx.fillText(sealBadgeText, cx, badgeY + badgeH / 2 + 1 * s);
+    ctx.restore();
+
     ctx.restore();
   }
 
@@ -799,28 +889,28 @@ export async function renderLifeSealUiLayer(
     // 根据卡片等级与当前状态（需求 2：仅保留「已封印」与「已兑现」）相得益彰地配置渐变底色
     const getSectorColors = (): [string, string, string] => {
       if (meta.tier === 'common') {
-        // 普通级 (银灰色基底)
+        // 普通级 (清透珠光银)
         switch (meta.sectorState) {
           case 'sealed':
-            return ['rgba(30, 41, 59, 0.95)', 'rgba(15, 23, 42, 0.95)', 'rgba(71, 85, 105, 0.9)'];
+            return ['rgba(100, 116, 139, 0.82)', 'rgba(71, 85, 105, 0.85)', 'rgba(148, 163, 184, 0.82)'];
           case 'redeemed':
           default:
             return ['rgba(148, 163, 184, 0.95)', 'rgba(52, 211, 153, 0.88)', 'rgba(241, 245, 249, 0.95)'];
         }
       } else if (meta.tier === 'advanced') {
-        // 高级 (金色基底)
+        // 高级 (鎏金香槟琉璃)
         switch (meta.sectorState) {
           case 'sealed':
-            return ['rgba(69, 26, 3, 0.95)', 'rgba(120, 53, 15, 0.92)', 'rgba(30, 20, 10, 0.95)'];
+            return ['rgba(180, 83, 9, 0.84)', 'rgba(217, 119, 6, 0.82)', 'rgba(120, 53, 15, 0.88)'];
           case 'redeemed':
           default:
             return ['rgba(245, 158, 11, 0.95)', 'rgba(16, 185, 129, 0.88)', 'rgba(254, 240, 138, 0.95)'];
         }
       } else {
-        // 稀有级 (珍珠蓝基底 - 图 1 标志性配色)
+        // 稀有级 (通透星海珍珠蓝渐变，摒弃沉重黑底，保留星光通透感)
         switch (meta.sectorState) {
           case 'sealed':
-            return ['rgba(30, 27, 75, 0.95)', 'rgba(15, 23, 42, 0.95)', 'rgba(67, 56, 202, 0.9)'];
+            return ['rgba(79, 70, 229, 0.80)', 'rgba(37, 99, 235, 0.78)', 'rgba(14, 165, 233, 0.82)'];
           case 'redeemed':
           default:
             return ['rgba(52, 211, 153, 0.9)', 'rgba(6, 182, 212, 0.88)', 'rgba(59, 130, 246, 0.9)'];
@@ -873,7 +963,7 @@ export async function renderLifeSealUiLayer(
     const btnCenterY = sectorOriginY - sectorR * 0.34;
 
     const btnIconType: CardAttributeCategory | TagIconType =
-      meta.sectorState === 'redeemed' ? 'sparkle' : 'night';
+      meta.sectorState === 'redeemed' ? 'sparkle' : 'lock';
 
     drawCategoryVectorIcon(ctx, btnIconType, btnCenterX, btnCenterY - 26 * s, 68 * s, '#ffffff');
 
