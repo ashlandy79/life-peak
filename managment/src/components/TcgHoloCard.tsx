@@ -115,6 +115,12 @@ export const TcgHoloCard: React.FC<TcgHoloCardProps> = ({
   }, [assets.background]);
 
   useEffect(() => {
+    if (instanceRef.current) {
+      instanceRef.current.updateLayerTexture('midground', assets.midground || '');
+    }
+  }, [assets.midground]);
+
+  useEffect(() => {
     if (instanceRef.current && assets.ui) {
       instanceRef.current.updateLayerTexture('ui', assets.ui);
     }

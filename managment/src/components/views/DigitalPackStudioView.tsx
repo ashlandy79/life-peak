@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Copy,
   Maximize2,
+  ArrowRight,
 } from 'lucide-react';
 import type {
   CardDefinition,
@@ -41,16 +42,22 @@ interface DigitalPackStudioViewProps {
   packs: DigitalPackDefinition[];
   cards: CardDefinition[];
   seriesList: ContentSeries[];
+  activeCardId?: string | null;
+  activeCardNeeds3d?: boolean;
   onRefresh: () => void;
   onOpenCardStudio: (cardId: string) => void;
+  onProceedToShowcase?: (packId: string) => Promise<void> | void;
 }
 
 export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
   packs,
   cards,
   seriesList,
+  activeCardId,
+  activeCardNeeds3d = false,
   onRefresh,
   onOpenCardStudio,
+  onProceedToShowcase,
 }) => {
   const [selectedPack, setSelectedPack] = useState<DigitalPackDefinition | null>(
     packs[0] || null
@@ -348,15 +355,34 @@ export const DigitalPackStudioView: React.FC<DigitalPackStudioViewProps> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleExportPackZip}
-                  className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5 border border-neutral-700 transition-colors cursor-pointer"
-                  title="导出卡包资产包"
-                >
-                  <Download className="w-3.5 h-3.5 text-blue-400" />
-                  导出 ZIP
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportPackZip}
+                    className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5 border border-neutral-700 transition-colors cursor-pointer"
+                    title="导出卡包资产包"
+                  >
+                    <Download className="w-3.5 h-3.5 text-blue-400" />
+                    导出 ZIP
+                  </button>
+                  {onProceedToShowcase && selectedPack && (
+                    <button
+                      type="button"
+                      onClick={() => void onProceedToShowcase(selectedPack.id)}
+                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-neutral-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer"
+                      title="确保当前卡片已入包并进入完整成品展示"
+                    >
+                      <span>
+                        {activeCardId
+                          ? activeCardNeeds3d
+                            ? '套用此卡包 · 进 03 3D模板'
+                            : '套用此卡包 · 直达完整展示'
+                          : '进入完整展示'}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* 模式 A: 3D 撕包真实交互 */}

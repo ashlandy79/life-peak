@@ -7,10 +7,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { CardDefinition, DigitalPackDefinition } from '../core/lifepackTypes';
-import type { TcgCardAssets, TcgHoloParameters } from '../core/types';
-import { DEFAULT_TCG_PARAMETERS } from '../core/parameters';
-import { generateSampleCardBundleAsync } from '../utils/sampleAssets';
+import type {
+  CardDefinition,
+  CardTemplate,
+  DigitalPackDefinition,
+} from '../core/lifepackTypes';
+import type { ExtendedTcgCardHandle } from '../core/tcgHoloRenderer';
+import { useResolvedCardPreview } from '../hooks/useResolvedCardPreview';
 import { TcgHoloCard } from './TcgHoloCard';
 import { PackAudioEngine } from '../core/packAudioEngine';
 import { ART_SPARKLE } from '../core/sparkleArt';
@@ -21,11 +24,26 @@ import {
 } from '../core/packRarityPresets';
 import './DigitalPackOpeningStage.css';
 
+export interface PackStageActions {
+  triggerDemo: () => void;
+  resetPack: () => void;
+  toggleMute: () => boolean;
+}
+
 export interface DigitalPackOpeningStageProps {
   pack?: DigitalPackDefinition | null;
   linkedCards?: CardDefinition[];
+  templates?: CardTemplate[];
   config?: any;
   rarityOverride?: PackRarityTier;
+  seamlessShowcase?: boolean;
+  cardSealed?: boolean;
+  onCardReady?: (handle: ExtendedTcgCardHandle) => void;
+  onCardPresented?: () => void;
+  onCardUnseal?: () => void;
+  onCardUnsealComplete?: () => void;
+  onPackReset?: () => void;
+  onStageActionsReady?: (actions: PackStageActions) => void;
   onOpenCard?: (card: CardDefinition) => void;
   className?: string;
 }
@@ -158,12 +176,21 @@ const boxStyle = ([l, t, w]: (number | string)[]) => ({
 export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = ({
   pack,
   linkedCards = [],
+  templates = [],
   config,
   rarityOverride,
+  seamlessShowcase = false,
+  cardSealed = false,
+  onCardReady,
+  onCardPresented,
+  onCardUnseal,
+  onCardUnsealComplete,
+  onPackReset,
+  onStageActionsReady,
   onOpenCard,
   className = '',
 }) => {
-  // 严格约束：单卡展示，使用模板库关联卡片
+  // 严格约束：单卡展示，使用关联卡片
   const singleCard = linkedCards.length > 0 ? linkedCards[0] : undefined;
   const autoRarity = resolvePackRarityFromCard(singleCard);
   const [previewRarity, setPreviewRarity] = useState<PackRarityTier | null>(null);
@@ -171,40 +198,16 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
   const raritySpecRef = useRef(PACK_RARITY_PRESETS[activeRarity]);
   raritySpecRef.current = PACK_RARITY_PRESETS[activeRarity];
 
-  // 单卡 TcgHoloCard 资源加载
-  const [tcgAssets, setTcgAssets] = useState<TcgCardAssets | null>(null);
-  const [tcgParams, setTcgParams] = useState<TcgHoloParameters>(() => {
-    return (
-      singleCard?.visual?.renderConfig?.tcgParameters ||
-      DEFAULT_TCG_PARAMETERS
-    );
+  // 复用统一的 useResolvedCardPreview（支持模板双边框继承 + 缓存零重复合成）
+  const { assets: tcgAssets, holoParams: tcgParams } = useResolvedCardPreview({
+    card: singleCard || null,
+    templates,
+    isSealed: cardSealed,
   });
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadAssets() {
-      if (!singleCard) return;
-      const bundle = await generateSampleCardBundleAsync();
-      if (cancelled) return;
-      setTcgAssets({
-        background:
-          singleCard.visual?.backgroundAssetId || bundle.backgroundUrl,
-        character: singleCard.visual?.subjectAssetId || bundle.subjectUrl,
-        ui: bundle.uiUrl,
-        structure: bundle.structureUrl,
-        back: bundle.backUrl,
-        width: 1080,
-        height: 1440,
-      });
-      if (singleCard.visual?.renderConfig?.tcgParameters) {
-        setTcgParams(singleCard.visual.renderConfig.tcgParameters);
-      }
-    }
-    loadAssets();
-    return () => {
-      cancelled = true;
-    };
-  }, [singleCard?.id]);
+  const cardHandleRef = useRef<ExtendedTcgCardHandle | null>(null);
+  const presentedNotifiedRef = useRef(false);
+  const onCardPresentedRef = useRef(onCardPresented);
+  onCardPresentedRef.current = onCardPresented;
 
   // 音频引擎
   const audioRef = useRef<PackAudioEngine | null>(null);
@@ -828,6 +831,8 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       packRef.current.style.visibility = '';
       packRef.current.classList.remove('held', 'hurt', 'tug');
     }
+    if (flowRef.current) flowRef.current.style.visibility = '';
+    if (groundRef.current) groundRef.current.style.opacity = '';
 
     path();
 
@@ -1040,16 +1045,28 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
 
   // 一键重置卡包
   const handleReset = useCallback(() => {
+    presentedNotifiedRef.current = false;
     audioRef.current?.wake();
     enter();
-  }, [enter]);
+    onPackReset?.();
+  }, [enter, onPackReset]);
 
   // 静音控制
   const handleToggleMute = useCallback(() => {
-    if (!audioRef.current) return;
+    if (!audioRef.current) return false;
     const next = audioRef.current.toggleMute();
     setIsMuted(next);
+    return next;
   }, []);
+
+  // 向外部连贯剧场暴露动作句柄（一键撕包 / 重播 / 静音）
+  useEffect(() => {
+    onStageActionsReady?.({
+      triggerDemo: handleDemo,
+      resetPack: handleReset,
+      toggleMute: handleToggleMute,
+    });
+  }, [handleDemo, handleReset, handleToggleMute, onStageActionsReady]);
 
   // DOM 节点构建与初始化
   useEffect(() => {
@@ -1352,45 +1369,51 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       ) {
         s.fall = { y: 0, v: (1500 * s.PH) / 420 };
       }
-      if (s.fall && s.fall.y < window.innerHeight) {
+      if (s.fall && s.fall.y < window.innerHeight + 220) {
         s.fall.v += 2800 * dt;
         s.fall.y += s.fall.v * dt;
         s.P.rz.to = s.tear.dir * 9;
       }
 
-      // 卡包主体矩阵更新
+      // 卡包主体矩阵更新（落出视口后自动隐藏，释放 CSS 3D 合成开销）
       if (packRef.current && packRef.current.style.visibility !== 'hidden') {
         const fy = s.fall ? s.fall.y : 0;
-        packRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
-          2
-        )}px,${(s.P.y.x + fy).toFixed(2)}px,0) rotateX(${s.P.rx.x.toFixed(
-          2
-        )}deg) rotateY(${s.P.ry.x.toFixed(2)}deg) rotateZ(${s.P.rz.x.toFixed(
-          2
-        )}deg) scale3d(${1 - s.squeeze.x * 0.02},${1 + s.squeeze.x * 0.03},1)`;
-
-        if (groundRef.current) {
-          const depth = Math.max(0, 1 - fy / 400);
-          groundRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
+        if (s.fall && fy >= window.innerHeight + 180) {
+          packRef.current.style.visibility = 'hidden';
+          if (flowRef.current) flowRef.current.style.visibility = 'hidden';
+          if (groundRef.current) groundRef.current.style.opacity = '0';
+        } else {
+          packRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
             2
-          )}px,${(236 + fy * 0.2).toFixed(2)}px,0) scale(${(
-            0.98 * depth
-          ).toFixed(3)})`;
-          groundRef.current.style.opacity = depth.toFixed(3);
-        }
-
-        if (flowRef.current) {
-          flowRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
-            2
-          )}px,${(s.P.y.x + fy * 0.8).toFixed(2)}px,0) rotateX(${s.P.rx.x.toFixed(
+          )}px,${(s.P.y.x + fy).toFixed(2)}px,0) rotateX(${s.P.rx.x.toFixed(
             2
           )}deg) rotateY(${s.P.ry.x.toFixed(2)}deg) rotateZ(${s.P.rz.x.toFixed(
             2
-          )}deg)`;
+          )}deg) scale3d(${1 - s.squeeze.x * 0.02},${1 + s.squeeze.x * 0.03},1)`;
+
+          if (groundRef.current) {
+            const depth = Math.max(0, 1 - fy / 400);
+            groundRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
+              2
+            )}px,${(236 + fy * 0.2).toFixed(2)}px,0) scale(${(
+              0.98 * depth
+            ).toFixed(3)})`;
+            groundRef.current.style.opacity = depth.toFixed(3);
+          }
+
+          if (flowRef.current) {
+            flowRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
+              2
+            )}px,${(s.P.y.x + fy * 0.8).toFixed(2)}px,0) rotateX(${s.P.rx.x.toFixed(
+              2
+            )}deg) rotateY(${s.P.ry.x.toFixed(2)}deg) rotateZ(${s.P.rz.x.toFixed(
+              2
+            )}deg)`;
+          }
         }
       }
 
-      // 单张卡片运动物理（破袋升起并逐渐从小放大至卡包同等规模，占据移动端主视口）
+      // 单张卡片运动物理（破袋丝滑升起并放大至 >= 卡包尺寸）
       if (cardContainerRef.current) {
         const cardEl = cardContainerRef.current;
         if (stateRef.current === 'open' || stateRef.current === 'spread') {
@@ -1398,25 +1421,25 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
           const nx = s.pointer.in ? clamp(s.pointer.x / window.innerWidth * 2 - 1, -1, 1) : 0;
           const ny = s.pointer.in ? clamp(s.pointer.y / window.innerHeight * 2 - 1, -1, 1) : 0;
 
-          // 两阶段自然物理放大过渡（随品质动态调整悬停与炫旋入场）：
-          const holdSec = raritySpecRef.current.revealHoldSec;
+          // 仅做平滑单段弹起与等比放大，避免中段重复重置弹簧刚度引起视觉顿挫
+          const holdSec = Math.min(0.24, raritySpecRef.current.revealHoldSec);
           if (el < holdSec) {
             s.cardPose.x.to = 0;
-            s.cardPose.y.to = -s.PH * 0.12;
-            s.cardPose.z.to = 8;
-            s.cardPose.s.to = 0.86;
+            s.cardPose.y.to = -s.PH * 0.08;
+            s.cardPose.z.to = 12;
+            s.cardPose.s.to = 0.9;
             s.cardPose.rx.to = 0;
-            s.cardPose.ry.to = raritySpecRef.current.spinRevealDeg ? -180 : 0;
+            s.cardPose.ry.to = 0;
             s.cardPose.rz.to = 0;
           } else {
-            // 放大过渡：弹簧响应 0.7s，轻微弹性，平滑放大至 1.34
-            s.cardPose.s.set(0.72, 0.16);
-            s.cardPose.s.to = 1.34;
+            // 卡片最终宽度为 --pw * 1.12（明确略大于卡包，占据主视口焦点），同时留出底部按钮空间
+            s.cardPose.s.to = seamlessShowcase ? 1.12 : 1.16;
             s.cardPose.x.to = 0;
-            s.cardPose.y.to = -10;
-            s.cardPose.z.to = 45;
-            s.cardPose.rx.to = -ny * 18;
-            s.cardPose.ry.to = nx * 22;
+            s.cardPose.y.to = seamlessShowcase ? -32 : -10;
+            s.cardPose.z.to = 40;
+            // 连贯剧场中让 TcgHoloCard 自身处理精细 3D 倾角，避免双重叠加旋转抖动
+            s.cardPose.rx.to = seamlessShowcase ? -ny * 4 : -ny * 14;
+            s.cardPose.ry.to = seamlessShowcase ? nx * 5 : nx * 18;
             s.cardPose.rz.to = 0;
             if (spotlightDimRef.current && stateRef.current === 'spread') {
               spotlightDimRef.current.style.opacity = '0';
@@ -1427,7 +1450,13 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
           cardEl.style.pointerEvents = 'auto';
           cardEl.style.opacity = '1';
 
-          if (el > 1.2 && stateRef.current === 'open') {
+          // 等卡片弹起平滑趋稳后再通知外层浮现「解封卡片」按钮，杜绝弹起中段被 React 重绘打断
+          if (el > holdSec + 0.52 && !presentedNotifiedRef.current) {
+            presentedNotifiedRef.current = true;
+            onCardPresentedRef.current?.();
+          }
+
+          if (el > 1.1 && stateRef.current === 'open') {
             stateRef.current = 'spread';
           }
         } else {
@@ -1457,70 +1486,77 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         )}deg) scale(${s.cardPose.s.x.toFixed(3)})`;
       }
 
-      // 纸花全息碎屑粒子 Canvas 渲染
+      // 纸花全息碎屑粒子 Canvas 渲染（仅存在粒子时绘制，避免每帧 getBoundingClientRect 触发同步重排）
       if (fxCanvas && fxc) {
-        const rect = fxCanvas.getBoundingClientRect();
-        const d = fxCanvas.width / (rect.width || 1);
-        const ox = (rect.width || window.innerWidth) / 2;
-        const oy = (rect.height || window.innerHeight) * 0.4;
-        const R = Math.PI / 180;
+        if (s.bits.length > 0) {
+          const w = fxCanvas.clientWidth || window.innerWidth;
+          const h = fxCanvas.clientHeight || window.innerHeight;
+          const d = fxCanvas.width / (w || 1);
+          const ox = w / 2;
+          const oy = h * 0.4;
+          const R = Math.PI / 180;
 
-        fxc.setTransform(1, 0, 0, 1, 0, 0);
-        fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+          fxc.setTransform(1, 0, 0, 1, 0, 0);
+          fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-        s.bits = s.bits.filter((b) => {
-          if (b.age === undefined || (b.age += dt) < 0) return true;
-          if (b.inside) {
-            b.ly -= (b.up * dt) / s.PH * 100;
-            b.r += b.spin * dt;
-            if (b.ly > yAt(b.lx)) return true;
-            [b.x, b.y, b.z] = onStage(b.lx, b.ly, b.lz);
-            b.inside = false;
-            b.age = 0;
-            b.r0 = b.r;
-            b.vx = Math.sin(b.a) * b.sp;
-            b.vy = -Math.cos(b.a) * b.sp;
-            b.vz = rand(0, 160);
+          s.bits = s.bits.filter((b) => {
+            if (b.age === undefined || (b.age += dt) < 0) return true;
+            if (b.inside) {
+              b.ly -= (b.up * dt) / s.PH * 100;
+              b.r += b.spin * dt;
+              if (b.ly > yAt(b.lx)) return true;
+              [b.x, b.y, b.z] = onStage(b.lx, b.ly, b.lz);
+              b.inside = false;
+              b.age = 0;
+              b.r0 = b.r;
+              b.vx = Math.sin(b.a) * b.sp;
+              b.vy = -Math.cos(b.a) * b.sp;
+              b.vz = rand(0, 160);
+            }
+            b.z += b.vz * dt;
+            b.vy += 2600 * raritySpecRef.current.particleGravityScale * dt;
+            b.vx += (Math.sin(b.ph) * b.slip + b.glide) * dt;
+
+            const v = Math.hypot(b.vx, b.vy);
+            const f =
+              1 /
+              (1 +
+                b.c *
+                  Math.min(1, 0.06 + b.age / 0.45) *
+                  v *
+                  dt);
+            const turn = 0.35 + v / 800;
+            b.vx *= f;
+            b.vy *= f;
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            b.r += b.spin * turn * dt;
+            b.ph += 7 * turn * dt;
+
+            if (b.y >= h / 2 + 100) return false;
+
+            const p = 1400 / (1400 - b.z);
+            const k = d * p * b.sc;
+            const cr = Math.cos(b.r * R);
+            const sr = Math.sin(b.r * R);
+            const cq = Math.cos((b.r - b.r0) * 0.7 * R);
+            fxc.setTransform(
+              k * cr,
+              k * sr,
+              -k * sr * cq,
+              k * cr * cq,
+              (ox + b.x * p) * d,
+              (oy + b.y * p) * d
+            );
+            fxc.fillStyle = b.fill;
+            fxc.fill(BIT_PATHS[b.kind]);
+            return true;
+          });
+          if (s.bits.length === 0) {
+            fxc.setTransform(1, 0, 0, 1, 0, 0);
+            fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
           }
-          b.z += b.vz * dt;
-          b.vy += 2600 * raritySpecRef.current.particleGravityScale * dt;
-          b.vx += (Math.sin(b.ph) * b.slip + b.glide) * dt;
-
-          const v = Math.hypot(b.vx, b.vy);
-          const f =
-            1 /
-            (1 +
-              b.c *
-                Math.min(1, 0.06 + b.age / 0.45) *
-                v *
-                dt);
-          const turn = 0.35 + v / 800;
-          b.vx *= f;
-          b.vy *= f;
-          b.x += b.vx * dt;
-          b.y += b.vy * dt;
-          b.r += b.spin * turn * dt;
-          b.ph += 7 * turn * dt;
-
-          if (b.y >= (rect.height || window.innerHeight) / 2 + 100) return false;
-
-          const p = 1400 / (1400 - b.z);
-          const k = d * p * b.sc;
-          const cr = Math.cos(b.r * R);
-          const sr = Math.sin(b.r * R);
-          const cq = Math.cos((b.r - b.r0) * 0.7 * R);
-          fxc.setTransform(
-            k * cr,
-            k * sr,
-            -k * sr * cq,
-            k * cr * cq,
-            (ox + b.x * p) * d,
-            (oy + b.y * p) * d
-          );
-          fxc.fillStyle = b.fill;
-          fxc.fill(BIT_PATHS[b.kind]);
-          return true;
-        });
+        }
       }
 
       } catch (err) {
@@ -1563,7 +1599,8 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       role="region"
       aria-label="全息撕裂卡包舞台"
     >
-      {/* 顶部控制栏 */}
+      {/* 顶部控制栏（连贯成品剧场模式下隐藏调试工具条，由外层统一极简顶栏接管） */}
+      {!seamlessShowcase && (
       <div className="pack-stage-hud" role="toolbar">
         <div className="pack-hud-status">
           <span className="dot" />
@@ -1662,6 +1699,7 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
           )}
         </button>
       </div>
+      )}
 
       {/* 3D 舞台 */}
       <main ref={stageElRef} className="stage">
@@ -1753,12 +1791,12 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
             />
           </div>
 
-          {/* 唯一单张卡片：使用当前项目模板库的 TcgHoloCard */}
+          {/* 唯一单张卡片：使用当前项目模板库的 TcgHoloCard（连贯模式下保持常驻不重挂载） */}
           <div
             ref={cardContainerRef}
             className="holo-stage-card"
             onClick={() => {
-              if (singleCard && isStageTorn) {
+              if (!seamlessShowcase && singleCard && isStageTorn) {
                 onOpenCard?.(singleCard);
               }
             }}
@@ -1774,6 +1812,12 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
                 <TcgHoloCard
                   assets={tcgAssets}
                   initialParameters={tcgParams}
+                  onCardReady={(h) => {
+                    cardHandleRef.current = h;
+                    onCardReady?.(h);
+                  }}
+                  onUnseal={onCardUnseal}
+                  onUnsealComplete={onCardUnsealComplete}
                 />
               </div>
             ) : null}

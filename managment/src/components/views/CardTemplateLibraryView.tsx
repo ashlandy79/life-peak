@@ -19,6 +19,7 @@ import {
   Sun,
   Maximize2,
   SlidersHorizontal,
+  ArrowRight,
 } from 'lucide-react';
 import { TcgHoloCard } from '../TcgHoloCard';
 import { RgbaColorPicker } from '../RgbaColorPicker';
@@ -35,7 +36,9 @@ import type {
   CardDefinition,
   CardTemplate,
   BorderLayerConfig,
+  DigitalPackDefinition,
   FrameMode,
+  Scene3DTemplate,
 } from '../../core/lifepackTypes';
 import type {
   OpticalMaskType,
@@ -49,8 +52,12 @@ import type {
 interface CardTemplateLibraryViewProps {
   templates: CardTemplate[];
   cards: CardDefinition[];
+  packs?: DigitalPackDefinition[];
+  scene3dTemplates?: Scene3DTemplate[];
+  activeCard?: CardDefinition | null;
   onRefresh: () => void;
   onOpenCardStudio?: (cardId: string) => void;
+  onApplyTemplateAndNext?: (template: CardTemplate) => Promise<void> | void;
 }
 
 const PRESET_PALETTES = [
@@ -67,7 +74,11 @@ const PRESET_PALETTES = [
 export const CardTemplateLibraryView: React.FC<CardTemplateLibraryViewProps> = ({
   templates,
   cards,
+  packs = [],
+  scene3dTemplates = [],
+  activeCard,
   onRefresh,
+  onApplyTemplateAndNext,
 }) => {
   const [selectedTemplate, setSelectedTemplate] = useState<CardTemplate | null>(
     templates[0] || null
@@ -378,13 +389,17 @@ export const CardTemplateLibraryView: React.FC<CardTemplateLibraryViewProps> = (
 
   // 组装传给 3D 卡片的资源（始终使用动态合成的 UI 贴图）
   const tcgAssets: TcgCardAssets = {
-    background: sampleAssets?.bg || '',
-    character: sampleAssets?.sub || '',
+    background: activeCard?.visual?.backgroundAssetId || sampleAssets?.bg || '',
+    midground:
+      activeCard?.visual?.midgroundAssetId ||
+      activeCard?.visual?.foregroundAccentAssetId ||
+      undefined,
+    character: activeCard?.visual?.subjectAssetId || sampleAssets?.sub || '',
     ui: composedUiUrl || sampleAssets?.ui || '',
-    structure: sampleAssets?.structure || '',
+    structure: activeCard?.visual?.subjectAssetId ? '' : sampleAssets?.structure || '',
     back: sampleAssets?.back || '/back.png',
-    width: 1080,
-    height: 1440,
+    width: activeCard?.visual?.canvasWidth || 1080,
+    height: activeCard?.visual?.canvasHeight || 1440,
   };
 
   const referencedCards = selectedTemplate
@@ -462,6 +477,16 @@ export const CardTemplateLibraryView: React.FC<CardTemplateLibraryViewProps> = (
               )}
             </button>
           )}
+          {selectedTemplate && onApplyTemplateAndNext && activeCard && (
+            <button
+              onClick={() => void onApplyTemplateAndNext(selectedTemplate)}
+              className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-neutral-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+              title={`将此模组绑定至 ${activeCard.cardCode} 并进入三层卡面设计`}
+            >
+              <span>应用至 {activeCard.cardCode} · 进下一步</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -501,15 +526,26 @@ export const CardTemplateLibraryView: React.FC<CardTemplateLibraryViewProps> = (
                     <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-800 text-cyan-300">
                       {tpl.templateCode || tpl.frameCode}
                     </span>
-                    <span
-                      className="text-[9px] px-1.5 py-0.5 rounded font-semibold text-neutral-950"
-                      style={{
-                        backgroundColor:
-                          tpl.outerBorder?.color || tpl.borderCustomColor || '#67e8f9',
-                      }}
-                    >
-                      {tpl.rarityBadge || tpl.rarityTier}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={`text-[9px] px-1.5 py-0.5 rounded font-semibold border ${
+                          tpl.requires3dModel
+                            ? 'bg-sky-950/80 text-sky-300 border-sky-500/40'
+                            : 'bg-neutral-900 text-neutral-500 border-neutral-800'
+                        }`}
+                      >
+                        {tpl.requires3dModel ? '需3D' : '免3D'}
+                      </span>
+                      <span
+                        className="text-[9px] px-1.5 py-0.5 rounded font-semibold text-neutral-950"
+                        style={{
+                          backgroundColor:
+                            tpl.outerBorder?.color || tpl.borderCustomColor || '#67e8f9',
+                        }}
+                      >
+                        {tpl.rarityBadge || tpl.rarityTier}
+                      </span>
+                    </div>
                   </div>
 
                   <div>
@@ -1404,7 +1440,23 @@ export const CardTemplateLibraryView: React.FC<CardTemplateLibraryViewProps> = (
                         </label>
                         <select
                           value={selectedTemplate.rarityTier}
-                          onChange={(e) => handleUpdateField('rarityTier', e.target.value)}
+                          onChange={(e) => {
+                            const nextTier = e.target.value;
+                            const autoNeeds3d =
+                              nextTier === 'rare' ||
+                              nextTier === 'epic' ||
+                              nextTier === 'legendary';
+                            setSelectedTemplate({
+                              ...selectedTemplate,
+                              rarityTier: nextTier,
+                              requires3dModel: autoNeeds3d,
+                              defaultScene3dTemplateId: autoNeeds3d
+                                ? selectedTemplate.defaultScene3dTemplateId ||
+                                  scene3dTemplates[0]?.id ||
+                                  null
+                                : null,
+                            });
+                          }}
                           className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200"
                         >
                           <option value="common">普通 (Common)</option>
@@ -1427,6 +1479,77 @@ export const CardTemplateLibraryView: React.FC<CardTemplateLibraryViewProps> = (
                           className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200"
                         />
                       </div>
+                    </div>
+
+                    {/* 等级复用规则：是否需要 3D 模板 + 级联默认卡包/3D模板 */}
+                    <div className="p-3 rounded-xl bg-neutral-950/80 border border-neutral-800 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-xs font-bold text-neutral-200">
+                            该等级需要 3D 模板展示
+                          </div>
+                          <div className="text-[10px] text-neutral-500 mt-0.5">
+                            开启后，套用此模板的卡片将进入「03 3D模板」环节；关闭则自动跳过
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateField('requires3dModel', !selectedTemplate.requires3dModel)
+                          }
+                          className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                            selectedTemplate.requires3dModel
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                              : 'bg-neutral-900 border-neutral-700 text-neutral-400'
+                          }`}
+                        >
+                          {selectedTemplate.requires3dModel ? '需要 3D' : '免 3D'}
+                        </button>
+                      </div>
+
+                      {packs.length > 0 && (
+                        <div>
+                          <label className="text-[10px] text-neutral-400 block mb-1">
+                            级联默认推荐卡包模板
+                          </label>
+                          <select
+                            value={selectedTemplate.defaultPackTemplateId || ''}
+                            onChange={(e) =>
+                              handleUpdateField('defaultPackTemplateId', e.target.value || null)
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200"
+                          >
+                            <option value="">不预设（制卡时手动选择）</option>
+                            {packs.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.packCode} · {p.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {selectedTemplate.requires3dModel && scene3dTemplates.length > 0 && (
+                        <div>
+                          <label className="text-[10px] text-neutral-400 block mb-1">
+                            级联默认推荐 3D 场景台面模板
+                          </label>
+                          <select
+                            value={selectedTemplate.defaultScene3dTemplateId || ''}
+                            onChange={(e) =>
+                              handleUpdateField('defaultScene3dTemplateId', e.target.value || null)
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200"
+                          >
+                            <option value="">不预设</option>
+                            {scene3dTemplates.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.templateCode} · {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
 
                     <div>

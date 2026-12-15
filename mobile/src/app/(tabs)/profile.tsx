@@ -35,6 +35,11 @@ import { useTheme } from '../../theme/ThemeContext';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { componentSizes, typography } from '../../theme/tokens';
 import { showNotice } from '../../services/NoticeService';
+import { ActivityHeatmapCard } from '../../components/ActivityHeatmapCard';
+import { DailyAtmosphereSheet } from '../../components/DailyAtmosphereSheet';
+import type { DailyJournalEntry } from '../../services/DailyJournalService';
+import { getTodayIsoDate } from '../../services/ContextDrawEngine';
+import type { UserCardInstance } from '../../types/card';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -51,10 +56,15 @@ export default function ProfileScreen() {
   const [collectedCount, setCollectedCount] = useState<number>(0);
   const [completedTaskCount, setCompletedTaskCount] = useState<number>(0);
   const [memoryCount, setMemoryCount] = useState<number>(0);
+  const [userInstances, setUserInstances] = useState<UserCardInstance[]>([]);
   const [achievementSnapshot, setAchievementSnapshot] = useState<AchievementSnapshot | null>(null);
   const [cabinetVisible, setCabinetVisible] = useState(false);
   const [letterVisible, setLetterVisible] = useState(false);
   const [hasUnreadLetter, setHasUnreadLetter] = useState(false);
+  const [calendarSheetOpen, setCalendarSheetOpen] = useState(false);
+  const [calendarEditDate, setCalendarEditDate] = useState<string>(getTodayIsoDate());
+  const [calendarEditEntry, setCalendarEditEntry] = useState<DailyJournalEntry | null>(null);
+  const [calendarAutoFocus, setCalendarAutoFocus] = useState(false);
 
   // 加载持久化设置
   useEffect(() => {
@@ -95,6 +105,7 @@ export default function ProfileScreen() {
       setCollectedCount(realCollected);
       setCompletedTaskCount(realTasks);
       setMemoryCount(realMemories);
+      setUserInstances(Array.isArray(instances) ? instances : []);
 
       const snapshot = await AchievementService.getSnapshot(cards, instances);
       setAchievementSnapshot(snapshot);
@@ -214,6 +225,19 @@ export default function ProfileScreen() {
               <Text style={[styles.statLabel, { color: colors.textSecondary }]}>留存手账</Text>
             </View>
           </View>
+        );
+
+        const heatmapNode = (
+          <ActivityHeatmapCard
+            instances={userInstances}
+            onPressFillGap={() => router.push('/pack/opening' as any)}
+            onOpenDateEditor={(isoDate, autoFocus, entry) => {
+              setCalendarEditDate(isoDate);
+              setCalendarEditEntry(entry || null);
+              setCalendarAutoFocus(autoFocus);
+              setCalendarSheetOpen(true);
+            }}
+          />
         );
 
         const explorerCardNode = achievementSnapshot ? (
@@ -488,6 +512,7 @@ export default function ProfileScreen() {
                 <View style={styles.desktopCol}>
                   {profileCardNode}
                   {statsCardNode}
+                  {heatmapNode}
                   {explorerCardNode}
                 </View>
                 <View style={styles.desktopCol}>
@@ -499,6 +524,7 @@ export default function ProfileScreen() {
               <>
                 {profileCardNode}
                 {statsCardNode}
+                {heatmapNode}
                 {explorerCardNode}
                 {settingsGroupNode}
                 {aboutGroupNode}
@@ -524,6 +550,17 @@ export default function ProfileScreen() {
       <LetterToPlayersModal
         visible={letterVisible}
         onClose={() => setLetterVisible(false)}
+      />
+
+      {/* 源自参考视频 03 + 04：五周贴纸月历点击空格/已记日期弹出的不压暗补写面板 */}
+      <DailyAtmosphereSheet
+        sheetId="profile-calendar-gap-sheet"
+        visible={calendarSheetOpen}
+        isoDate={calendarEditDate}
+        entry={calendarEditEntry}
+        autoFocusInput={calendarAutoFocus}
+        onClose={() => setCalendarSheetOpen(false)}
+        onUpdated={(saved) => setCalendarEditEntry(saved)}
       />
     </View>
   );

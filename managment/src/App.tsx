@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Navigation } from './components/Navigation';
-import { DashboardView } from './components/views/DashboardView';
 import { CardLibraryView } from './components/views/CardLibraryView';
 import { CardStudioView } from './components/views/CardStudioView';
-import { DigitalPackStudioView } from './components/views/DigitalPackStudioView';
-import { CardTemplateLibraryView } from './components/views/CardTemplateLibraryView';
-import { BatchStudioView } from './components/views/BatchStudioView';
+import { AssetWorkbenchView } from './components/views/AssetWorkbenchView';
+import { CardShowcaseOverlay } from './components/CardShowcaseOverlay';
 import { api } from './services/api';
 import type {
   CardDefinition,
@@ -13,23 +11,44 @@ import type {
   ContentCategory,
   ContentSeries,
   DigitalPackDefinition,
+  Scene3DTemplate,
   StudioView,
+  WorkbenchTab,
 } from './core/lifepackTypes';
 import { RefreshCw } from 'lucide-react';
 
-const initialStudioView = (): StudioView => {
-  if (typeof window === 'undefined') return 'dashboard';
-  const view = new URLSearchParams(window.location.search).get('view');
-  if (view === 'cards' || view === 'packs' || view === 'templates' || view === 'batch') {
-    return view;
+function resolveInitialNavigation(): { view: StudioView; tab: WorkbenchTab } {
+  if (typeof window === 'undefined') {
+    return { view: 'cards', tab: 'card-templates' };
   }
-  return 'dashboard';
-};
+  const params = new URLSearchParams(window.location.search);
+  const view = params.get('view');
+  const tab = params.get('tab');
+
+  if (view === 'templates') return { view: 'workbench', tab: 'card-templates' };
+  if (view === 'packs' || view === 'pack-editor') {
+    return { view: 'workbench', tab: 'pack-templates' };
+  }
+  if (view === 'models') return { view: 'workbench', tab: 'scene3d-templates' };
+  if (view === 'workbench') {
+    const validTab: WorkbenchTab =
+      tab === 'pack-templates' || tab === 'scene3d-templates'
+        ? tab
+        : 'card-templates';
+    return { view: 'workbench', tab: validTab };
+  }
+  if (view === 'card-editor') {
+    return { view: 'card-editor', tab: 'card-templates' };
+  }
+  return { view: 'cards', tab: 'card-templates' };
+}
 
 export const App: React.FC = () => {
-  // 支持 ?view=packs 之类的直达链接，方便设计与验收时直接打开对应工作台。
-  const [currentView, setCurrentView] = useState<StudioView>(initialStudioView);
+  const initialNav = resolveInitialNavigation();
+  const [currentView, setCurrentView] = useState<StudioView>(initialNav.view);
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>(initialNav.tab);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [showcaseCardId, setShowcaseCardId] = useState<string | null>(null);
 
   // 全局数据状态
   const [cards, setCards] = useState<CardDefinition[]>([]);
@@ -37,16 +56,18 @@ export const App: React.FC = () => {
   const [seriesList, setSeriesList] = useState<ContentSeries[]>([]);
   const [categories, setCategories] = useState<ContentCategory[]>([]);
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
+  const [scene3dTemplates, setScene3dTemplates] = useState<Scene3DTemplate[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   const reloadData = useCallback(async () => {
     try {
-      const [cardsData, packsData, metaData, templatesData] =
+      const [cardsData, packsData, metaData, templatesData, scene3dData] =
         await Promise.all([
           api.getCards(),
           api.getPacks(),
           api.getMeta(),
           api.getTemplates(),
+          api.getScene3dTemplates().catch(() => []),
         ]);
 
       setCards(cardsData);
@@ -54,6 +75,7 @@ export const App: React.FC = () => {
       setSeriesList(metaData.series);
       setCategories(metaData.categories);
       setTemplates(templatesData);
+      setScene3dTemplates(scene3dData);
     } catch (err) {
       console.error('加载系统资产数据失败:', err);
     } finally {
@@ -65,10 +87,16 @@ export const App: React.FC = () => {
     void reloadData();
   }, [reloadData]);
 
-  // 卡片操作
+  const showcaseCard =
+    showcaseCardId ? cards.find((c) => c.id === showcaseCardId) || null : null;
+
   const handleOpenCardStudio = (cardId: string) => {
     setSelectedCardId(cardId);
     setCurrentView('card-editor');
+  };
+
+  const handleOpenShowcase = (cardId: string) => {
+    setShowcaseCardId(cardId);
   };
 
   const handleNewCard = () => {
@@ -110,42 +138,53 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const handleNavChange = (view: StudioView) => {
+    if (view === 'templates') {
+      setWorkbenchTab('card-templates');
+      setCurrentView('workbench');
+      return;
+    }
+    if (view === 'packs' || view === 'pack-editor') {
+      setWorkbenchTab('pack-templates');
+      setCurrentView('workbench');
+      return;
+    }
+    if (view === 'models') {
+      setWorkbenchTab('scene3d-templates');
+      setCurrentView('workbench');
+      return;
+    }
+    setCurrentView(view);
+  };
+
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
-      {/* 顶部四板块统一 Studio 导航栏 */}
+      {/* 精简顶部导航栏：仅保留「卡片资产库」与「素材制作台」 */}
       <Navigation
         currentView={currentView}
-        onViewChange={(view) => setCurrentView(view)}
+        onViewChange={handleNavChange}
         onNewCard={handleNewCard}
       />
 
-      {/* 视图内容容器 */}
+      {/* 主内容容器 */}
       <main className="flex-1 flex flex-col">
-        {loading && currentView === 'dashboard' ? (
+        {loading ? (
           <div className="flex-1 flex items-center justify-center py-40 text-neutral-500 text-xs gap-2">
             <RefreshCw className="w-5 h-5 animate-spin text-cyan-400" />
             正在连接 LIFE PACK 服务端数据库...
           </div>
         ) : (
           <>
-            {currentView === 'dashboard' && (
-              <DashboardView
-                cards={cards}
-                packs={packs}
-                templatesCount={templates.length}
-                onNavigate={(v) => setCurrentView(v)}
-                onEditCard={handleOpenCardStudio}
-                onNewCard={handleNewCard}
-                onEditPack={() => setCurrentView('packs')}
-              />
-            )}
-
             {currentView === 'cards' && (
               <CardLibraryView
                 cards={cards}
                 seriesList={seriesList}
                 categories={categories}
+                templates={templates}
+                packs={packs}
+                scene3dTemplates={scene3dTemplates}
                 onOpenCardStudio={handleOpenCardStudio}
+                onOpenShowcase={handleOpenShowcase}
                 onNewCard={handleNewCard}
                 onCloneCard={handleCloneCard}
                 onDeleteCard={handleDeleteCard}
@@ -164,39 +203,34 @@ export const App: React.FC = () => {
             {currentView === 'card-editor' && (
               <CardStudioView
                 cardId={selectedCardId}
+                packs={packs}
+                scene3dTemplates={scene3dTemplates}
+                suspendPreview={Boolean(showcaseCard)}
                 onBack={() => {
                   setCurrentView('cards');
                   void reloadData();
                 }}
-                onSaved={() => {
+                onSaved={(saved) => {
+                  setSelectedCardId(saved.id);
                   void reloadData();
+                }}
+                onOpenShowcase={(saved) => {
+                  setSelectedCardId(saved.id);
+                  void reloadData();
+                  setShowcaseCardId(saved.id);
                 }}
               />
             )}
 
-            {currentView === 'batch' && (
-              <BatchStudioView
-                onOpenCardStudio={handleOpenCardStudio}
-                onCommittedToLibrary={() => {
-                  void reloadData();
-                }}
-              />
-            )}
-
-            {currentView === 'packs' && (
-              <DigitalPackStudioView
+            {currentView === 'workbench' && (
+              <AssetWorkbenchView
+                activeTab={workbenchTab}
+                onTabChange={setWorkbenchTab}
+                templates={templates}
                 packs={packs}
+                scene3dTemplates={scene3dTemplates}
                 cards={cards}
                 seriesList={seriesList}
-                onRefresh={reloadData}
-                onOpenCardStudio={handleOpenCardStudio}
-              />
-            )}
-
-            {currentView === 'templates' && (
-              <CardTemplateLibraryView
-                templates={templates}
-                cards={cards}
                 onRefresh={reloadData}
                 onOpenCardStudio={handleOpenCardStudio}
               />
@@ -204,6 +238,17 @@ export const App: React.FC = () => {
           </>
         )}
       </main>
+
+      {/* 连贯成品展示剧场（撕卡包 → 卡片弹出 → 解封 → 原地变形为「3D 化」） */}
+      {showcaseCard && (
+        <CardShowcaseOverlay
+          card={showcaseCard}
+          templates={templates}
+          packs={packs}
+          scene3dTemplates={scene3dTemplates}
+          onClose={() => setShowcaseCardId(null)}
+        />
+      )}
     </div>
   );
 };

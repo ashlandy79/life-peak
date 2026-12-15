@@ -30,6 +30,11 @@ import { ElasticIndicator, type IndicatorLayoutRect } from '../../components/mot
 import { CardSwapDeck, type CardSwapDeckRef } from '../../components/motion/CardSwapDeck';
 import { HoverSpotlightCard } from '../../components/motion/HoverSpotlightCard';
 import { MicroSound } from '../../services/MicroSoundService';
+import { CollectionMixBar } from '../../components/CollectionMixBar';
+import { ExpandableFilterBar } from '../../components/ExpandableFilterBar';
+import { SwipeableShowcaseHero } from '../../components/SwipeableShowcaseHero';
+import { ScrimlessSheet } from '../../components/ScrimlessSheet';
+import { ArrowRightGlyph, CloseGlyph } from '../../components/VideoStyleIcons';
 
 // 响应式画廊尺寸在组件内部动态计算，适配移动 3 列与 PC 4~5 列展柜
 const PADDING = 14;
@@ -74,6 +79,8 @@ export default function AlbumScreen() {
   const [ipLayouts, setIpLayouts] = useState<Record<string, IndicatorLayoutRect>>({});
   const [filterLayouts, setFilterLayouts] = useState<Record<string, IndicatorLayoutRect>>({});
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [previewSheetOpen, setPreviewSheetOpen] = useState(false);
   const deckRef = useRef<CardSwapDeckRef | null>(null);
 
   const loadData = useCallback(async () => {
@@ -141,6 +148,9 @@ export default function AlbumScreen() {
   const uncollectedCount = Math.max(0, totalCount - collectedCount);
   const rareCount = safeCards.filter(
     (c) => c && (c.rarityTag === 'UR' || c.rarityTag === 'SSR')
+  ).length;
+  const rareCollectedCount = safeCards.filter(
+    (c) => c && collectedCardIdSet.has(c.id) && (c.rarityTag === 'UR' || c.rarityTag === 'SSR')
   ).length;
 
   const sortCardsByRank = useCallback(
@@ -257,6 +267,29 @@ export default function AlbumScreen() {
   };
 
   const activeDeckCard = timelineCards.length > 0 ? timelineCards[deckIndex % timelineCards.length] : null;
+
+  // 源自参考视频 06 · 精选可左右滑动翻篇的头图藏品（优先分层 IP 旗舰卡与已入册卡）
+  const heroShowcaseCards = useMemo(() => {
+    const base = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
+    const sorted = [...base].sort((a, b) => {
+      const aScore = (a.hasLayeredArt ? 4 : 0) + (collectedCardIdSet.has(a.id) ? 2 : 0) + (a.rarityTag === 'UR' || a.rarityTag === 'SSR' ? 1 : 0);
+      const bScore = (b.hasLayeredArt ? 4 : 0) + (collectedCardIdSet.has(b.id) ? 2 : 0) + (b.rarityTag === 'UR' || b.rarityTag === 'SSR' ? 1 : 0);
+      return bScore - aScore;
+    });
+    return sorted.slice(0, 8);
+  }, [allCards, collectedCardIdSet]);
+
+  const activeHeroCard =
+    heroShowcaseCards.length > 0
+      ? heroShowcaseCards[Math.min(heroIndex, heroShowcaseCards.length - 1)]
+      : null;
+
+  // 为不压暗速览面板提供 3 张同系列/相近卡片缩略条
+  const previewRelatedCards = useMemo(() => {
+    if (!activeHeroCard) return heroShowcaseCards.slice(0, 3);
+    const others = heroShowcaseCards.filter((c) => c.id !== activeHeroCard.id);
+    return [activeHeroCard, ...others.slice(0, 2)];
+  }, [activeHeroCard, heroShowcaseCards]);
 
   const handleCardPress = (card: CardDefinition) => {
     if (!card || !card.id) return;
@@ -399,133 +432,67 @@ export default function AlbumScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* 公共控件层 1：IP 主演筛选条 */}
-          <View style={styles.dimensionSection}>
-            <View style={styles.dimensionHeader}>
-              <Text style={[styles.dimensionTitle, { color: colors.textPrimary }]}>IP 主演筛选</Text>
-              <Text style={[styles.dimensionBadge, { color: isDark ? colors.holoBlue : colors.brand }]}>
-                支持双角色联动命中
-              </Text>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={[styles.dimensionPillsScroll, { position: 'relative' }]}
-            >
-              <ElasticIndicator
-                layout={ipLayouts[ipFilter] || null}
-                backgroundColor={
-                  isDark ? 'rgba(56, 189, 248, 0.18)' : 'rgba(36, 68, 92, 0.12)'
-                }
-                borderColor={isDark ? colors.holoBlue : colors.brand}
-                borderRadius={16}
-                iridescent
-              />
-              {IP_FILTERS.map((item) => {
-                const isActive = ipFilter === item.key;
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    onLayout={(e) => {
-                      const rect = e.nativeEvent.layout;
-                      setIpLayouts((prev) => {
-                        const cur = prev[item.key];
-                        if (
-                          cur &&
-                          Math.abs(cur.x - rect.x) < 0.5 &&
-                          Math.abs(cur.width - rect.width) < 0.5
-                        ) {
-                          return prev;
-                        }
-                        return { ...prev, [item.key]: rect };
-                      });
-                    }}
-                    style={[
-                      styles.dimensionPill,
-                      {
-                        backgroundColor: isActive
-                          ? 'transparent'
-                          : isDark
-                          ? 'rgba(255, 255, 255, 0.05)'
-                          : 'rgba(255, 253, 247, 0.85)',
-                        borderColor: isActive ? 'transparent' : colors.border,
-                      },
-                    ]}
-                    onPress={() => {
-                      MicroSound.tick();
-                      triggerHaptic();
-                      setIpFilter(item.key);
-                      setDeckIndex(0);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.dimensionPillText,
-                        { color: colors.textSecondary },
-                        isActive && {
-                          color: isDark ? colors.holoBlue : colors.brand,
-                          fontWeight: '700',
-                        },
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
+          {/* 源自参考视频 06 · Traffic Mix 动态藏品占比条 */}
+          <CollectionMixBar
+            totalCount={totalCount}
+            collectedCount={collectedCount}
+            rareCollectedCount={rareCollectedCount}
+            uncollectedCount={uncollectedCount}
+            onSelectFilter={(nextFilter) => {
+              triggerHaptic();
+              setViewMode('grid');
+              setFilter(nextFilter);
+            }}
+          />
 
-          {/* 公共控件层 2：趣味维度排行榜 */}
-          <View style={[styles.dimensionSection, { marginTop: 10, marginBottom: 14 }]}>
-            <View style={styles.dimensionHeader}>
-              <Text style={[styles.dimensionTitle, { color: colors.textPrimary }]}>趣味维度排行榜</Text>
-              <Text style={[styles.dimensionBadge, { color: rankSort === 'DEFAULT' ? colors.textSecondary : colors.gold }]}>
-                {rankSort === 'DEFAULT' ? '个人精神状态图鉴' : '排行徽章已开启 ✦'}
-              </Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dimensionPillsScroll}>
-              {RANK_SORT_OPTIONS.map((item) => {
-                const isActive = rankSort === item.key;
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    style={[
-                      styles.dimensionPill,
-                      {
-                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 253, 247, 0.85)',
-                        borderColor: colors.border,
-                      },
-                      isActive && {
-                        backgroundColor: isDark ? 'rgba(253, 224, 71, 0.18)' : 'rgba(217, 119, 6, 0.14)',
-                        borderColor: colors.gold,
-                      },
-                    ]}
-                    onPress={() => {
-                      triggerHaptic();
-                      setRankSort(item.key);
-                      setDeckIndex(0);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.dimensionPillText,
-                        { color: colors.textSecondary },
-                        isActive && {
-                          color: isDark ? colors.gold : '#B45309',
-                          fontWeight: '800',
-                        },
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
+          {/* 源自参考视频 07 · Expandable Tabs 单行可展开网格筛选面板（合并 IP 主演 / 状态 / 维度排序） */}
+          <ExpandableFilterBar
+            groups={[
+              {
+                groupKey: 'ip',
+                title: 'IP 主演筛选（支持双角色联动命中）',
+                activeKey: ipFilter,
+                options: IP_FILTERS.map((item) => ({ key: item.key, label: item.label })),
+                onSelect: (key) => {
+                  triggerHaptic();
+                  setIpFilter(key as IpFilterKey);
+                  setDeckIndex(0);
+                },
+              },
+              {
+                groupKey: 'status',
+                title: '藏品状态',
+                activeKey: filter,
+                options: [
+                  { key: 'ALL', label: '全部藏品', count: totalCount },
+                  { key: 'COLLECTED', label: '已入册', count: collectedCount },
+                  { key: 'UNCOLLECTED', label: '未解锁', count: uncollectedCount },
+                  { key: 'RARE', label: '稀有典藏', count: rareCount },
+                ],
+                onSelect: (key) => {
+                  triggerHaptic();
+                  setFilter(key as FilterType);
+                  setDeckIndex(0);
+                },
+              },
+              {
+                groupKey: 'rank',
+                title: '趣味维度排行榜',
+                activeKey: rankSort,
+                options: RANK_SORT_OPTIONS.map((item) => ({ key: item.key, label: item.label })),
+                onSelect: (key) => {
+                  triggerHaptic();
+                  setRankSort(key as RankSortMode);
+                  setDeckIndex(0);
+                },
+              },
+            ]}
+            summaryText={
+              rankSort === 'DEFAULT'
+                ? '轻触任意筛选胶囊即可收起并返回居中视图'
+                : '✦ 趣味排行徽章已开启 · 已按当前维度重新排序'
+            }
+          />
 
           {/* 模式 1：漫游时光 (探探式 3D 层叠卡片 + 类别多维切换) */}
           {viewMode === 'timeline' ? (
@@ -745,82 +712,16 @@ export default function AlbumScreen() {
               )}
             </View>
           ) : (
-            /* 模式 2：网格图鉴 (图4 3列全景大图鉴展示) */
+            /* 模式 2：网格图鉴 (视频 06 头图左右滑翻篇 + 视频 03 不压暗速览面板 + 多列图鉴) */
             <View style={styles.gridModeContainer}>
-              {/* Featured Showcase Banner (图4 本期精选 3D玻璃钟罩展台) */}
-              <TouchableOpacity
-                style={[
-                  styles.showcaseBanner,
-                  {
-                    backgroundColor: isDark ? 'rgba(17, 19, 27, 0.88)' : 'rgba(255, 255, 255, 0.94)',
-                    borderColor: isDark ? 'rgba(101, 189, 242, 0.28)' : colors.border,
-                  },
-                ]}
-                onPress={handleBannerPress}
-                activeOpacity={0.88}
-              >
-                {/* 左侧：3D玻璃钟罩展示台 (Cloche Bell Jar) */}
-                <View style={styles.showcaseLeft}>
-                  <Image
-                    source={require('../../../assets/cloche_jar.png')}
-                    style={styles.clocheJarImage}
-                    contentFit="contain"
-                  />
-                </View>
-
-                {/* 右侧：本期精选 / 夜间漫步 / 标签 / 诗意寄语 / 查看详情 */}
-                <View style={styles.showcaseRight}>
-                  <Text style={[styles.showcaseTopTag, { color: colors.textSecondary }]}>本期精选</Text>
-                  <Text style={[styles.showcaseCardTitle, { color: colors.textPrimary }]}>夜间漫步</Text>
-
-                  <View style={styles.showcasePillRow}>
-                    <View style={[styles.pillGold, { borderColor: colors.gold }]}>
-                      <Text style={[styles.pillGoldText, { color: colors.gold }]}>限定</Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.pillDark,
-                        {
-                          backgroundColor: isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(36, 68, 92, 0.08)',
-                          borderColor: isDark ? '#64748B' : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.pillDarkText,
-                          { color: isDark ? '#E2E8F0' : colors.brand },
-                        ]}
-                      >
-                        SSR
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={[styles.showcaseQuoteText, { color: colors.textSecondary }]}>
-                    在星光下，{'\n'}把所有的烦恼{'\n'}都变成星星。
-                  </Text>
-
-                  <View
-                    style={[
-                      styles.showcaseActionBtn,
-                      {
-                        backgroundColor: isDark ? 'rgba(101, 189, 242, 0.14)' : 'rgba(36, 68, 92, 0.08)',
-                        borderColor: isDark ? colors.holoBlue : colors.brand,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.showcaseActionBtnText,
-                        { color: isDark ? colors.holoBlue : colors.brand },
-                      ]}
-                    >
-                      查看详情 →
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+              <SwipeableShowcaseHero
+                cards={heroShowcaseCards}
+                activeIndex={heroIndex}
+                collectedSet={collectedCardIdSet}
+                onIndexChange={setHeroIndex}
+                onPressPreviewSheet={() => setPreviewSheetOpen(true)}
+                onPressOpenCard={(card) => handleCardPress(card)}
+              />
 
               {/* Filter Pills (图4 4个圆角胶囊药丸：全部 / 已收集 / 未收集 / 稀有) */}
               <View style={[styles.filterRow, { position: 'relative' }]}>
@@ -989,6 +890,89 @@ export default function AlbumScreen() {
           )}
         </View>
       </ScrollView>
+
+      {/* 源自参考视频 03 · 不压暗卡册速览面板：展开期间背后头图依然可左右滑动翻篇 */}
+      <ScrimlessSheet
+        sheetId="album-collection-preview"
+        visible={previewSheetOpen && Boolean(activeHeroCard)}
+        onClose={() => setPreviewSheetOpen(false)}
+        maxHeightRatio={0.48}
+        backgroundColor="rgba(18, 21, 32, 0.96)"
+        borderColor="rgba(255, 255, 255, 0.14)"
+      >
+        {activeHeroCard && (
+          <View style={styles.previewSheetBody}>
+            <View style={styles.previewHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.previewTitle} numberOfLines={1}>
+                  {activeHeroCard.title}
+                </Text>
+                <Text style={styles.previewSubtitle} numberOfLines={1}>
+                  {`${activeHeroCard.cardCode} · ${activeHeroCard.seriesName || '日常奇遇'} · 可继续滑动上方头图`}
+                </Text>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setPreviewSheetOpen(false)}
+                style={styles.previewCloseBtn}
+              >
+                <CloseGlyph size={14} color="#D8DFEC" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.previewFilmstrip}>
+              {previewRelatedCards.map((item, idx) => {
+                const isMain = item.id === activeHeroCard.id;
+                return (
+                  <TouchableOpacity
+                    key={`${item.id}-${idx}`}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      const nextIdx = heroShowcaseCards.findIndex((c) => c.id === item.id);
+                      if (nextIdx >= 0) {
+                        MicroSound.tick();
+                        setHeroIndex(nextIdx);
+                      }
+                    }}
+                    style={[
+                      styles.previewThumbCard,
+                      isMain && styles.previewThumbCardActive,
+                    ]}
+                  >
+                    <Image
+                      source={
+                        item.previewImage ||
+                        require('../../../assets/cards/album/card_01.png')
+                      }
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                    />
+                    <View style={styles.previewThumbBadge}>
+                      <Text style={styles.previewThumbBadgeText} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => {
+                setPreviewSheetOpen(false);
+                handleCardPress(activeHeroCard);
+              }}
+              style={styles.previewOpenBtn}
+            >
+              <Text style={styles.previewOpenBtnText}>
+                打开完整 2.5D 全息鉴赏与卡背手账
+              </Text>
+              <ArrowRightGlyph size={16} color="#0D1017" />
+            </TouchableOpacity>
+          </View>
+        )}
+      </ScrimlessSheet>
 
       {/* Web enhancement styles */}
       {Platform.OS === 'web' && (
@@ -1553,5 +1537,77 @@ const styles = StyleSheet.create({
   },
   gridRankBadgeTextTop3: {
     color: '#08090D',
+  },
+  previewSheetBody: {
+    paddingBottom: 4,
+  },
+  previewHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
+  },
+  previewTitle: {
+    color: '#F4F6FA',
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  previewSubtitle: {
+    color: 'rgba(216, 223, 236, 0.62)',
+    fontSize: 11.5,
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  previewCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewFilmstrip: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  previewThumbCard: {
+    flex: 1,
+    height: 92,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: '#11131B',
+    justifyContent: 'flex-end',
+  },
+  previewThumbCardActive: {
+    borderColor: '#F6C28B',
+    borderWidth: 2,
+  },
+  previewThumbBadge: {
+    backgroundColor: 'rgba(8, 10, 18, 0.68)',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  previewThumbBadgeText: {
+    color: '#F4F6FA',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  previewOpenBtn: {
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F6C28B',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  previewOpenBtnText: {
+    color: '#0D1017',
+    fontSize: 13.5,
+    fontWeight: '900',
   },
 });

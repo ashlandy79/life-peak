@@ -8,6 +8,7 @@ import type {
   DigitalPackDefinition,
   FrameTemplate,
   IpCharacter,
+  Scene3DTemplate,
   TagLibraryItem,
 } from '../core/lifepackTypes';
 
@@ -224,6 +225,68 @@ export const api = {
     });
   },
 
+  // 3D 场景与台面模板库 (Scene 3D Templates)
+  async getScene3dTemplates(): Promise<Scene3DTemplate[]> {
+    return request('/scene3d-templates');
+  },
+
+  async createScene3dTemplate(tpl: Scene3DTemplate): Promise<Scene3DTemplate> {
+    return request('/scene3d-templates', {
+      method: 'POST',
+      body: JSON.stringify(tpl),
+    });
+  },
+
+  async updateScene3dTemplate(
+    id: string,
+    tpl: Partial<Scene3DTemplate>
+  ): Promise<Scene3DTemplate> {
+    return request(`/scene3d-templates/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(tpl),
+    });
+  },
+
+  async deleteScene3dTemplate(id: string): Promise<{ success: boolean }> {
+    return request(`/scene3d-templates/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // 固定目录素材一键扫描绑定
+  async syncDropAssets(cardCodes?: string[]): Promise<{
+    success: boolean;
+    scannedCount: number;
+    updatedCardCount: number;
+    dropRoot: string;
+    results: {
+      cardId: string;
+      cardCode: string;
+      title: string;
+      folder: string;
+      boundFields: string[];
+      missingRequired: string[];
+    }[];
+  }> {
+    return request('/cards/sync-drop-assets', {
+      method: 'POST',
+      body: JSON.stringify({ cardCodes }),
+    });
+  },
+
+  // 批量套用卡片模板 / 卡包模板 / 3D 场景模板
+  async batchApplyTemplates(payload: {
+    cardIds: string[];
+    frameTemplateId?: string;
+    packTemplateId?: string | null;
+    scene3dTemplateId?: string | null;
+  }): Promise<{ success: boolean; updatedCount: number }> {
+    return request('/cards/batch-apply-templates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   // 兼容别名
   async getFrames(): Promise<FrameTemplate[]> {
     return this.getTemplates();
@@ -314,6 +377,37 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ dataUrl, name, assetType }),
     });
+  },
+
+  async uploadModelFile(
+    file: File,
+    options?: { cardCode?: string; kind?: 'model' | 'diorama' }
+  ): Promise<{ url: string; fileName: string; size: number; kind: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (options?.cardCode) formData.append('cardCode', options.cardCode);
+    if (options?.kind) formData.append('kind', options.kind);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120000);
+    const headers: Record<string, string> = {};
+    if (adminToken) headers['x-lifepack-admin-token'] = adminToken;
+
+    try {
+      const res = await fetch(`${API_BASE}/assets/upload-model`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `3D 模型上传失败: HTTP ${res.status}`);
+      }
+      return res.json();
+    } finally {
+      clearTimeout(timeoutId);
+    }
   },
 
   async deleteAsset(id: string): Promise<{ success: boolean }> {

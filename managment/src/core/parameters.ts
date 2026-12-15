@@ -298,6 +298,14 @@ export const TCG_PARAMETER_CONTROLS: Record<TcgNumericParamKey, ParameterControl
     step: 0.05,
     unit: '×',
   },
+  midgroundDepth: {
+    label: '中景悬浮间距 (Midground Float)',
+    description: '控制 L1 中景层与 L2 核心主体之间的视差距离、微景深与物理悬空投影强度',
+    min: 0.0,
+    max: 2.0,
+    step: 0.05,
+    unit: '×',
+  },
 };
 
 export const DEFAULT_LIFE_SEAL_META: LifeSealCardMeta = {
@@ -335,6 +343,7 @@ export const DEFAULT_TCG_PARAMETERS: TcgHoloParameters = {
   bloomIntensity: 1.0,
   glareIntensity: 1.0,
   bgZoom: 1.65,
+  midgroundDepth: 1.0,
   useExtractedStructure: true,
   customRimColor: '#67e8f9',
   customBeamColor: '#ffffff',

@@ -16,8 +16,14 @@ import {
   AlertCircle,
   Palette,
   Image as ImageIcon,
+  Trash2,
+  Box,
+  Package,
+  Upload,
+  Play,
 } from 'lucide-react';
 import { TcgHoloCard } from '../TcgHoloCard';
+import { FigureDioramaViewport } from '../FigureDioramaViewport';
 import type { ExtendedTcgCardHandle } from '../../core/tcgHoloRenderer';
 import { CardAttributesPanel } from '../CardAttributesPanel';
 import { ExportModal } from '../ExportModal';
@@ -27,15 +33,18 @@ import { generateSampleCardBundleAsync } from '../../utils/sampleAssets';
 import { renderLifeSealUiLayer } from '../../utils/lifeSealUiRenderer';
 import { createEmptyTransparentDataUrl } from '../../utils/imageUtils';
 import {
+  doesCardRequire3d,
+  resolveCardScene3d,
+  resolveFigureStudioParams,
+} from '../../core/cardPipelineRules';
+import {
   DEFAULT_LIFE_SEAL_META,
   DEFAULT_TCG_PARAMETERS,
 } from '../../core/parameters';
 import type {
   CardRarityTier,
   LifeSealCardMeta,
-  RimColorType,
   TcgCardAssets,
-  TcgCardHandle,
   TcgHoloParameters,
 } from '../../core/types';
 import type {
@@ -43,22 +52,32 @@ import type {
   CardTemplate,
   ContentCategory,
   ContentSeries,
+  DigitalPackDefinition,
   ProductionStatus,
+  Scene3DTemplate,
   TagLibraryItem,
 } from '../../core/lifepackTypes';
 
-type StudioTab = 'attributes' | 'task' | 'layers';
+type StudioTab = 'attributes' | 'task' | 'layers' | 'model';
 
 interface CardStudioViewProps {
   cardId?: string | null;
+  packs?: DigitalPackDefinition[];
+  scene3dTemplates?: Scene3DTemplate[];
+  suspendPreview?: boolean;
   onBack: () => void;
   onSaved?: (savedCard: CardDefinition) => void;
+  onOpenShowcase?: (savedCard: CardDefinition) => void;
 }
 
 export const CardStudioView: React.FC<CardStudioViewProps> = ({
   cardId,
+  packs = [],
+  scene3dTemplates = [],
+  suspendPreview = false,
   onBack,
   onSaved,
+  onOpenShowcase,
 }) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -77,18 +96,25 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
   // 空透明占位图
   const [emptyOverlayUrl] = useState(() => createEmptyTransparentDataUrl(64, 64));
 
-  // 1. 核心图层状态 (仅主体与背景，由卡片作者维护)
+  // 1. 核心三层图层状态 (背景 L0 + 中景悬浮 L1 人物下一层级 + 透明主体 L2)
+  // isPlaceholder 标记用于防止把示例图误写入 db.json
   const [layers, setLayers] = useState<{
-    background: { file: File | null; dataUrl: string; size: [number, number] };
-    subject: { file: File | null; dataUrl: string; size: [number, number]; hasAlpha?: boolean };
+    background: { file: File | null; dataUrl: string; size: [number, number]; isPlaceholder?: boolean };
+    midground: { file: File | null; dataUrl: string; size: [number, number]; hasAlpha?: boolean };
+    subject: { file: File | null; dataUrl: string; size: [number, number]; hasAlpha?: boolean; isPlaceholder?: boolean };
     back: { file: File | null; dataUrl: string; size: [number, number] };
     structure: { dataUrl: string };
   }>({
-    background: { file: null, dataUrl: '', size: [1080, 1440] },
-    subject: { file: null, dataUrl: '', size: [1080, 1440], hasAlpha: true },
-    back: { file: null, dataUrl: '/back.png', size: [1080, 1440] },
+    background: { file: null, dataUrl: '', size: [1200, 1600], isPlaceholder: true },
+    midground: { file: null, dataUrl: '', size: [1200, 1600], hasAlpha: true },
+    subject: { file: null, dataUrl: '', size: [1200, 1600], hasAlpha: true, isPlaceholder: true },
+    back: { file: null, dataUrl: '/back.png', size: [1200, 1600] },
     structure: { dataUrl: '' },
   });
+
+  // 左侧主舞台模式（2.5D 闪卡 / 3D 模型预览，严格单 WebGL 上下文互斥）
+  const [previewStageMode, setPreviewStageMode] = useState<'card' | 'model3d'>('card');
+  const [uploadingModelKind, setUploadingModelKind] = useState<'model' | 'diorama' | null>(null);
 
   // 2. 卡片排版与文案属性
   const [lifeSealMeta, setLifeSealMeta] = useState<LifeSealCardMeta>(DEFAULT_LIFE_SEAL_META);
@@ -164,15 +190,24 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
           };
 
           const resolvedBg = resolveAssetUrl(existing.visual?.backgroundAssetId, sample.backgroundUrl);
+          const resolvedMid = resolveAssetUrl(
+            existing.visual?.midgroundAssetId || existing.visual?.foregroundAccentAssetId,
+            ''
+          );
           const resolvedSub = resolveAssetUrl(existing.visual?.subjectAssetId, sample.subjectUrl);
           const resolvedStruct = resolveAssetUrl(
             existing.visual?.foregroundOccluderAssetId,
             existing.visual?.subjectAssetId ? '' : sample.structureUrl
           );
 
+          const hasRealBg = Boolean(existing.visual?.backgroundAssetId);
+          const hasRealSub = Boolean(existing.visual?.subjectAssetId);
+          const cw = existing.visual?.canvasWidth || 1200;
+          const ch = existing.visual?.canvasHeight || 1600;
           setLayers({
-            background: { file: null, dataUrl: resolvedBg, size: [existing.visual?.canvasWidth || 1080, existing.visual?.canvasHeight || 1440] },
-            subject: { file: null, dataUrl: resolvedSub, size: [existing.visual?.canvasWidth || 1080, existing.visual?.canvasHeight || 1440], hasAlpha: true },
+            background: { file: null, dataUrl: resolvedBg, size: [cw, ch], isPlaceholder: !hasRealBg },
+            midground: { file: null, dataUrl: resolvedMid, size: [cw, ch], hasAlpha: true },
+            subject: { file: null, dataUrl: resolvedSub, size: [cw, ch], hasAlpha: true, isPlaceholder: !hasRealSub },
             back: { file: null, dataUrl: sample.backUrl, size: sample.size },
             structure: { dataUrl: resolvedStruct },
           });
@@ -183,8 +218,9 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
           const sample = await generateSampleCardBundleAsync();
           if (cancelled) return;
           setLayers({
-            background: { file: null, dataUrl: sample.backgroundUrl, size: sample.size },
-            subject: { file: null, dataUrl: sample.subjectUrl, size: sample.size, hasAlpha: true },
+            background: { file: null, dataUrl: sample.backgroundUrl, size: sample.size, isPlaceholder: true },
+            midground: { file: null, dataUrl: '', size: sample.size, hasAlpha: true },
+            subject: { file: null, dataUrl: sample.subjectUrl, size: sample.size, hasAlpha: true, isPlaceholder: true },
             back: { file: null, dataUrl: sample.backUrl, size: sample.size },
             structure: { dataUrl: sample.structureUrl },
           });
@@ -319,12 +355,25 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [immersive]);
 
-  // 核心优化 1：切换卡片模组 / 等级体系，联动全套光效与边框
+  // 核心优化 1：切换卡片模组 / 等级体系，联动全套光效、边框与默认卡包/3D模板
   const handleSelectTemplate = (templateId: string) => {
     if (!cardDef) return;
-    setCardDef({ ...cardDef, frameTemplateId: templateId });
-
     const found = templates.find((t) => t.id === templateId);
+    const autoNeeds3d = found
+      ? typeof found.requires3dModel === 'boolean'
+        ? found.requires3dModel
+        : found.rarityTier === 'rare' || found.rarityTier === 'epic' || found.rarityTier === 'legendary'
+      : false;
+
+    setCardDef({
+      ...cardDef,
+      frameTemplateId: templateId || null,
+      packTemplateId: cardDef.packTemplateId || found?.defaultPackTemplateId || packs[0]?.id || null,
+      scene3dTemplateId: autoNeeds3d
+        ? cardDef.scene3dTemplateId || found?.defaultScene3dTemplateId || scene3dTemplates[0]?.id || null
+        : null,
+    });
+
     if (found) {
       const nextParams: TcgHoloParameters = {
         ...(found.renderParameters || DEFAULT_TCG_PARAMETERS),
@@ -376,25 +425,67 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
   };
 
   // 保存卡片定义
-  const handleSaveCard = async () => {
+  const handleSaveCard = async (proceedAfterSave = false) => {
     if (!cardDef) return;
 
     try {
       setSaving(true);
       setSaveSuccess(false);
 
-      let thumbnailDataUrl: string | undefined = undefined;
-      try {
-        if (tcgCardHandle) {
+      // 上传新选择的真实图片文件，严禁把示例占位图误写入 db.json
+      let savedBgUrl = layers.background.isPlaceholder
+        ? cardDef.visual?.backgroundAssetId || null
+        : layers.background.dataUrl || cardDef.visual?.backgroundAssetId || null;
+      if (layers.background.file) {
+        const up = await api.uploadAssetFile(
+          layers.background.file,
+          'BACKGROUND',
+          `${cardDef.cardCode}_background.png`
+        );
+        savedBgUrl = up.url;
+      }
+
+      let savedMidUrl = layers.midground.dataUrl || null;
+      if (layers.midground.file) {
+        const up = await api.uploadAssetFile(
+          layers.midground.file,
+          'FOREGROUND_ACCENT',
+          `${cardDef.cardCode}_midground.png`
+        );
+        savedMidUrl = up.url;
+      }
+
+      let savedSubUrl = layers.subject.isPlaceholder
+        ? cardDef.visual?.subjectAssetId || null
+        : layers.subject.dataUrl || cardDef.visual?.subjectAssetId || null;
+      if (layers.subject.file) {
+        const up = await api.uploadAssetFile(
+          layers.subject.file,
+          'SUBJECT',
+          `${cardDef.cardCode}_subject.png`
+        );
+        savedSubUrl = up.url;
+      }
+
+      // 仅当存在真实主图与背景图时才截取缩略图并落盘（避免将示例占位图存成封面）
+      let savedThumbUrl = cardDef.visual?.thumbnailAssetId || null;
+      if (!layers.background.isPlaceholder && !layers.subject.isPlaceholder && tcgCardHandle) {
+        try {
           const blob = await tcgCardHandle.exportPng();
-          thumbnailDataUrl = await new Promise<string>((resolve) => {
+          const dataUrl = await new Promise<string>((resolve) => {
             const reader = new FileReader();
             reader.onloadend = () => resolve(reader.result as string);
             reader.readAsDataURL(blob);
           });
+          const uploadedThumb = await api.uploadAssetDataUrl(
+            dataUrl,
+            `${cardDef.cardCode}_preview.png`,
+            'PREVIEW'
+          );
+          savedThumbUrl = uploadedThumb.url;
+        } catch (e) {
+          console.warn('截取缩略图失败:', e);
         }
-      } catch (e) {
-        console.warn('截取缩略图失败:', e);
       }
 
       const updatedPayload: CardDefinition = {
@@ -408,12 +499,18 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
         },
         visual: {
           ...cardDef.visual,
+          canvasWidth: cardSize[0],
+          canvasHeight: cardSize[1],
+          backgroundAssetId: savedBgUrl,
+          midgroundAssetId: savedMidUrl,
+          foregroundAccentAssetId: savedMidUrl,
+          subjectAssetId: savedSubUrl,
           renderConfig: {
             tcgParameters,
             lifeSealMeta,
             rimColor: tcgParameters.rimColor,
           },
-          thumbnailAssetId: thumbnailDataUrl || cardDef.visual?.thumbnailAssetId || null,
+          thumbnailAssetId: savedThumbUrl,
         },
         updatedAt: new Date().toISOString(),
       };
@@ -425,10 +522,31 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
         result = await api.createCard(updatedPayload);
       }
 
+      // 同步所选卡包模板的 linkedCardIds 关联
+      if (result.packTemplateId) {
+        const targetPack = packs.find((p) => p.id === result.packTemplateId);
+        if (targetPack && !targetPack.linkedCardIds.includes(result.id)) {
+          await api.updatePack(targetPack.id, {
+            ...targetPack,
+            linkedCardIds: [result.id, ...targetPack.linkedCardIds],
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
+      }
+
       setCardDef(result);
+      setLayers((prev) => ({
+        ...prev,
+        background: { ...prev.background, file: null, ...(savedBgUrl ? { dataUrl: savedBgUrl, isPlaceholder: false } : {}) },
+        midground: { ...prev.midground, file: null, ...(savedMidUrl ? { dataUrl: savedMidUrl } : {}) },
+        subject: { ...prev.subject, file: null, ...(savedSubUrl ? { dataUrl: savedSubUrl, isPlaceholder: false } : {}) },
+      }));
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2500);
       onSaved?.(result);
+      if (proceedAfterSave) {
+        onOpenShowcase?.(result);
+      }
     } catch (err: any) {
       alert(`保存失败: ${err.message}`);
     } finally {
@@ -448,7 +566,27 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
       img.onload = () => {
         setLayers((prev) => ({
           ...prev,
-          subject: { file, dataUrl, size: [img.width, img.height], hasAlpha: true },
+          subject: { file, dataUrl, size: [img.width, img.height], hasAlpha: true, isPlaceholder: false },
+        }));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleMidgroundUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      const img = new Image();
+      img.onload = () => {
+        setLayers((prev) => ({
+          ...prev,
+          midground: { file, dataUrl, size: [img.width, img.height], hasAlpha: true },
         }));
       };
       img.src = dataUrl;
@@ -468,7 +606,7 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
       img.onload = () => {
         setLayers((prev) => ({
           ...prev,
-          background: { file, dataUrl, size: [img.width, img.height] },
+          background: { file, dataUrl, size: [img.width, img.height], isPlaceholder: false },
         }));
       };
       img.src = dataUrl;
@@ -478,10 +616,49 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
   };
 
   const currentBoundTemplate = templates.find((t) => t.id === cardDef?.frameTemplateId);
+  const cardNeeds3d = doesCardRequire3d(cardDef, templates);
+  const currentScene3d = resolveCardScene3d(cardDef, scene3dTemplates, templates);
+  const preview3dParams = resolveFigureStudioParams(
+    cardDef,
+    currentScene3d,
+    layers.background.isPlaceholder ? null : layers.background.dataUrl
+  );
 
-  // 组装传给 3D 渲染器的图层
+  const handleModelFileUpload = async (
+    kind: 'model' | 'diorama',
+    file: File
+  ) => {
+    if (!cardDef) return;
+    setUploadingModelKind(kind);
+    try {
+      const uploaded = await api.uploadModelFile(file, {
+        cardCode: cardDef.cardCode,
+        kind,
+      });
+      setCardDef((prev) =>
+        prev
+          ? {
+              ...prev,
+              visual: {
+                ...prev.visual,
+                ...(kind === 'model'
+                  ? { model3dUrl: uploaded.url }
+                  : { dioramaBaseUrl: uploaded.url }),
+              },
+            }
+          : null
+      );
+    } catch (err: any) {
+      alert(`上传 3D 模型失败：${err?.message || err}`);
+    } finally {
+      setUploadingModelKind(null);
+    }
+  };
+
+  // 组装传给 3D 渲染器的三层图层（背景 L0 -> 中景悬浮 L1 -> 透明主体 L2）
   const tcgAssets: TcgCardAssets = {
     background: layers.background.dataUrl,
+    midground: layers.midground.dataUrl || undefined,
     character: layers.subject.dataUrl,
     ui: composedUiUrl || emptyOverlayUrl,
     structure: layers.structure.dataUrl || emptyOverlayUrl,
@@ -601,7 +778,7 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
           </button>
 
           <button
-            onClick={handleSaveCard}
+            onClick={() => void handleSaveCard(false)}
             disabled={saving}
             className={`px-4 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer ${
               saveSuccess
@@ -626,6 +803,18 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
               </>
             )}
           </button>
+
+          {onOpenShowcase && (
+            <button
+              onClick={() => void handleSaveCard(true)}
+              disabled={saving}
+              className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400 hover:from-indigo-400 hover:to-cyan-300 text-neutral-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-500/20 transition-all cursor-pointer"
+              title="保存并开启连贯的撕卡包→弹窗→解封→3D化完整体验"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>完整展示</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -641,7 +830,34 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
             }}
           />
 
-          {isReady ? (
+          {suspendPreview ? (
+            <div className="text-xs text-neutral-500 font-mono z-10">
+              正在完整展示剧场中演示（已暂停编辑视口 WebGL 以释放 GPU 性能）
+            </div>
+          ) : previewStageMode === 'model3d' && cardNeeds3d ? (
+            <div className="w-full h-full flex-1 flex flex-col items-center justify-center relative z-10 min-h-[540px]">
+              <div className="w-full h-full min-h-[520px] rounded-2xl overflow-hidden border border-neutral-800 bg-[#080d1a] relative">
+                <FigureDioramaViewport
+                  modelUrl={cardDef?.visual?.model3dUrl || '/models/blueberry.glb'}
+                  modelFileName={`${cardDef?.title || '手办'}.glb`}
+                  params={preview3dParams}
+                  className="w-full h-full min-h-[520px]"
+                />
+                <div className="absolute top-3 left-3 z-20 flex items-center gap-2">
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-neutral-950/80 border border-cyan-500/35 text-cyan-200 backdrop-blur-md">
+                    3D 模型实时预览 · {currentScene3d?.name || '台面.glb'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewStageMode('card')}
+                  className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-neutral-950/85 hover:bg-neutral-900 border border-white/15 text-xs font-bold text-cyan-200 backdrop-blur-md cursor-pointer"
+                >
+                  切回 2.5D 闪卡视口
+                </button>
+              </div>
+            </div>
+          ) : isReady ? (
             <div className="w-full flex flex-col items-center justify-center z-10">
               <TcgHoloCard
                 assets={tcgAssets}
@@ -761,48 +977,175 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
         {/* 右侧工作台面板：精简聚焦于内容、文字、任务与主体/背景图层 */}
         {!immersive && (
           <aside className="w-full lg:w-[480px] xl:w-[520px] border-t lg:border-t-0 lg:border-l border-neutral-800 bg-neutral-950 flex flex-col z-20 max-h-[calc(100vh-108px)]">
-            {/* 三栏 Tab 导航：属性与标签 / 任务内容 / 主体背景切片 */}
-            <div className="grid grid-cols-3 border-b border-neutral-800 bg-neutral-900/70 p-1.5 gap-1">
+            {/* 四栏 Tab 导航：卡片属性与标签 / 任务内容规则 / 主体与背景图层 / 模型内容 */}
+            <div className="grid grid-cols-4 border-b border-neutral-800 bg-neutral-900/70 p-1.5 gap-1">
               <button
-                onClick={() => setActiveTab('attributes')}
-                className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                onClick={() => {
+                  setActiveTab('attributes');
+                  setPreviewStageMode('card');
+                }}
+                className={`py-2 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   activeTab === 'attributes'
                     ? 'bg-neutral-800 text-cyan-300 shadow-sm border border-cyan-500/40'
                     : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>卡片属性与标签</span>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">属性与标签</span>
               </button>
               <button
-                onClick={() => setActiveTab('task')}
-                className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                onClick={() => {
+                  setActiveTab('task');
+                  setPreviewStageMode('card');
+                }}
+                className={`py-2 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   activeTab === 'task'
                     ? 'bg-neutral-800 text-emerald-300 shadow-sm border border-emerald-500/40'
                     : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>任务内容规则</span>
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">任务规则</span>
               </button>
               <button
-                onClick={() => setActiveTab('layers')}
-                className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                onClick={() => {
+                  setActiveTab('layers');
+                  setPreviewStageMode('card');
+                }}
+                className={`py-2 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   activeTab === 'layers'
                     ? 'bg-neutral-800 text-purple-300 shadow-sm border border-purple-500/40'
                     : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
                 }`}
               >
-                <Layers className="w-3.5 h-3.5" />
-                <span>主体与背景图层</span>
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">主体与背景</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('model')}
+                className={`py-2 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                  activeTab === 'model'
+                    ? 'bg-neutral-800 text-sky-300 shadow-sm border border-sky-500/40'
+                    : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
+                }`}
+              >
+                <Box className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">模型内容</span>
               </button>
             </div>
 
             {/* 面板内容 */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar">
-              {/* TAB 1: 属性与标签 (含标签库下拉 + 1~5星评价) */}
+              {/* TAB 1: 属性与标签 (含三大素材制作台模组 Select + 系列分类 + 标签库) */}
               {activeTab === 'attributes' && (
                 <div className="space-y-5">
+                  {/* 素材制作台模组 Select 快捷绑定区 */}
+                  {cardDef && (
+                    <div className="bg-neutral-900/80 border border-cyan-500/25 rounded-xl p-3.5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-bold text-cyan-200 flex items-center gap-1.5">
+                          <Palette className="w-3.5 h-3.5 text-cyan-400" />
+                          套用素材制作台模组
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            cardNeeds3d
+                              ? 'bg-sky-950/70 text-sky-300 border-sky-500/40'
+                              : 'bg-neutral-950 text-neutral-400 border-neutral-700'
+                          }`}
+                        >
+                          {cardNeeds3d ? '当前等级含 3D' : '当前等级免 3D'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div>
+                          <label className="text-[10px] text-neutral-400 block mb-1">
+                            卡片模板（边框 / 光学 / 等级）
+                          </label>
+                          <select
+                            value={cardDef.frameTemplateId || ''}
+                            onChange={(e) => handleSelectTemplate(e.target.value)}
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-cyan-200 font-semibold"
+                          >
+                            <option value="">未选择卡片模板</option>
+                            {templates.map((tpl) => (
+                              <option key={tpl.id} value={tpl.id}>
+                                [{tpl.rarityBadge || tpl.rarityTier}] {tpl.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="text-[10px] text-neutral-400 flex items-center gap-1 mb-1">
+                              <Package className="w-3 h-3 text-blue-400" />
+                              卡包模板
+                            </label>
+                            <select
+                              value={cardDef.packTemplateId || ''}
+                              onChange={(e) =>
+                                setCardDef({
+                                  ...cardDef,
+                                  packTemplateId: e.target.value || null,
+                                })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200"
+                            >
+                              <option value="">未选择卡包模板</option>
+                              {packs.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.packCode} · {p.title}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-neutral-400 flex items-center gap-1 mb-1">
+                              <Box className="w-3 h-3 text-sky-400" />
+                              3D 场景台面模板
+                            </label>
+                            <select
+                              disabled={!cardNeeds3d}
+                              value={cardDef.scene3dTemplateId || ''}
+                              onChange={(e) => {
+                                const nextId = e.target.value || null;
+                                const chosen = scene3dTemplates.find((s) => s.id === nextId);
+                                setCardDef({
+                                  ...cardDef,
+                                  scene3dTemplateId: nextId,
+                                  visual: {
+                                    ...cardDef.visual,
+                                    dioramaBaseUrl:
+                                      chosen?.dioramaPreset === 'custom_glb'
+                                        ? chosen.dioramaBaseUrl || cardDef.visual.dioramaBaseUrl || null
+                                        : null,
+                                  },
+                                });
+                              }}
+                              className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 disabled:opacity-45"
+                            >
+                              {!cardNeeds3d ? (
+                                <option value="">该等级免 3D</option>
+                              ) : (
+                                <>
+                                  <option value="">请选择 3D 模板</option>
+                                  {scene3dTemplates.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                      {s.templateCode} · {s.name}
+                                    </option>
+                                  ))}
+                                </>
+                              )}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* 系列与分类归属 */}
                   {cardDef && (
                     <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3.5 space-y-3">
@@ -1037,6 +1380,108 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
                     </div>
                   </div>
 
+                  {/* 1.5. 中景悬浮物体图层 (Midground · 人物下一层级) */}
+                  <div className="p-4 rounded-xl bg-neutral-900/60 border border-indigo-500/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold text-neutral-200 flex items-center gap-2">
+                        <Layers className="w-4 h-4 text-indigo-400" />
+                        中景悬浮层 · 人物下一层级 (midground.png)
+                      </div>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-500/30">
+                        可选 · L1 视差
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      {layers.midground.dataUrl ? (
+                        <div
+                          className="w-20 h-28 rounded-lg overflow-hidden border border-indigo-500/40 flex items-center justify-center p-1 bg-neutral-950"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(45deg, #1e293b 25%, transparent 25%), linear-gradient(-45deg, #1e293b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1e293b 75%), linear-gradient(-45deg, transparent 75%, #1e293b 75%)',
+                            backgroundSize: '12px 12px',
+                            backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
+                          }}
+                        >
+                          <img
+                            src={layers.midground.dataUrl}
+                            alt="中景悬浮层预览"
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-20 h-28 rounded-lg border border-dashed border-neutral-700 bg-neutral-950 flex items-center justify-center text-[10px] text-neutral-500 text-center px-1">
+                          未配置
+                        </div>
+                      )}
+
+                      <div className="flex-1 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <label className="inline-block px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-neutral-950 font-bold text-xs cursor-pointer shadow-sm transition-all">
+                            {layers.midground.dataUrl ? '替换悬浮物件' : '上传悬浮物件'}
+                            <input
+                              type="file"
+                              accept="image/png,image/webp"
+                              onChange={handleMidgroundUpload}
+                              className="hidden"
+                            />
+                          </label>
+                          {layers.midground.dataUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLayers((prev) => ({
+                                  ...prev,
+                                  midground: { file: null, dataUrl: '', size: prev.midground.size, hasAlpha: true },
+                                }))
+                              }
+                              className="p-1.5 rounded-lg bg-neutral-800 hover:bg-red-950/70 text-neutral-400 hover:text-red-300 border border-neutral-700 transition-colors cursor-pointer"
+                              title="清除中景悬浮层"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-neutral-400 leading-relaxed">
+                          位于背景与角色之间（人物下一层级），晃动卡片时呈现反向微视差、浅景深与主体的物理悬空投影，拉开真实悬浮距离感。
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 中景悬浮间距滑块：实时调节 L1 中景层与 L2 核心主体之间的立体距离感 */}
+                    <div className="pt-2.5 border-t border-indigo-500/20 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-indigo-200 font-semibold">
+                          中景 ↔ 主体悬浮距离感 (视差 + 悬空投影)
+                        </span>
+                        <span className="font-mono text-cyan-300 font-bold">
+                          {(tcgParameters.midgroundDepth ?? 1.0).toFixed(2)}×
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={2}
+                        step={0.05}
+                        value={tcgParameters.midgroundDepth ?? 1.0}
+                        onChange={(e) => {
+                          const nextVal = parseFloat(e.target.value);
+                          setTcgParameters((prev) => ({
+                            ...prev,
+                            midgroundDepth: nextVal,
+                          }));
+                          tcgCardHandle?.setParameters({ midgroundDepth: nextVal });
+                        }}
+                        className="w-full accent-indigo-400 cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[9.5px] text-neutral-500">
+                        <span>0.0× 贴合</span>
+                        <span>1.0× 标准立体悬浮（推荐）</span>
+                        <span>2.0× 强悬空景深</span>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* 2. 背景图片 (Background) */}
                   <div className="p-4 rounded-xl bg-neutral-900/60 border border-neutral-800 space-y-3">
                     <div className="flex items-center justify-between">
@@ -1076,6 +1521,239 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* TAB 4: 模型内容（3D 规则判定 + 3D 场景模板选择 + 角色/台面 GLB 绑定与实时预览） */}
+              {activeTab === 'model' && cardDef && (
+                <div className="space-y-4">
+                  {/* 3D 需求判定与覆写 */}
+                  <div className="p-4 rounded-xl bg-neutral-900/70 border border-neutral-800 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                        <Box className="w-4 h-4" />
+                        3D 化资格判定（按等级自动判断）
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                          cardNeeds3d
+                            ? 'bg-sky-950 text-sky-300 border-sky-500/40'
+                            : 'bg-neutral-950 text-neutral-400 border-neutral-700'
+                        }`}
+                      >
+                        {cardNeeds3d ? '支持解封后 3D 化' : '该等级免 3D'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { val: null, label: '跟随卡片模板等级' },
+                          { val: true, label: '强制启用 3D' },
+                          { val: false, label: '强制免 3D' },
+                        ] as { val: boolean | null; label: string }[]
+                      ).map((opt) => {
+                        const active = (cardDef.requires3dOverride ?? null) === opt.val;
+                        return (
+                          <button
+                            key={String(opt.val)}
+                            type="button"
+                            onClick={() =>
+                              setCardDef({ ...cardDef, requires3dOverride: opt.val })
+                            }
+                            className={`flex-1 py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                              active
+                                ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                                : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {cardNeeds3d ? (
+                    <>
+                      {/* 3D 场景台面模板 Select */}
+                      <div className="p-4 rounded-xl bg-neutral-900/70 border border-neutral-800 space-y-2.5">
+                        <label className="text-xs font-bold text-neutral-200 block">
+                          套用 3D 场景台面模板（来自素材制作台）
+                        </label>
+                        <select
+                          value={cardDef.scene3dTemplateId || ''}
+                          onChange={(e) => {
+                            const nextId = e.target.value || null;
+                            const chosen = scene3dTemplates.find((s) => s.id === nextId);
+                            setCardDef({
+                              ...cardDef,
+                              scene3dTemplateId: nextId,
+                              visual: {
+                                ...cardDef.visual,
+                                dioramaBaseUrl:
+                                  chosen?.dioramaPreset === 'custom_glb'
+                                    ? chosen.dioramaBaseUrl || cardDef.visual.dioramaBaseUrl || null
+                                    : null,
+                              },
+                            });
+                          }}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-200 font-semibold"
+                        >
+                          <option value="">未选择 3D 场景模板</option>
+                          {scene3dTemplates.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.templateCode} · {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="text-[10px] text-neutral-500">
+                            默认台面：{currentScene3d?.dioramaBaseUrl || currentScene3d?.dioramaPreset || '台面.glb'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewStageMode((m) => (m === 'model3d' ? 'card' : 'model3d'))
+                            }
+                            className="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-[11px] font-bold cursor-pointer"
+                          >
+                            {previewStageMode === 'model3d' ? '切回 2.5D 闪卡' : '在左侧预览 3D 效果'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 角色/事件 3D 手办 GLB */}
+                      <div className="p-4 rounded-xl bg-neutral-900/70 border border-neutral-800 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="text-xs font-bold text-neutral-200">
+                            角色/事件 3D 手办模型 (.glb)
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono px-2 py-0.5 rounded ${
+                              cardDef.visual?.model3dUrl
+                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-amber-950 text-amber-300 border border-amber-500/30'
+                            }`}
+                          >
+                            {cardDef.visual?.model3dUrl ? '已绑定' : '待上传 / 投放'}
+                          </span>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={cardDef.visual?.model3dUrl || ''}
+                          onChange={(e) =>
+                            setCardDef({
+                              ...cardDef,
+                              visual: {
+                                ...cardDef.visual,
+                                model3dUrl: e.target.value.trim() || null,
+                              },
+                            })
+                          }
+                          placeholder={`/cards/${cardDef.cardCode.toLowerCase()}/model.glb`}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-neutral-200"
+                        />
+
+                        <div className="flex items-center gap-2">
+                          <label className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-neutral-950 font-bold text-xs cursor-pointer inline-flex items-center gap-1.5">
+                            <Upload className="w-3.5 h-3.5" />
+                            {uploadingModelKind === 'model' ? '上传中...' : '上传并持久化 .glb'}
+                            <input
+                              type="file"
+                              accept=".glb,.gltf"
+                              disabled={uploadingModelKind !== null}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) void handleModelFileUpload('model', f);
+                                e.target.value = '';
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          {cardDef.visual?.model3dUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCardDef({
+                                  ...cardDef,
+                                  visual: { ...cardDef.visual, model3dUrl: null },
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-red-950/60 text-neutral-400 hover:text-red-300 text-xs cursor-pointer"
+                            >
+                              清除
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-neutral-500">
+                          上传后将自动保存至 <code className="text-cyan-300">public/cards/{cardDef.cardCode.toLowerCase()}/model.glb</code>，记得点击顶部「保存卡片」。
+                        </p>
+                      </div>
+
+                      {/* 可选单卡专属台面 GLB */}
+                      <div className="p-4 rounded-xl bg-neutral-900/50 border border-neutral-800 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <div className="text-xs font-bold text-neutral-200">
+                            单卡专属微缩台面 (.glb，可选)
+                          </div>
+                          <span className="text-[10px] text-neutral-500">留空则复用上方 3D 模板</span>
+                        </div>
+                        <input
+                          type="text"
+                          value={cardDef.visual?.dioramaBaseUrl || ''}
+                          onChange={(e) =>
+                            setCardDef({
+                              ...cardDef,
+                              visual: {
+                                ...cardDef.visual,
+                                dioramaBaseUrl: e.target.value.trim() || null,
+                              },
+                            })
+                          }
+                          placeholder="/models/diorama-desk.glb"
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-neutral-200"
+                        />
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold cursor-pointer">
+                          <Upload className="w-3.5 h-3.5 text-sky-400" />
+                          {uploadingModelKind === 'diorama' ? '上传中...' : '上传专属台面 .glb'}
+                          <input
+                            type="file"
+                            accept=".glb,.gltf"
+                            disabled={uploadingModelKind !== null}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleModelFileUpload('diorama', f);
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      {cardDef.productionSpec?.model3DSpec && (
+                        <div className="p-3.5 rounded-xl bg-neutral-950 border border-neutral-800 space-y-1">
+                          <div className="text-[11px] font-bold text-sky-300">
+                            3D 建模企划说明 ({cardDef.productionSpec.model3DPriority || '3D'})
+                          </div>
+                          <p className="text-[11px] text-neutral-400 leading-relaxed">
+                            {cardDef.productionSpec.model3DSpec}
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="p-6 rounded-xl bg-neutral-900/50 border border-neutral-800 text-center space-y-2">
+                      <Box className="w-7 h-7 text-neutral-600 mx-auto" />
+                      <div className="text-xs font-bold text-neutral-300">
+                        当前卡片等级免 3D 模型配置
+                      </div>
+                      <p className="text-[11px] text-neutral-500">
+                        完整展示时将在解封后直接完成收藏闭环，不显示「3D 化」按钮；如需特例配置 3D，可在上方切换「强制启用 3D」。
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </aside>
         )}
@@ -1086,6 +1764,7 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
         isOpen={isStaticCompositeOpen}
         onClose={() => setIsStaticCompositeOpen(false)}
         bgUrl={layers.background.dataUrl}
+        midgroundUrl={layers.midground.dataUrl}
         subjectUrl={layers.subject.dataUrl}
         uiUrl={composedUiUrl}
         structureUrl={layers.structure.dataUrl}

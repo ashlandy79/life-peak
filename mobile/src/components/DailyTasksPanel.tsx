@@ -56,13 +56,26 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
 
   const barWidthSV = useSharedValue(progressPct);
   const checkPopSV = useSharedValue(1);
+  const completeFlashSV = useSharedValue(0);
 
   useEffect(() => {
-    barWidthSV.value = withSpring(progressPct, { damping: 16, stiffness: 150 });
-  }, [progressPct]);
+    barWidthSV.value = withSpring(progressPct, { damping: 16, stiffness: 145 });
+    if (progressPct >= 100 && tasks.length > 0) {
+      completeFlashSV.value = withSequence(
+        withTiming(1, { duration: 220 }),
+        withTiming(0.22, { duration: 520 })
+      );
+    } else {
+      completeFlashSV.value = withTiming(0, { duration: 220 });
+    }
+  }, [progressPct, tasks.length]);
 
-  const progressBarStyle = useAnimatedStyle(() => ({
+  const progressBgFillStyle = useAnimatedStyle(() => ({
     width: `${barWidthSV.value}%`,
+  }));
+
+  const completeGlowStyle = useAnimatedStyle(() => ({
+    opacity: completeFlashSV.value,
   }));
 
   const popAnimStyle = useAnimatedStyle(() => ({
@@ -115,13 +128,46 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
       {Platform.OS === 'web' && isDark && <div className="golden-sheen-beam-night" />}
       {Platform.OS === 'web' && !isDark && <div className="golden-sheen-beam-day" />}
 
+      {/* 源自参考视频 02 · 进度就是底色：组件柔和底色本身从左向右随完成度平滑铺展，满格时整卡轻亮 */}
+      <View style={styles.progressBgLayer} pointerEvents="none">
+        <Animated.View
+          style={[
+            styles.progressBgFill,
+            progressBgFillStyle,
+            {
+              backgroundColor:
+                completedCount === tasks.length && tasks.length > 0
+                  ? isDark
+                    ? 'rgba(230, 201, 139, 0.16)'
+                    : 'rgba(184, 138, 59, 0.13)'
+                  : isDark
+                  ? 'rgba(124, 232, 255, 0.11)'
+                  : 'rgba(14, 165, 233, 0.085)',
+            },
+          ]}
+        />
+        <Animated.View
+          style={[
+            styles.completeGlowOverlay,
+            completeGlowStyle,
+            {
+              backgroundColor: isDark
+                ? 'rgba(230, 201, 139, 0.24)'
+                : 'rgba(250, 204, 21, 0.18)',
+            },
+          ]}
+        />
+      </View>
+
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
           <Text style={[styles.titleText, { color: colors.textPrimary }]}>
             今日充能小事
           </Text>
-          <Text style={[styles.opsTag, { color: colors.textSecondary }]}>OPS</Text>
+          <Text style={[styles.opsTag, { color: colors.textSecondary }]}>
+            {progressPct}%
+          </Text>
         </View>
 
         <View style={styles.headerRightActions}>
@@ -164,31 +210,10 @@ export const DailyTasksPanel: React.FC<DailyTasksPanelProps> = ({
         </View>
       </View>
 
-      {/* 流光充能进度槽 */}
-      <View
-        style={[
-          styles.energyTrack,
-          {
-            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(13,16,23,0.06)',
-          },
-        ]}
-      >
-        <Animated.View
-          style={[
-            styles.energyFill,
-            progressBarStyle,
-            {
-              backgroundColor:
-                completedCount === tasks.length ? colors.gold : isDark ? colors.holoBlue : colors.brand,
-            },
-          ]}
-        />
-      </View>
-
       <Text style={[styles.subtitleText, { color: colors.textSecondary }]}>
         {completedCount === tasks.length
           ? '✦ 今日充能小事已全部收官，拼图碎片稳稳落袋'
-          : '点按任务可原位展开指引 · 勾选即得拼图碎片'}
+          : '点按任务原位展开指引 · 勾选即推进底色并得拼图碎片'}
       </Text>
 
       {/* Task list with inline accordion */}
@@ -409,11 +434,33 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderWidth: 1.2,
     position: 'relative',
+    overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 12,
     elevation: 4,
+  },
+  progressBgLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 0,
+  },
+  progressBgFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    bottom: 0,
+  },
+  completeGlowOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   headerRow: {
     flexDirection: 'row',

@@ -72,6 +72,7 @@ export interface TcgHoloParameters {
   bloomIntensity: number;         // 0.0 ~ 2.0 (双尺度 RGBM 高斯辉光强度)
   glareIntensity: number;         // 0.0 ~ 2.0 (移动聚光高光强度)
   bgZoom: number;                 // 1.0 ~ 2.5 (背景视差裁剪倍率)
+  midgroundDepth: number;         // 0.0 ~ 2.0 (中景悬浮层与主体的悬浮距离与悬空投影强度)
   useExtractedStructure: boolean; // 是否使用提取的 structure 贴图
   // 色盘与光束自定义细化参数
   customRimColor: string;         // 自定义流光边框十六进制颜色 (例如 #67e8f9)
@@ -102,6 +103,7 @@ export type TcgInspectionMode =
 
 export interface TcgCardAssets {
   background: string;
+  midground?: string;
   character: string;
   ui: string;
   structure: string;

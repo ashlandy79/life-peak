@@ -2,6 +2,197 @@
   "cards": [
     {
       "schemaVersion": "1.0.0",
+      "id": "card-lp-0288",
+      "cardCode": "LP-0288",
+      "internalName": "LP-0288 人生复职日 · 蓝莓 (INTJ)",
+      "title": "人生复职日",
+      "subtitle": "挑一件搁置很久的事，今晚让它重新上岗。",
+      "description": "蓝莓演绎：先承认情绪，再决定要不要表达，不被迫煽情。原任务核心不变：挑一件搁置很久的事，今晚让它重新上岗；完成标志是用一句冷静点评收尾并守住边界。",
+      "locale": "zh-CN",
+      "seriesId": "series-life-moments",
+      "primaryCategoryId": "category-emotion",
+      "tags": [
+        "情绪",
+        "蓝莓·INTJ",
+        "L3稀有",
+        "P0-3D手办",
+        "冬夜书桌"
+      ],
+      "characterIds": [
+        "lanmei"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "status": "READY_FOR_EXPORT",
+      "version": 2,
+      "contextMatch": {
+        "weatherSuitability": [
+          "cloudy",
+          "snowy",
+          "rainy",
+          "any"
+        ],
+        "timeSlots": [
+          "evening",
+          "late_night"
+        ],
+        "moodTags": [
+          "tired",
+          "anxious",
+          "calm"
+        ],
+        "mbtiAffinity": [
+          "INTJ",
+          "INFJ",
+          "ISTJ",
+          "INTP"
+        ],
+        "locationType": [
+          "home",
+          "indoor"
+        ],
+        "hotTopicTag": "人生复职日",
+        "imagePrompt": "冬夜书桌，蓝莓举着复职通知书与金色徽章，旁边暖黄台灯与一杯热茶，配色暖金+深蓝，珍珠蓝全息彩虹光。"
+      },
+      "task": {
+        "title": "挑一件搁置很久的事，今晚让它重新上岗。",
+        "description": "蓝莓 · INTJ · 用一句冷静点评收尾并守住边界",
+        "steps": [
+          "泡一杯热茶，打开书桌暖黄台灯进入安静状态",
+          "选出一件搁置很久但仍值得重启的小事",
+          "专注推进第一个 15 分钟，用一句冷静点评收尾并守住边界"
+        ],
+        "completionCriteria": "用一句冷静点评收尾并守住边界",
+        "estimatedMinutes": 25,
+        "difficulty": "NORMAL",
+        "locationType": "INDOOR",
+        "budgetLevel": "FREE",
+        "socialIntensity": "NONE",
+        "completionTitle": "人生复职报到成功 · 金色徽章已点亮",
+        "completionMessage": "先承认情绪，再稳稳接回掌控权。你的复职通知书已盖章生效。",
+        "blessingTexts": [
+          "不必被迫煽情，冷静迈出的第一步就足够锋利。"
+        ],
+        "recordPrompt": "写下你今晚让哪件事重新上岗，以及一句冷静点评：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": false,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": "/cards/lp-0288/background.png",
+        "midgroundAssetId": "/cards/lp-0288/midground.png",
+        "subjectAssetId": "/cards/lp-0288/subject.png",
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": "/cards/lp-0288/midground.png",
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": "/cards/lp-0288/composite_preview.png",
+        "thumbnailAssetId": "/uploads/preview-1796813386505-483f8192.png",
+        "cardBackTemplateId": null,
+        "model3dUrl": "/models/blueberry.glb",
+        "dioramaBaseUrl": "/models/diorama-desk.glb",
+        "renderConfig": {
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "emotion",
+            "badgeCustomText": "情绪",
+            "cardNumber": "#0288",
+            "showSealCrest": false,
+            "sealTitle": "人生复职日",
+            "taskHeader": "人生复职日",
+            "taskMainText": "挑一件搁置很久的事，今晚让它重新上岗。",
+            "taskSubText": "蓝莓 · INTJ · 用一句冷静点评收尾并守住边界",
+            "tags": [
+              {
+                "id": "tag-emotion",
+                "icon": "emotion",
+                "label": "情绪安放",
+                "stars": 5
+              },
+              {
+                "id": "tag-self",
+                "icon": "self",
+                "label": "蓝莓·INTJ",
+                "stars": 4
+              },
+              {
+                "id": "tag-sparkle",
+                "icon": "sparkle",
+                "label": "P0·3D盲盒",
+                "stars": 5
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "已兑现",
+            "rarityText": "RARE · L3 · 稀有"
+          },
+          "rimColor": "pearl-blue"
+        }
+      },
+      "albumLabel": "L3 稀有 · 情绪奇遇",
+      "notes": "P0 逐卡 3D 场景标杆卡：三层 2.5D 视差（冬夜书桌背景 + 暖灯热茶中景悬浮 + 蓝莓透明主体）+ 带贴图蓝莓.glb 盲盒模型。",
+      "createdAt": "2026-12-09T07:13:08.163709Z",
+      "updatedAt": "2026-12-09T10:49:46.536Z",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "characterMbti": "INTJ",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "蓝莓演绎：先承认情绪，再决定要不要表达，不被迫煽情。原任务核心不变：挑一件搁置很久的事，今晚让它重新上岗；完成标志是用一句冷静点评收尾并守住边界。",
+        "compositionType": "居中立像",
+        "cameraAngle": "全身平视机位，帽子到鞋完整入画",
+        "actionDesign": "举着一张复职通知书与一枚金色徽章，旁边一杯热茶，全身，平视，脸在上三分线交点；蓝莓保留冷脸下压眉眼，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办蓝莓（深棕齐刘海短发、超大深蓝蓝莓帽（果霜质感、星形果脐、亮面帽檐）、冷脸下压眉眼、蓝宝石水滴耳环、深藏青露肩粗针织毛衣与米白工装短裤、链条透明圆包），举着一张复职通知书与一枚金色徽章，旁边一杯热茶，全身，平视，脸在上三分线交点",
+        "backgroundDesc": "【居中立像】前景：书桌边缘与热茶水汽虚化于画面下缘；中景：冬夜书桌，蓝莓举着复职通知书与金色徽章；远景：暖黄台灯与窗外夜色；配色：暖金+深蓝；底部30%暗色渐变留白，书桌暗块沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蓝莓，深棕齐刘海短发，超大深蓝蓝莓帽（果霜质感、顶部星形果脐、深蓝亮面帽檐），眉眼下压的冷脸，小嘴微抿，淡腮红，蓝宝石水滴耳环，月亮项链，深藏青露肩粗针织毛衣，米白工装短裤，奶白堆堆袜，深蓝玛丽珍鞋，链条透明圆包（内装蓝莓、珍珠与星星）。事件动作：举着一张复职通知书与一枚金色徽章，旁边一杯热茶，全身，平视，脸在上三分线交点；蓝莓保留冷脸下压眉眼，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蓝莓的标志性帽子、发型与气质，动作必须清楚读出《人生复职日》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中立像】前景：书桌边缘与热茶水汽虚化于画面下缘；中景：冬夜书桌，蓝莓举着复职通知书与金色徽章；远景：暖黄台灯与窗外夜色；配色：暖金+深蓝；底部30%暗色渐变留白，书桌暗块沉入暗区。光影材质：果霜哑光、亮面帽檐、粗针织、金属链条、蓝宝石透明耳环与透明圆包形成冷感材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖金+深蓝，同时保留蓝莓代表色#1E3A8A、#312E81、#F5F0E6。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要甜笑、不要浅蓝帽子、不要丢掉星形果脐、不要长发或双辫、不要把蓝莓帽画成普通圆帽或茄子",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用蓝莓基础模型（蓝莓帽需果霜哑光与亮面帽檐双材质，星形果脐单独建模；齐刘海、粗针织、链条、透明球形包和内部蓝莓珍珠星星分层。）新建或适配关键道具与场景套件：冬夜书桌，蓝莓举着复职通知书与金色徽章；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0288.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      }
+    },
+    {
+      "schemaVersion": "1.0.0",
       "id": "card-sample-027",
       "cardCode": "LP-0027",
       "internalName": "便利店未知风味奇遇",
@@ -129,7 +320,1242 @@
       "albumLabel": "生活奇遇册",
       "notes": "官方预置 LIFE PACK 示范卡片",
       "createdAt": "2026-10-14T08:15:34.256Z",
-      "updatedAt": "2026-10-15T11:54:33.545Z"
+      "updatedAt": "2026-10-15T11:54:33.545Z",
+      "packTemplateId": "pack-sample-001"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0105",
+      "cardCode": "LP-0105",
+      "internalName": "LP-0105 一人火锅局 · 蘑乐 (ESFP)",
+      "title": "一人火锅局",
+      "subtitle": "一个人去吃一顿火锅，点满一桌自己爱吃的",
+      "description": "蘑乐演绎：把事件当成一次小小试吃会，先完成第一口，再把发现分享出去。原任务核心不变：一个人去吃一顿火锅，点满一桌自己爱吃的；完成标志是留下一个可分享的小发现。",
+      "locale": "zh-CN",
+      "seriesId": "series-life-moments",
+      "primaryCategoryId": "category-food",
+      "tags": [
+        "食物",
+        "蘑乐·ESFP",
+        "L3稀有",
+        "P0-3D手办"
+      ],
+      "characterIds": [
+        "molo"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "characterMbti": "ESFP",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "蘑乐演绎：把事件当成一次小小试吃会，先完成第一口，再把发现分享出去。原任务核心不变：一个人去吃一顿火锅，点满一桌自己爱吃的；完成标志是留下一个可分享的小发现。",
+        "compositionType": "居中立像",
+        "cameraAngle": "全身平视机位，帽子到鞋完整入画",
+        "actionDesign": "圆润手办小手握着筷子，坐在一口冒着蒸汽的迷你鸳鸯锅前，桌上摆满小碟子，表情满足又得意，全身，平视，脸在上三分线交点；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办蘑乐（燕麦棕蓬松微卷短发、超大天蓝白波点整顶蘑菇盖（小菌柄、半透明果冻边）、半睁眼困倦满足微笑、彩虹星星耳环、天蓝针织毛衣与奶油黄灯芯绒背带短裤、透明糖果包），圆润手办小手握着筷子，坐在一口冒着蒸汽的迷你鸳鸯锅前，桌上摆满小碟子，表情满足又得意，全身，平视，脸在上三分线交点",
+        "backgroundDesc": "【居中立像】前景：木桌上的蘸料小碟与蒸汽，暖调虚化；中景：蘑乐居中坐在火锅桌前，鸳鸯锅蒸汽升腾，摆满小碟子；远景：暖光火锅店的木质隔间与灯笼光斑，低饱和；配色：番茄红+奶油白；底部30%暗色渐变留白，木桌阴影自然沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蘑乐，燕麦棕蓬松微卷短发，超大天蓝白波点整顶蘑菇盖（顶部小菌柄、半透明果冻边），半睁眼困倦又满足的微笑，粉腮红，彩虹星星耳环，天蓝坑条针织毛衣叠穿奶油黄灯芯绒背带短裤，针织短袜，奶油色玛丽珍鞋，斜挎透明糖果包（内装彩色小糖果）。事件动作：圆润手办小手握着筷子，坐在一口冒着蒸汽的迷你鸳鸯锅前，桌上摆满小碟子，表情满足又得意，全身，平视，脸在上三分线交点；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蘑乐的标志性帽子、发型与气质，动作必须清楚读出《一人火锅局》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中立像】前景：木桌上的蘸料小碟与蒸汽，暖调虚化；中景：蘑乐居中坐在火锅桌前，鸳鸯锅蒸汽升腾，摆满小碟子；远景：暖光火锅店的木质隔间与灯笼光斑，低饱和；配色：番茄红+奶油白；底部30%暗色渐变留白，木桌阴影自然沉入暗区。光影材质：哑光搪胶皮肤、半透明果冻、粗针织、灯芯绒、透明亚克力与虹彩树脂形成材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：番茄红+奶油白，同时保留蘑乐代表色#38BDF8、#FDE68A、#FFF7ED。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要扁平蘑菇帽、不要扁平帽檐、不要清醒夸张大笑、不要丢掉糖果包或星星耳环、不要把蘑菇盖画成普通帽子",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用蘑乐基础模型（蘑菇盖、半透明果冻边、菌柄、卷发、针织与灯芯绒纹理、透明糖果包及内部糖果需分层建模；耳环使用虹彩透明材质。）新建或适配关键道具与场景套件：蘑乐居中坐在火锅桌前，鸳鸯锅蒸汽升腾，摆满小碟子；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0105.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "any"
+        ],
+        "moodTags": [
+          "calm",
+          "curious"
+        ],
+        "mbtiAffinity": [
+          "ESFP"
+        ],
+        "locationType": [
+          "any"
+        ],
+        "hotTopicTag": "一人火锅局",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蘑乐，燕麦棕蓬松微卷短发，超大天蓝白波点整顶蘑菇盖（顶部小菌柄、半透明果冻边），半睁眼困倦又满足的微笑，粉腮红，彩虹星星耳环，天蓝坑条针织毛衣叠穿奶油黄灯芯绒背带短裤，针织短袜，奶油色玛丽珍鞋，斜挎透明糖果包（内装彩色小糖果）。事件动作：圆润手办小手握着筷子，坐在一口冒着蒸汽的迷你鸳鸯锅前，桌上摆满小碟子，表情满足又得意，全身，平视，脸在上三分线交点；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蘑乐的标志性帽子、发型与气质，动作必须清楚读出《一人火锅局》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中立像】前景：木桌上的蘸料小碟与蒸汽，暖调虚化；中景：蘑乐居中坐在火锅桌前，鸳鸯锅蒸汽升腾，摆满小碟子；远景：暖光火锅店的木质隔间与灯笼光斑，低饱和；配色：番茄红+奶油白；底部30%暗色渐变留白，木桌阴影自然沉入暗区。光影材质：哑光搪胶皮肤、半透明果冻、粗针织、灯芯绒、透明亚克力与虹彩树脂形成材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：番茄红+奶油白，同时保留蘑乐代表色#38BDF8、#FDE68A、#FFF7ED。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "一个人去吃一顿火锅，点满一桌自己爱吃的",
+        "description": "蘑乐演绎：把事件当成一次小小试吃会，先完成第一口，再把发现分享出去。原任务核心不变：一个人去吃一顿火锅，点满一桌自己爱吃的；完成标志是留下一个可分享的小发现。",
+        "steps": [
+          "一个人去吃一顿火锅，点满一桌自己爱吃的",
+          "体验要点：蘑乐视角——蘑乐演绎：把事件当成一次小小试吃会，先完成第一口，再把发现分享出去。",
+          "完成标志：留下一个可分享的小发现"
+        ],
+        "completionCriteria": "留下一个可分享的小发现",
+        "estimatedMinutes": 30,
+        "difficulty": "NORMAL",
+        "locationType": "OUTDOOR",
+        "budgetLevel": "LOW",
+        "socialIntensity": "NONE",
+        "completionTitle": "一人火锅局 · 奇遇已点亮",
+        "completionMessage": "由蘑乐陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "留下一个可分享的小发现"
+        ],
+        "recordPrompt": "写下你在《一人火锅局》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": true,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "food",
+            "badgeCustomText": "食物",
+            "cardNumber": "#0105",
+            "showSealCrest": false,
+            "sealTitle": "一人火锅局",
+            "taskHeader": "一人火锅局",
+            "taskMainText": "一个人去吃一顿火锅，点满一桌自己爱吃的",
+            "taskSubText": "蘑乐 · ESFP · 留下一个可分享的小发现",
+            "tags": [
+              {
+                "id": "tag-food",
+                "icon": "food",
+                "label": "食物",
+                "stars": 5
+              },
+              {
+                "id": "tag-molo",
+                "icon": "self",
+                "label": "蘑乐·ESFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0105/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0420",
+      "cardCode": "LP-0420",
+      "internalName": "LP-0420 老综艺回放 · 云梦 (INFP)",
+      "title": "老综艺回放",
+      "subtitle": "今晚重看一集小时候爱看的综艺，笑出声再睡觉",
+      "description": "云梦演绎：先安放情绪，再把没说出口的话寄给月亮。原任务核心不变：今晚重看一集小时候爱看的综艺，笑出声再睡觉；完成标志是把感受写成一句寄给月亮的话。",
+      "locale": "zh-CN",
+      "seriesId": "series-life-moments",
+      "primaryCategoryId": "category-emotion",
+      "tags": [
+        "情绪",
+        "云梦·INFP",
+        "L3稀有",
+        "P0-3D手办"
+      ],
+      "characterIds": [
+        "yunmeng"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "characterMbti": "INFP",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "云梦演绎：先安放情绪，再把没说出口的话寄给月亮。原任务核心不变：今晚重看一集小时候爱看的综艺，笑出声再睡觉；完成标志是把感受写成一句寄给月亮的话。",
+        "compositionType": "居中立像",
+        "cameraAngle": "全身平视机位，帽子到鞋完整入画",
+        "actionDesign": "抱着抱枕坐在沙发上看电视，电视里透出温暖的光，笑得前仰后合，全身，平视，脸在上三分线交点；云梦保留温柔梦感眼神，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办云梦（银白淡紫双麻花辫、超大蓬松白云帽（虹彩果冻边、垂星星、金色弯月）、紫眼温柔微笑、月亮耳环、奶油针织上衣与淡紫层叠裙、透明云朵包），抱着抱枕坐在沙发上看电视，电视里透出温暖的光，笑得前仰后合，全身，平视，脸在上三分线交点",
+        "backgroundDesc": "【居中立像】前景：地面暗色反光与光斑虚化于画面左下角；中景：云梦在温馨客厅，抱着抱枕坐在沙发上看电视，电视里透出温暖的光；远景：远处暖黄光斑低饱和虚化；配色：暖黄+深蓝；底部30%暗色渐变留白，沙发与地面暗块自然沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：抱着抱枕坐在沙发上看电视，电视里透出温暖的光，笑得前仰后合，全身，平视，脸在上三分线交点；云梦保留温柔梦感眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留云梦的标志性帽子、发型与气质，动作必须清楚读出《老综艺回放》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中立像】前景：地面暗色反光与光斑虚化于画面左下角；中景：云梦在温馨客厅，抱着抱枕坐在沙发上看电视，电视里透出温暖的光；远景：远处暖黄光斑低饱和虚化；配色：暖黄+深蓝；底部30%暗色渐变留白，沙发与地面暗块自然沉入暗区。光影材质：哑光搪胶、蓬松云体、虹彩果冻、针织、灯芯绒、星光纱与透明包具形成柔光材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖黄+深蓝，同时保留云梦代表色#C4B5FD、#FFFFFF、#FDE68A。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要短发、不要单辫、不要灰色雨云、不要丢掉弯月和垂星星、不要把云帽画成棉花糖或普通白帽",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用云梦基础模型（云帽需体积化建模，虹彩果冻边、垂星星、金色弯月、双麻花辫、层叠裙与星光纱、透明云朵包和发光星星需分层。）新建或适配关键道具与场景套件：云梦在温馨客厅，抱着抱枕坐在沙发上看电视，电视里透出温暖的光；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0420.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "any"
+        ],
+        "moodTags": [
+          "tired",
+          "anxious",
+          "calm"
+        ],
+        "mbtiAffinity": [
+          "INFP"
+        ],
+        "locationType": [
+          "indoor",
+          "home"
+        ],
+        "hotTopicTag": "老综艺回放",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：抱着抱枕坐在沙发上看电视，电视里透出温暖的光，笑得前仰后合，全身，平视，脸在上三分线交点；云梦保留温柔梦感眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留云梦的标志性帽子、发型与气质，动作必须清楚读出《老综艺回放》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中立像】前景：地面暗色反光与光斑虚化于画面左下角；中景：云梦在温馨客厅，抱着抱枕坐在沙发上看电视，电视里透出温暖的光；远景：远处暖黄光斑低饱和虚化；配色：暖黄+深蓝；底部30%暗色渐变留白，沙发与地面暗块自然沉入暗区。光影材质：哑光搪胶、蓬松云体、虹彩果冻、针织、灯芯绒、星光纱与透明包具形成柔光材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖黄+深蓝，同时保留云梦代表色#C4B5FD、#FFFFFF、#FDE68A。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "今晚重看一集小时候爱看的综艺，笑出声再睡觉",
+        "description": "云梦演绎：先安放情绪，再把没说出口的话寄给月亮。原任务核心不变：今晚重看一集小时候爱看的综艺，笑出声再睡觉；完成标志是把感受写成一句寄给月亮的话。",
+        "steps": [
+          "今晚重看一集小时候爱看的综艺，笑出声再睡觉",
+          "体验要点：云梦视角——云梦演绎：先安放情绪，再把没说出口的话寄给月亮。",
+          "完成标志：把感受写成一句寄给月亮的话"
+        ],
+        "completionCriteria": "把感受写成一句寄给月亮的话",
+        "estimatedMinutes": 15,
+        "difficulty": "NORMAL",
+        "locationType": "INDOOR",
+        "budgetLevel": "FREE",
+        "socialIntensity": "NONE",
+        "completionTitle": "老综艺回放 · 奇遇已点亮",
+        "completionMessage": "由云梦陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "把感受写成一句寄给月亮的话"
+        ],
+        "recordPrompt": "写下你在《老综艺回放》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": false,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "emotion",
+            "badgeCustomText": "情绪",
+            "cardNumber": "#0420",
+            "showSealCrest": false,
+            "sealTitle": "老综艺回放",
+            "taskHeader": "老综艺回放",
+            "taskMainText": "今晚重看一集小时候爱看的综艺，笑出声再睡觉",
+            "taskSubText": "云梦 · INFP · 把感受写成一句寄给月亮的话",
+            "tags": [
+              {
+                "id": "tag-emotion",
+                "icon": "emotion",
+                "label": "情绪",
+                "stars": 5
+              },
+              {
+                "id": "tag-yunmeng",
+                "icon": "self",
+                "label": "云梦·INFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0420/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0715",
+      "cardCode": "LP-0715",
+      "internalName": "LP-0715 影后之夜 · 水滴 (ISFP)",
+      "title": "影后之夜",
+      "subtitle": "今晚看一部影后电影，看到困了就睡，不强撑",
+      "description": "水滴演绎：在安静夜色里完成，把感受沉淀下来。原任务核心不变：今晚看一部影后电影，看到困了就睡，不强撑；完成标志是把一个小物件或瞬间收进自己的收藏。",
+      "locale": "zh-CN",
+      "seriesId": "series-night",
+      "primaryCategoryId": "category-night",
+      "tags": [
+        "夜间",
+        "水滴·ISFP",
+        "L3稀有",
+        "P0-3D手办"
+      ],
+      "characterIds": [
+        "shuidi"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "characterMbti": "ISFP",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "水滴演绎：在安静夜色里完成，把感受沉淀下来。原任务核心不变：今晚看一部影后电影，看到困了就睡，不强撑；完成标志是把一个小物件或瞬间收进自己的收藏。",
+        "compositionType": "居中立像",
+        "cameraAngle": "全身平视机位，帽子到鞋完整入画",
+        "actionDesign": "手持一座小金奖杯，站在一条微型红毯上，全身，平视，脸部位于上三分线交点；水滴保留安静忧郁眼神，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办水滴（银灰蓝顺直短波波头、超大半透明水母帽（果冻伞盖、帽檐垂水滴）、半睁眼安静忧郁、水滴耳坠、浅蓝粗针织毛衣与半透明果冻马甲、透明雨靴、玻璃瓶纸船），手持一座小金奖杯，站在一条微型红毯上，全身，平视，脸部位于上三分线交点",
+        "backgroundDesc": "【居中肖像】前景：一条微型红毯和散落的金色五彩纸屑，在画面下边缘柔和虚化；中景：水滴站在红毯上手持一座小金奖杯；远景：深色温馨的影院房间，柔和的放映机光线和天鹅绒幕布；配色：深夜蓝+温暖的金色奖杯光晕；底部30%为文字预留深色渐变，红毯的阴影沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办水滴，银灰蓝顺直短波波头，超大半透明水母帽（果冻伞盖、帽檐垂晶莹水滴），半睁眼安静忧郁，嘴角平直，冷粉腮红，水滴耳坠，浅蓝粗针织毛衣叠穿半透明果冻马甲，浅灰工装短裤，透明雨靴，斜挎玻璃瓶（内装纸船与绿色苔藓）。事件动作：手持一座小金奖杯，站在一条微型红毯上，全身，平视，脸部位于上三分线交点；水滴保留安静忧郁眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留水滴的标志性帽子、发型与气质，动作必须清楚读出《影后之夜》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中肖像】前景：一条微型红毯和散落的金色五彩纸屑，在画面下边缘柔和虚化；中景：水滴站在红毯上手持一座小金奖杯；远景：深色温馨的影院房间，柔和的放映机光线和天鹅绒幕布；配色：深夜蓝+温暖的金色奖杯光晕；底部30%为文字预留深色渐变，红毯的阴影沉入暗区。光影材质：半透明果冻、玻璃、粗针织、哑光搪胶与苔藓微缩景观形成清冷透明材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：深夜蓝+温暖的金色奖杯光晕，同时保留水滴代表色#94A3B8、#BAE6FD、#86EFAC。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要不透明帽子、不要晴天夸张大笑、不要丢掉垂水滴或玻璃瓶、不要长发双辫、不要把水母帽画成蘑菇盖",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用水滴基础模型（水母帽、垂水滴、果冻马甲、透明雨靴、玻璃瓶、纸船和苔藓需透明/半透明分层建模，瓶内微缩场景单独成组。）新建或适配关键道具与场景套件：水滴站在红毯上手持一座小金奖杯；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0715.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "evening",
+          "late_night"
+        ],
+        "moodTags": [
+          "calm",
+          "curious"
+        ],
+        "mbtiAffinity": [
+          "ISFP"
+        ],
+        "locationType": [
+          "indoor",
+          "home"
+        ],
+        "hotTopicTag": "影后之夜",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办水滴，银灰蓝顺直短波波头，超大半透明水母帽（果冻伞盖、帽檐垂晶莹水滴），半睁眼安静忧郁，嘴角平直，冷粉腮红，水滴耳坠，浅蓝粗针织毛衣叠穿半透明果冻马甲，浅灰工装短裤，透明雨靴，斜挎玻璃瓶（内装纸船与绿色苔藓）。事件动作：手持一座小金奖杯，站在一条微型红毯上，全身，平视，脸部位于上三分线交点；水滴保留安静忧郁眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留水滴的标志性帽子、发型与气质，动作必须清楚读出《影后之夜》的核心事件，关键道具不被帽子遮挡。构图：居中立像；机位/景别：全身平视机位，帽子到鞋完整入画；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【居中肖像】前景：一条微型红毯和散落的金色五彩纸屑，在画面下边缘柔和虚化；中景：水滴站在红毯上手持一座小金奖杯；远景：深色温馨的影院房间，柔和的放映机光线和天鹅绒幕布；配色：深夜蓝+温暖的金色奖杯光晕；底部30%为文字预留深色渐变，红毯的阴影沉入暗区。光影材质：半透明果冻、玻璃、粗针织、哑光搪胶与苔藓微缩景观形成清冷透明材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：深夜蓝+温暖的金色奖杯光晕，同时保留水滴代表色#94A3B8、#BAE6FD、#86EFAC。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "今晚看一部影后电影，看到困了就睡，不强撑",
+        "description": "水滴演绎：在安静夜色里完成，把感受沉淀下来。原任务核心不变：今晚看一部影后电影，看到困了就睡，不强撑；完成标志是把一个小物件或瞬间收进自己的收藏。",
+        "steps": [
+          "今晚看一部影后电影，看到困了就睡，不强撑",
+          "体验要点：水滴视角——水滴演绎：在安静夜色里完成，把感受沉淀下来。",
+          "完成标志：把一个小物件或瞬间收进自己的收藏"
+        ],
+        "completionCriteria": "把一个小物件或瞬间收进自己的收藏",
+        "estimatedMinutes": 30,
+        "difficulty": "NORMAL",
+        "locationType": "INDOOR",
+        "budgetLevel": "FREE",
+        "socialIntensity": "NONE",
+        "completionTitle": "影后之夜 · 奇遇已点亮",
+        "completionMessage": "由水滴陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "把一个小物件或瞬间收进自己的收藏"
+        ],
+        "recordPrompt": "写下你在《影后之夜》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": false,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "night",
+            "badgeCustomText": "夜间",
+            "cardNumber": "#0715",
+            "showSealCrest": false,
+            "sealTitle": "影后之夜",
+            "taskHeader": "影后之夜",
+            "taskMainText": "今晚看一部影后电影，看到困了就睡，不强撑",
+            "taskSubText": "水滴 · ISFP · 把一个小物件或瞬间收进自己的收藏",
+            "tags": [
+              {
+                "id": "tag-night",
+                "icon": "night",
+                "label": "夜间",
+                "stars": 5
+              },
+              {
+                "id": "tag-shuidi",
+                "icon": "self",
+                "label": "水滴·ISFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0715/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0916",
+      "cardCode": "LP-0916",
+      "internalName": "LP-0916 圣诞手写卡 · 云梦 (INFP)",
+      "title": "圣诞手写卡",
+      "subtitle": "圣诞限定：给一位朋友寄一张手写圣诞卡",
+      "description": "云梦演绎：先安放情绪，再把没说出口的话寄给月亮。原任务核心不变：圣诞限定：给一位朋友寄一张手写圣诞卡；完成标志是把感受写成一句寄给月亮的话。",
+      "locale": "zh-CN",
+      "seriesId": "series-life-moments",
+      "primaryCategoryId": "category-emotion",
+      "tags": [
+        "情绪",
+        "云梦·INFP",
+        "L3稀有",
+        "P0-3D手办"
+      ],
+      "characterIds": [
+        "yunmeng"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "characterMbti": "INFP",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "云梦演绎：先安放情绪，再把没说出口的话寄给月亮。原任务核心不变：圣诞限定：给一位朋友寄一张手写圣诞卡；完成标志是把感受写成一句寄给月亮的话。",
+        "compositionType": "框中框",
+        "cameraAngle": "框中框机位，前景门框/窗框/灯光框住主体",
+        "actionDesign": "坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字（卡面字迹留白、不可辨认），圣诞树灯光映在脸上，表情认真又期待，主体位于画面25%~68%纵向安全区，轮廓清晰，图内无文字、无水印，框中框机位，人物在圣诞树灯光框内；云梦保留温柔梦感眼神，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办云梦（银白淡紫双麻花辫、超大蓬松白云帽（虹彩果冻边、垂星星、金色弯月）、紫眼温柔微笑、月亮耳环、奶油针织上衣与淡紫层叠裙、透明云朵包），坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字（卡面字迹留白、不可辨认），圣诞树灯光映在脸上，表情认真又期待，主体位于画面25%~68%纵向安全区，轮廓清晰，图内无文字、无水印，框中框机位，人物在圣诞树灯光框内",
+        "backgroundDesc": "【框中框】前景：圣诞树灯光框住画面两侧，彩灯虚化于前缘；中景：云梦坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字，圣诞树灯光映在脸上，表情认真又期待；远景：温馨圣诞角落，圣诞树、彩灯与礼物虚化；配色：圣诞彩灯暖光+冬夜冷调；底部30%暗色渐变留白，书桌阴影沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字（卡面字迹留白、不可辨认），圣诞树灯光映在脸上，表情认真又期待，主体位于画面25%~68%纵向安全区，轮廓清晰，图内无文字、无水印，框中框机位，人物在圣诞树灯光框内；云梦保留温柔梦感眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留云梦的标志性帽子、发型与气质，动作必须清楚读出《圣诞手写卡》的核心事件，关键道具不被帽子遮挡。构图：框中框；机位/景别：框中框机位，前景门框/窗框/灯光框住主体；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【框中框】前景：圣诞树灯光框住画面两侧，彩灯虚化于前缘；中景：云梦坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字，圣诞树灯光映在脸上，表情认真又期待；远景：温馨圣诞角落，圣诞树、彩灯与礼物虚化；配色：圣诞彩灯暖光+冬夜冷调；底部30%暗色渐变留白，书桌阴影沉入暗区。光影材质：哑光搪胶、蓬松云体、虹彩果冻、针织、灯芯绒、星光纱与透明包具形成柔光材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：圣诞彩灯暖光+冬夜冷调，同时保留云梦代表色#C4B5FD、#FFFFFF、#FDE68A。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要短发、不要单辫、不要灰色雨云、不要丢掉弯月和垂星星、不要把云帽画成棉花糖或普通白帽",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用云梦基础模型（云帽需体积化建模，虹彩果冻边、垂星星、金色弯月、双麻花辫、层叠裙与星光纱、透明云朵包和发光星星需分层。）新建或适配关键道具与场景套件：云梦坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字，圣诞树灯光映在脸上，表情认真又期待；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0916.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "any"
+        ],
+        "moodTags": [
+          "tired",
+          "anxious",
+          "calm"
+        ],
+        "mbtiAffinity": [
+          "INFP"
+        ],
+        "locationType": [
+          "indoor",
+          "home"
+        ],
+        "hotTopicTag": "圣诞手写卡",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字（卡面字迹留白、不可辨认），圣诞树灯光映在脸上，表情认真又期待，主体位于画面25%~68%纵向安全区，轮廓清晰，图内无文字、无水印，框中框机位，人物在圣诞树灯光框内；云梦保留温柔梦感眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留云梦的标志性帽子、发型与气质，动作必须清楚读出《圣诞手写卡》的核心事件，关键道具不被帽子遮挡。构图：框中框；机位/景别：框中框机位，前景门框/窗框/灯光框住主体；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【框中框】前景：圣诞树灯光框住画面两侧，彩灯虚化于前缘；中景：云梦坐在圣诞树旁的书桌前，双手握着笔、在一张圣诞卡上写字，圣诞树灯光映在脸上，表情认真又期待；远景：温馨圣诞角落，圣诞树、彩灯与礼物虚化；配色：圣诞彩灯暖光+冬夜冷调；底部30%暗色渐变留白，书桌阴影沉入暗区。光影材质：哑光搪胶、蓬松云体、虹彩果冻、针织、灯芯绒、星光纱与透明包具形成柔光材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：圣诞彩灯暖光+冬夜冷调，同时保留云梦代表色#C4B5FD、#FFFFFF、#FDE68A。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "圣诞限定：给一位朋友寄一张手写圣诞卡",
+        "description": "云梦演绎：先安放情绪，再把没说出口的话寄给月亮。原任务核心不变：圣诞限定：给一位朋友寄一张手写圣诞卡；完成标志是把感受写成一句寄给月亮的话。",
+        "steps": [
+          "圣诞限定：给一位朋友寄一张手写圣诞卡",
+          "体验要点：云梦视角——云梦演绎：先安放情绪，再把没说出口的话寄给月亮。",
+          "完成标志：把感受写成一句寄给月亮的话"
+        ],
+        "completionCriteria": "把感受写成一句寄给月亮的话",
+        "estimatedMinutes": 15,
+        "difficulty": "NORMAL",
+        "locationType": "INDOOR",
+        "budgetLevel": "FREE",
+        "socialIntensity": "NONE",
+        "completionTitle": "圣诞手写卡 · 奇遇已点亮",
+        "completionMessage": "由云梦陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "把感受写成一句寄给月亮的话"
+        ],
+        "recordPrompt": "写下你在《圣诞手写卡》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": false,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "emotion",
+            "badgeCustomText": "情绪",
+            "cardNumber": "#0916",
+            "showSealCrest": false,
+            "sealTitle": "圣诞手写卡",
+            "taskHeader": "圣诞手写卡",
+            "taskMainText": "圣诞限定：给一位朋友寄一张手写圣诞卡",
+            "taskSubText": "云梦 · INFP · 把感受写成一句寄给月亮的话",
+            "tags": [
+              {
+                "id": "tag-emotion",
+                "icon": "emotion",
+                "label": "情绪",
+                "stars": 5
+              },
+              {
+                "id": "tag-yunmeng",
+                "icon": "self",
+                "label": "云梦·INFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0916/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0877",
+      "cardCode": "LP-0877",
+      "internalName": "LP-0877 恐怖片之夜 · 蘑乐 (ESFP)",
+      "title": "恐怖片之夜",
+      "subtitle": "找一部经典恐怖片，今晚关灯看完它",
+      "description": "蘑乐演绎：把夜晚过成小小加餐局，困了就满足收尾。原任务核心不变：找一部经典恐怖片，今晚关灯看完它；完成标志是留下一个可分享的小发现。",
+      "locale": "zh-CN",
+      "seriesId": "series-night",
+      "primaryCategoryId": "category-night",
+      "tags": [
+        "夜间",
+        "蘑乐·ESFP",
+        "L3稀有",
+        "P0-3D手办",
+        "双人·云梦"
+      ],
+      "characterIds": [
+        "molo",
+        "yunmeng"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "characterMbti": "ESFP",
+        "secondaryCharacterIds": [
+          "yunmeng"
+        ],
+        "secondaryCharacterNames": [
+          "云梦"
+        ],
+        "characterEventVariant": "蘑乐演绎：把夜晚过成小小加餐局，困了就满足收尾。原任务核心不变：找一部经典恐怖片，今晚关灯看完它；完成标志是留下一个可分享的小发现。",
+        "compositionType": "名场面保原图构图",
+        "cameraAngle": "严格保留原图机位、人物位置与光影，仅替换角色",
+        "actionDesign": "从劈开的门洞探头大笑；在门后尖叫，双人互动构图，两人一高一矮视线反差，占据画面中上24%~68%区；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办双人：左侧蘑乐（燕麦棕蓬松微卷短发、超大天蓝白波点整顶蘑菇盖（小菌柄、半透明果冻边）、半睁眼困倦满足微笑、彩虹星星耳环、天蓝针织毛衣与奶油黄灯芯绒背带短裤、透明糖果包），从劈开的门洞探头大笑；右侧云梦（银白淡紫双麻花辫、超大蓬松白云帽（虹彩果冻边、垂星星、金色弯月）、紫眼温柔微笑、月亮耳环、奶油针织上衣与淡紫层叠裙、透明云朵包），在门后尖叫，双人互动构图，两人一高一矮视线反差，占据画面中上24%~68%区",
+        "backgroundDesc": "保原图构图，前景：劈开的木门碎片与门框暗色边缘压住画面两侧；中景：蘑乐从门洞探头大笑，云梦在门后尖叫；远景：昏暗走廊纵深与暖色壁灯光斑；配色：暖黄走廊灯+暗褐；底部30%暗色渐变留白，走廊暗块沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蘑乐，燕麦棕蓬松微卷短发，超大天蓝白波点整顶蘑菇盖（顶部小菌柄、半透明果冻边），半睁眼困倦又满足的微笑，粉腮红，彩虹星星耳环，天蓝坑条针织毛衣叠穿奶油黄灯芯绒背带短裤，针织短袜，奶油色玛丽珍鞋，斜挎透明糖果包（内装彩色小糖果）；同伴角色：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：从劈开的门洞探头大笑；在门后尖叫，双人互动构图，两人一高一矮视线反差，占据画面中上24%~68%区；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蘑乐的标志性帽子、发型与气质，动作必须清楚读出《恐怖片之夜》的核心事件，关键道具不被帽子遮挡。构图：名场面保原图构图；机位/景别：严格保留原图机位、人物位置与光影，仅替换角色；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：保原图构图，前景：劈开的木门碎片与门框暗色边缘压住画面两侧；中景：蘑乐从门洞探头大笑，云梦在门后尖叫；远景：昏暗走廊纵深与暖色壁灯光斑；配色：暖黄走廊灯+暗褐；底部30%暗色渐变留白，走廊暗块沉入暗区。光影材质：哑光搪胶皮肤、半透明果冻、粗针织、灯芯绒、透明亚克力与虹彩树脂形成材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖黄走廊灯+暗褐，同时保留蘑乐代表色#38BDF8、#FDE68A、#FFF7ED。名场面致敬卡必须严格保留原图构图、机位、人物位置、光影和最标志性视觉元素，只把角色替换为当前IP；最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要扁平蘑菇帽、不要扁平帽檐、不要清醒夸张大笑、不要丢掉糖果包或星星耳环、不要把蘑菇盖画成普通帽子；不要短发、不要单辫、不要灰色雨云、不要丢掉弯月和垂星星、不要把云帽画成棉花糖或普通白帽",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用蘑乐基础模型（蘑菇盖、半透明果冻边、菌柄、卷发、针织与灯芯绒纹理、透明糖果包及内部糖果需分层建模；耳环使用虹彩透明材质。）同伴角色同步复用云梦基础模型并保留互动站位；新建或适配关键道具与场景套件：蘑乐从门洞探头大笑，云梦在门后尖叫；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0877.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "evening",
+          "late_night"
+        ],
+        "moodTags": [
+          "calm",
+          "curious"
+        ],
+        "mbtiAffinity": [
+          "ESFP"
+        ],
+        "locationType": [
+          "indoor",
+          "home"
+        ],
+        "hotTopicTag": "恐怖片之夜",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蘑乐，燕麦棕蓬松微卷短发，超大天蓝白波点整顶蘑菇盖（顶部小菌柄、半透明果冻边），半睁眼困倦又满足的微笑，粉腮红，彩虹星星耳环，天蓝坑条针织毛衣叠穿奶油黄灯芯绒背带短裤，针织短袜，奶油色玛丽珍鞋，斜挎透明糖果包（内装彩色小糖果）；同伴角色：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：从劈开的门洞探头大笑；在门后尖叫，双人互动构图，两人一高一矮视线反差，占据画面中上24%~68%区；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蘑乐的标志性帽子、发型与气质，动作必须清楚读出《恐怖片之夜》的核心事件，关键道具不被帽子遮挡。构图：名场面保原图构图；机位/景别：严格保留原图机位、人物位置与光影，仅替换角色；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：保原图构图，前景：劈开的木门碎片与门框暗色边缘压住画面两侧；中景：蘑乐从门洞探头大笑，云梦在门后尖叫；远景：昏暗走廊纵深与暖色壁灯光斑；配色：暖黄走廊灯+暗褐；底部30%暗色渐变留白，走廊暗块沉入暗区。光影材质：哑光搪胶皮肤、半透明果冻、粗针织、灯芯绒、透明亚克力与虹彩树脂形成材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖黄走廊灯+暗褐，同时保留蘑乐代表色#38BDF8、#FDE68A、#FFF7ED。名场面致敬卡必须严格保留原图构图、机位、人物位置、光影和最标志性视觉元素，只把角色替换为当前IP；最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "找一部经典恐怖片，今晚关灯看完它",
+        "description": "蘑乐演绎：把夜晚过成小小加餐局，困了就满足收尾。原任务核心不变：找一部经典恐怖片，今晚关灯看完它；完成标志是留下一个可分享的小发现。",
+        "steps": [
+          "找一部经典恐怖片，今晚关灯看完它",
+          "体验要点：蘑乐视角——蘑乐演绎：把夜晚过成小小加餐局，困了就满足收尾。",
+          "完成标志：留下一个可分享的小发现"
+        ],
+        "completionCriteria": "留下一个可分享的小发现",
+        "estimatedMinutes": 30,
+        "difficulty": "NORMAL",
+        "locationType": "INDOOR",
+        "budgetLevel": "FREE",
+        "socialIntensity": "NONE",
+        "completionTitle": "恐怖片之夜 · 奇遇已点亮",
+        "completionMessage": "由蘑乐陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "留下一个可分享的小发现"
+        ],
+        "recordPrompt": "写下你在《恐怖片之夜》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": false,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "night",
+            "badgeCustomText": "夜间",
+            "cardNumber": "#0877",
+            "showSealCrest": false,
+            "sealTitle": "恐怖片之夜",
+            "taskHeader": "恐怖片之夜",
+            "taskMainText": "找一部经典恐怖片，今晚关灯看完它",
+            "taskSubText": "蘑乐 · ESFP · 留下一个可分享的小发现",
+            "tags": [
+              {
+                "id": "tag-night",
+                "icon": "night",
+                "label": "夜间",
+                "stars": 5
+              },
+              {
+                "id": "tag-molo",
+                "icon": "self",
+                "label": "蘑乐·ESFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0877/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0269",
+      "cardCode": "LP-0269",
+      "internalName": "LP-0269 请老人吃饭 · 蘑乐 (ESFP)",
+      "title": "请老人吃饭",
+      "subtitle": "请一位身边的老人吃顿饭，慢慢听他讲一个故事",
+      "description": "蘑乐演绎：先用一句夸夸或一份小分享破冰，再自然完成互动。原任务核心不变：请一位身边的老人吃顿饭，慢慢听他讲一个故事；完成标志是留下一个可分享的小发现。",
+      "locale": "zh-CN",
+      "seriesId": "series-life-moments",
+      "primaryCategoryId": "category-social",
+      "tags": [
+        "社交",
+        "蘑乐·ESFP",
+        "L3稀有",
+        "P0-3D手办"
+      ],
+      "characterIds": [
+        "molo"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "characterMbti": "ESFP",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "蘑乐演绎：先用一句夸夸或一份小分享破冰，再自然完成互动。原任务核心不变：请一位身边的老人吃顿饭，慢慢听他讲一个故事；完成标志是留下一个可分享的小发现。",
+        "compositionType": "双人互动",
+        "cameraAngle": "双人中景机位，左右站位形成呼应",
+        "actionDesign": "端着一碗热气腾腾的饭，递给一位笑眯眯的老爷爷，两人坐在小饭桌两边，双人互动构图，一老一少视线交汇，占据画面中上24%~68%区；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办蘑乐（燕麦棕蓬松微卷短发、超大天蓝白波点整顶蘑菇盖（小菌柄、半透明果冻边）、半睁眼困倦满足微笑、彩虹星星耳环、天蓝针织毛衣与奶油黄灯芯绒背带短裤、透明糖果包），端着一碗热气腾腾的饭，递给一位笑眯眯的老爷爷，两人坐在小饭桌两边，双人互动构图，一老一少视线交汇，占据画面中上24%~68%区",
+        "backgroundDesc": "【双人互动】前景：小饭桌边缘与热气虚化于画面下缘；中景：街边小饭馆，蘑乐端着饭递给笑眯眯的老爷爷；远景：手写菜单墙与暖黄灯光；配色：暖橙+木棕；底部30%暗色渐变留白，饭桌暗块沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蘑乐，燕麦棕蓬松微卷短发，超大天蓝白波点整顶蘑菇盖（顶部小菌柄、半透明果冻边），半睁眼困倦又满足的微笑，粉腮红，彩虹星星耳环，天蓝坑条针织毛衣叠穿奶油黄灯芯绒背带短裤，针织短袜，奶油色玛丽珍鞋，斜挎透明糖果包（内装彩色小糖果）。事件动作：端着一碗热气腾腾的饭，递给一位笑眯眯的老爷爷，两人坐在小饭桌两边，双人互动构图，一老一少视线交汇，占据画面中上24%~68%区；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蘑乐的标志性帽子、发型与气质，动作必须清楚读出《请老人吃饭》的核心事件，关键道具不被帽子遮挡。构图：双人互动；机位/景别：双人中景机位，左右站位形成呼应；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【双人互动】前景：小饭桌边缘与热气虚化于画面下缘；中景：街边小饭馆，蘑乐端着饭递给笑眯眯的老爷爷；远景：手写菜单墙与暖黄灯光；配色：暖橙+木棕；底部30%暗色渐变留白，饭桌暗块沉入暗区。光影材质：哑光搪胶皮肤、半透明果冻、粗针织、灯芯绒、透明亚克力与虹彩树脂形成材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖橙+木棕，同时保留蘑乐代表色#38BDF8、#FDE68A、#FFF7ED。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要扁平蘑菇帽、不要扁平帽檐、不要清醒夸张大笑、不要丢掉糖果包或星星耳环、不要把蘑菇盖画成普通帽子",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用蘑乐基础模型（蘑菇盖、半透明果冻边、菌柄、卷发、针织与灯芯绒纹理、透明糖果包及内部糖果需分层建模；耳环使用虹彩透明材质。）新建或适配关键道具与场景套件：街边小饭馆，蘑乐端着饭递给笑眯眯的老爷爷；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0269.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "any"
+        ],
+        "moodTags": [
+          "calm",
+          "curious"
+        ],
+        "mbtiAffinity": [
+          "ESFP"
+        ],
+        "locationType": [
+          "any"
+        ],
+        "hotTopicTag": "请老人吃饭",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办蘑乐，燕麦棕蓬松微卷短发，超大天蓝白波点整顶蘑菇盖（顶部小菌柄、半透明果冻边），半睁眼困倦又满足的微笑，粉腮红，彩虹星星耳环，天蓝坑条针织毛衣叠穿奶油黄灯芯绒背带短裤，针织短袜，奶油色玛丽珍鞋，斜挎透明糖果包（内装彩色小糖果）。事件动作：端着一碗热气腾腾的饭，递给一位笑眯眯的老爷爷，两人坐在小饭桌两边，双人互动构图，一老一少视线交汇，占据画面中上24%~68%区；蘑乐保留半睁眼的困倦满足感，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留蘑乐的标志性帽子、发型与气质，动作必须清楚读出《请老人吃饭》的核心事件，关键道具不被帽子遮挡。构图：双人互动；机位/景别：双人中景机位，左右站位形成呼应；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【双人互动】前景：小饭桌边缘与热气虚化于画面下缘；中景：街边小饭馆，蘑乐端着饭递给笑眯眯的老爷爷；远景：手写菜单墙与暖黄灯光；配色：暖橙+木棕；底部30%暗色渐变留白，饭桌暗块沉入暗区。光影材质：哑光搪胶皮肤、半透明果冻、粗针织、灯芯绒、透明亚克力与虹彩树脂形成材质对比。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：暖橙+木棕，同时保留蘑乐代表色#38BDF8、#FDE68A、#FFF7ED。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "请一位身边的老人吃顿饭，慢慢听他讲一个故事",
+        "description": "蘑乐演绎：先用一句夸夸或一份小分享破冰，再自然完成互动。原任务核心不变：请一位身边的老人吃顿饭，慢慢听他讲一个故事；完成标志是留下一个可分享的小发现。",
+        "steps": [
+          "请一位身边的老人吃顿饭，慢慢听他讲一个故事",
+          "体验要点：蘑乐视角——蘑乐演绎：先用一句夸夸或一份小分享破冰，再自然完成互动。",
+          "完成标志：留下一个可分享的小发现"
+        ],
+        "completionCriteria": "留下一个可分享的小发现",
+        "estimatedMinutes": 30,
+        "difficulty": "NORMAL",
+        "locationType": "OUTDOOR",
+        "budgetLevel": "LOW",
+        "socialIntensity": "LIGHT",
+        "completionTitle": "请老人吃饭 · 奇遇已点亮",
+        "completionMessage": "由蘑乐陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "留下一个可分享的小发现"
+        ],
+        "recordPrompt": "写下你在《请老人吃饭》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": true,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "social",
+            "badgeCustomText": "社交",
+            "cardNumber": "#0269",
+            "showSealCrest": false,
+            "sealTitle": "请老人吃饭",
+            "taskHeader": "请老人吃饭",
+            "taskMainText": "请一位身边的老人吃顿饭，慢慢听他讲一个故事",
+            "taskSubText": "蘑乐 · ESFP · 留下一个可分享的小发现",
+            "tags": [
+              {
+                "id": "tag-social",
+                "icon": "social",
+                "label": "社交",
+                "stars": 5
+              },
+              {
+                "id": "tag-molo",
+                "icon": "self",
+                "label": "蘑乐·ESFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0269/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "schemaVersion": "1.0.0",
+      "id": "card-lp-0102",
+      "cardCode": "LP-0102",
+      "internalName": "LP-0102 关机五分钟 · 云梦 (INFP)",
+      "title": "关机五分钟",
+      "subtitle": "把房间主灯关掉，听完一首你今年最怕听腻的歌",
+      "description": "云梦演绎：在月光和安静里完成，把心事寄给夜晚。原任务核心不变：把房间主灯关掉，听完一首你今年最怕听腻的歌；完成标志是把感受写成一句寄给月亮的话。",
+      "locale": "zh-CN",
+      "seriesId": "series-night",
+      "primaryCategoryId": "category-night",
+      "tags": [
+        "夜间",
+        "云梦·INFP",
+        "L3稀有",
+        "P0-3D手办"
+      ],
+      "characterIds": [
+        "yunmeng"
+      ],
+      "frameTemplateId": "frame-pearl-blue",
+      "packTemplateId": "pack-sample-001",
+      "scene3dTemplateId": "scene3d-desk",
+      "requires3dOverride": true,
+      "productionSpec": {
+        "tierLevel": "L3",
+        "tierNameZh": "稀有",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "characterMbti": "INFP",
+        "secondaryCharacterIds": [],
+        "secondaryCharacterNames": [],
+        "characterEventVariant": "云梦演绎：在月光和安静里完成，把心事寄给夜晚。原任务核心不变：把房间主灯关掉，听完一首你今年最怕听腻的歌；完成标志是把感受写成一句寄给月亮的话。",
+        "compositionType": "剪影背影",
+        "cameraAngle": "逆光剪影机位，轮廓清晰，人物居中偏上",
+        "actionDesign": "戴着一副泛着微弱珍珠蓝冷光的半透明耳机，闭眼靠在落地窗边，一只圆润手办小手轻搭在耳机罩上，身后飘浮三枚水晶折射音符，剪影机位，逆光轮廓，人物居中偏上；云梦保留温柔梦感眼神，按原事件动作完成核心行为",
+        "subjectDesc": "3.5头身3D潮玩手办云梦（银白淡紫双麻花辫、超大蓬松白云帽（虹彩果冻边、垂星星、金色弯月）、紫眼温柔微笑、月亮耳环、奶油针织上衣与淡紫层叠裙、透明云朵包），戴着一副泛着微弱珍珠蓝冷光的半透明耳机，闭眼靠在落地窗边，一只圆润手办小手轻搭在耳机罩上，身后飘浮三枚水晶折射音符，剪影机位，逆光轮廓，人物居中偏上",
+        "backgroundDesc": "【剪影背影】前景：窗台暗色剪影与窗框线条压住画面下缘；中景：云梦靠在落地窗边听歌，身体剪影衬在夜色里；远景：深空冷靛蓝夜色、雨滴痕与失焦城市星点光斑；配色：深空冷靛蓝+珍珠银白；底部30%暗色渐变留白，窗台与衣摆暗块沉入暗区",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：戴着一副泛着微弱珍珠蓝冷光的半透明耳机，闭眼靠在落地窗边，一只圆润手办小手轻搭在耳机罩上，身后飘浮三枚水晶折射音符，剪影机位，逆光轮廓，人物居中偏上；云梦保留温柔梦感眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留云梦的标志性帽子、发型与气质，动作必须清楚读出《关机五分钟》的核心事件，关键道具不被帽子遮挡。构图：剪影背影；机位/景别：逆光剪影机位，轮廓清晰，人物居中偏上；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【剪影背影】前景：窗台暗色剪影与窗框线条压住画面下缘；中景：云梦靠在落地窗边听歌，身体剪影衬在夜色里；远景：深空冷靛蓝夜色、雨滴痕与失焦城市星点光斑；配色：深空冷靛蓝+珍珠银白；底部30%暗色渐变留白，窗台与衣摆暗块沉入暗区。光影材质：哑光搪胶、蓬松云体、虹彩果冻、针织、灯芯绒、星光纱与透明包具形成柔光材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：深空冷靛蓝+珍珠银白，同时保留云梦代表色#C4B5FD、#FFFFFF、#FDE68A。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。",
+        "negativePrompt": "2d动漫，扁平插画，粗黑描边，写实皮肤毛孔，散碎发丝，多余手指，畸形肢体，文字，水印，卡片边框，Logo，通用潮玩脸，千篇一律盲盒娃娃脸，帽子被裁切，主体进入底部文字区，关键道具缺失；不要短发、不要单辫、不要灰色雨云、不要丢掉弯月和垂星星、不要把云帽画成棉花糖或普通白帽",
+        "model3DPriority": "P0",
+        "model3DSpec": "P0逐卡3D场景：复用云梦基础模型（云帽需体积化建模，虹彩果冻边、垂星星、金色弯月、双麻花辫、层叠裙与星光纱、透明云朵包和发光星星需分层。）新建或适配关键道具与场景套件：云梦靠在落地窗边听歌，身体剪影衬在夜色里；帽子、发型、服装、包具、透明/发光材质单独分层；前景、中景、远景可拆层并支持可旋转查看，保留底部文字安全区对应的低细节暗部。",
+        "sourceImage": "raw/four-characters-2026-12-08/LP-0102.png",
+        "imageStatus": "needs_regeneration",
+        "promptVersion": "four-characters-2026-12-08-v1"
+      },
+      "status": "DRAFT",
+      "version": 1,
+      "contextMatch": {
+        "weatherSuitability": [
+          "any"
+        ],
+        "timeSlots": [
+          "evening",
+          "late_night"
+        ],
+        "moodTags": [
+          "calm",
+          "curious"
+        ],
+        "mbtiAffinity": [
+          "INFP"
+        ],
+        "locationType": [
+          "indoor",
+          "home"
+        ],
+        "hotTopicTag": "关机五分钟",
+        "imagePrompt": "竖版3:4，1344×1792，3D潮玩手办盲盒收藏卡插画。主角与视觉锚点：3.5头身3D潮玩手办云梦，银白淡紫长发双麻花辫，超大蓬松白云帽（虹彩果冻边、帽檐垂小星星、顶部金色弯月），紫色大眼睛，温柔微笑，粉腮红，金色月亮耳环，奶油针织上衣叠穿淡紫灯芯绒背带层叠裙，星光纱裙摆与黄色蝴蝶结，奶油堆堆袜，淡紫玛丽珍鞋，斜挎透明云朵包（内有发光星星与珍珠）。事件动作：戴着一副泛着微弱珍珠蓝冷光的半透明耳机，闭眼靠在落地窗边，一只圆润手办小手轻搭在耳机罩上，身后飘浮三枚水晶折射音符，剪影机位，逆光轮廓，人物居中偏上；云梦保留温柔梦感眼神，按原事件动作完成核心行为。表情与肢体：保留原事件表情与动作强度，同时保留云梦的标志性帽子、发型与气质，动作必须清楚读出《关机五分钟》的核心事件，关键道具不被帽子遮挡。构图：剪影背影；机位/景别：逆光剪影机位，轮廓清晰，人物居中偏上；主体位于画面纵向25%–68%安全区，帽子完整不裁切，脸部为第一视觉焦点。场景层次：【剪影背影】前景：窗台暗色剪影与窗框线条压住画面下缘；中景：云梦靠在落地窗边听歌，身体剪影衬在夜色里；远景：深空冷靛蓝夜色、雨滴痕与失焦城市星点光斑；配色：深空冷靛蓝+珍珠银白；底部30%暗色渐变留白，窗台与衣摆暗块沉入暗区。光影材质：哑光搪胶、蓬松云体、虹彩果冻、针织、灯芯绒、星光纱与透明包具形成柔光材质层次。珍珠蓝全息彩虹光，最高等级收藏感，关键道具与帽子带精致发光边缘，空间层次可拆解为3D场景，前景、中景、远景层次分明，浅景深但主角与关键道具清晰。配色：深空冷靛蓝+珍珠银白，同时保留云梦代表色#C4B5FD、#FFFFFF、#FDE68A。最高等级rare画面需可拆解为3D建模参考：主角全身轮廓、帽子、发型、服装、包具和关键道具结构完整清楚，前景/中景/远景可分层，预留可旋转3D场景空间；底部30%保持暗色渐变留白供卡面文字，图内无文字、无水印、无边框、无Logo。"
+      },
+      "task": {
+        "title": "把房间主灯关掉，听完一首你今年最怕听腻的歌",
+        "description": "云梦演绎：在月光和安静里完成，把心事寄给夜晚。原任务核心不变：把房间主灯关掉，听完一首你今年最怕听腻的歌；完成标志是把感受写成一句寄给月亮的话。",
+        "steps": [
+          "把房间主灯关掉，听完一首你今年最怕听腻的歌",
+          "体验要点：云梦视角——云梦演绎：在月光和安静里完成，把心事寄给夜晚。",
+          "完成标志：把感受写成一句寄给月亮的话"
+        ],
+        "completionCriteria": "把感受写成一句寄给月亮的话",
+        "estimatedMinutes": 30,
+        "difficulty": "NORMAL",
+        "locationType": "INDOOR",
+        "budgetLevel": "FREE",
+        "socialIntensity": "NONE",
+        "completionTitle": "关机五分钟 · 奇遇已点亮",
+        "completionMessage": "由云梦陪你记录下这一刻的专属奇遇。",
+        "blessingTexts": [
+          "把感受写成一句寄给月亮的话"
+        ],
+        "recordPrompt": "写下你在《关机五分钟》中留下的小发现或感受：",
+        "recordOptions": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "recordRequired": false,
+        "allowCollectWithoutRecord": true,
+        "defaultRecordVisibility": "PRIVATE",
+        "requiresPurchase": false,
+        "requiresStrangerInteraction": false
+      },
+      "visual": {
+        "canvasWidth": 1200,
+        "canvasHeight": 1600,
+        "aspectRatio": "3:4",
+        "sourceImageAssetId": null,
+        "backgroundAssetId": null,
+        "midgroundAssetId": null,
+        "subjectAssetId": null,
+        "foregroundOccluderAssetId": null,
+        "foregroundAccentAssetId": null,
+        "model3dUrl": null,
+        "dioramaBaseUrl": null,
+        "frameAssetSnapshotId": "frame-pearl-blue",
+        "stylePresetId": "style-holo-collectible",
+        "compositePreviewAssetId": null,
+        "thumbnailAssetId": null,
+        "cardBackTemplateId": null,
+        "renderConfig": {
+          "rimColor": "pearl-blue",
+          "tcgParameters": {
+            "depth": 0.85,
+            "contourBrightness": 0.28,
+            "power": 1.05,
+            "opticalMask": "holo-rainbow",
+            "maskIntensity": 1.15,
+            "frostedBlur": 0.65,
+            "rimColor": "pearl-blue",
+            "rimStrength": 0.9,
+            "structureLightMode": "holo-rainbow",
+            "starIntensity": 1.1,
+            "bloomIntensity": 1,
+            "glareIntensity": 1,
+            "bgZoom": 1.65,
+            "useExtractedStructure": true,
+            "customRimColor": "#67e8f9",
+            "customBeamColor": "#ffffff",
+            "useCustomColors": false,
+            "beamAngle": 0,
+            "beamWidth": 1,
+            "isSealed": false
+          },
+          "lifeSealMeta": {
+            "tier": "rare",
+            "enableOverlay": true,
+            "badgeCategory": "night",
+            "badgeCustomText": "夜间",
+            "cardNumber": "#0102",
+            "showSealCrest": false,
+            "sealTitle": "关机五分钟",
+            "taskHeader": "关机五分钟",
+            "taskMainText": "把房间主灯关掉，听完一首你今年最怕听腻的歌",
+            "taskSubText": "云梦 · INFP · 把感受写成一句寄给月亮的话",
+            "tags": [
+              {
+                "id": "tag-night",
+                "icon": "night",
+                "label": "夜间",
+                "stars": 5
+              },
+              {
+                "id": "tag-yunmeng",
+                "icon": "self",
+                "label": "云梦·INFP",
+                "stars": 4
+              }
+            ],
+            "sectorState": "redeemed",
+            "sectorCustomText": "待素材入库",
+            "rarityText": "RARE · L3 · 稀有"
+          }
+        }
+      },
+      "notes": "CSV批量企划导入（four-characters-2026-12-08-v1），待投放图片与3D素材至 public/cards/lp-0102/",
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
     }
   ],
   "packs": [
@@ -139,7 +1565,7 @@
       "packCode": "LPP-0001",
       "internalName": "LIFE PACK 森林小奇遇数字卡包",
       "title": "LIFE PACK",
-      "subtitle": "森林午后 (Forest Afternoon)",
+      "subtitle": "SERIES 01 · 含 LP-0288 蓝莓 3D 稀有卡",
       "description": "以自然观察、日常慢下来与微小冒险为主题的精美数字卡包视觉资产。",
       "locale": "zh-CN",
       "packType": "DIGITAL_PACK",
@@ -155,7 +1581,15 @@
       "canvasHeight": 1600,
       "aspectRatio": "3:4",
       "linkedCardIds": [
-        "card-sample-027"
+        "card-lp-0288",
+        "card-sample-027",
+        "card-lp-0105",
+        "card-lp-0420",
+        "card-lp-0715",
+        "card-lp-0916",
+        "card-lp-0877",
+        "card-lp-0269",
+        "card-lp-0102"
       ],
       "packBaseAssetId": "/packs/lifepack_series01_front.png",
       "packFrontArtworkAssetId": null,
@@ -172,7 +1606,7 @@
       "version": 8,
       "notes": "Series 01 · 银箔 + 黑色手绘卡包；正面含系列编号与易撕线。",
       "createdAt": "2026-10-14T08:15:34.256Z",
-      "updatedAt": "2026-10-15T09:21:35.748Z"
+      "updatedAt": "2026-12-09T07:13:08.163709Z"
     }
   ],
   "frames": [
@@ -242,7 +1676,10 @@
       "version": 3,
       "status": "READY",
       "createdAt": "2026-10-14T08:15:34.255Z",
-      "updatedAt": "2026-10-14T09:24:06.267Z"
+      "updatedAt": "2026-10-14T09:24:06.267Z",
+      "requires3dModel": true,
+      "defaultPackTemplateId": "pack-sample-001",
+      "defaultScene3dTemplateId": "scene3d-desk"
     },
     {
       "id": "frame-gold",
@@ -310,7 +1747,10 @@
       "version": 1,
       "status": "READY",
       "createdAt": "2026-10-14T08:15:34.256Z",
-      "updatedAt": "2026-10-14T08:15:34.256Z"
+      "updatedAt": "2026-10-14T08:15:34.256Z",
+      "requires3dModel": false,
+      "defaultPackTemplateId": "pack-sample-001",
+      "defaultScene3dTemplateId": null
     },
     {
       "id": "frame-silver",
@@ -378,7 +1818,10 @@
       "version": 1,
       "status": "READY",
       "createdAt": "2026-10-14T08:15:34.256Z",
-      "updatedAt": "2026-10-14T08:15:34.256Z"
+      "updatedAt": "2026-10-14T08:15:34.256Z",
+      "requires3dModel": false,
+      "defaultPackTemplateId": "pack-sample-001",
+      "defaultScene3dTemplateId": null
     },
     {
       "id": "frame-split-depth",
@@ -430,10 +1873,110 @@
       "version": 1,
       "status": "READY",
       "createdAt": "2026-10-14T08:15:34.256Z",
-      "updatedAt": "2026-10-14T08:15:34.256Z"
+      "updatedAt": "2026-10-14T08:15:34.256Z",
+      "requires3dModel": true,
+      "defaultPackTemplateId": "pack-sample-001",
+      "defaultScene3dTemplateId": "scene3d-desk"
     }
   ],
   "assets": [
+    {
+      "id": "asset-1796813386510-22ac03b7",
+      "name": "LP-0288_preview.png",
+      "assetType": "PREVIEW",
+      "mimeType": "image/png",
+      "width": 1280,
+      "height": 1707,
+      "hasAlpha": true,
+      "fileSize": 1314282,
+      "version": 1,
+      "createdAt": "2026-12-09T10:49:46.510Z",
+      "updatedAt": "2026-12-09T10:49:46.510Z",
+      "validationStatus": "PASSED",
+      "validationMessages": [],
+      "storageKey": "preview-1796813386505-483f8192.png",
+      "url": "/uploads/preview-1796813386505-483f8192.png"
+    },
+    {
+      "id": "asset-lp0288-preview",
+      "name": "LP-0288 人生复职日 · 三层合图预览 (1200×1600)",
+      "assetType": "PREVIEW",
+      "mimeType": "image/png",
+      "width": 1200,
+      "height": 1600,
+      "hasAlpha": false,
+      "fileSize": 1272199,
+      "version": 1,
+      "sourceFileName": "composite_preview.png",
+      "createdAt": "2026-12-09T07:13:08.163709Z",
+      "updatedAt": "2026-12-09T07:13:08.163709Z",
+      "validationStatus": "PASSED",
+      "validationMessages": [
+        "3:4 规范化三层合成预览"
+      ],
+      "storageKey": "/cards/lp-0288/composite_preview.png",
+      "url": "/cards/lp-0288/composite_preview.png"
+    },
+    {
+      "id": "asset-lp0288-subj",
+      "name": "LP-0288 人生复职日 · 蓝莓透明主体层 (1200×1600)",
+      "assetType": "SUBJECT",
+      "mimeType": "image/png",
+      "width": 1200,
+      "height": 1600,
+      "hasAlpha": true,
+      "fileSize": 694641,
+      "version": 1,
+      "sourceFileName": "subject.png",
+      "createdAt": "2026-12-09T07:13:08.163709Z",
+      "updatedAt": "2026-12-09T07:13:08.163709Z",
+      "validationStatus": "PASSED",
+      "validationMessages": [
+        "完整保留 RGBA 透明通道 · 14.4%–81.4% 黄金安全区"
+      ],
+      "storageKey": "/cards/lp-0288/subject.png",
+      "url": "/cards/lp-0288/subject.png"
+    },
+    {
+      "id": "asset-lp0288-mid",
+      "name": "LP-0288 人生复职日 · 暖灯书桌热茶中景悬浮层 (1200×1600)",
+      "assetType": "FOREGROUND_ACCENT",
+      "mimeType": "image/png",
+      "width": 1200,
+      "height": 1600,
+      "hasAlpha": true,
+      "fileSize": 265762,
+      "version": 1,
+      "sourceFileName": "midground.png",
+      "createdAt": "2026-12-09T07:13:08.163709Z",
+      "updatedAt": "2026-12-09T07:13:08.163709Z",
+      "validationStatus": "PASSED",
+      "validationMessages": [
+        "人物下一层级透明悬浮物件 · 已规范化为 1200×1600"
+      ],
+      "storageKey": "/cards/lp-0288/midground.png",
+      "url": "/cards/lp-0288/midground.png"
+    },
+    {
+      "id": "asset-lp0288-bg",
+      "name": "LP-0288 人生复职日 · 冬夜书桌背景层 (1200×1600)",
+      "assetType": "BACKGROUND",
+      "mimeType": "image/png",
+      "width": 1200,
+      "height": 1600,
+      "hasAlpha": false,
+      "fileSize": 778297,
+      "version": 1,
+      "sourceFileName": "background.png",
+      "createdAt": "2026-12-09T07:13:08.163709Z",
+      "updatedAt": "2026-12-09T07:13:08.163709Z",
+      "validationStatus": "PASSED",
+      "validationMessages": [
+        "已规范化为 3:4 (1200×1600) 并清除水印"
+      ],
+      "storageKey": "/cards/lp-0288/background.png",
+      "url": "/cards/lp-0288/background.png"
+    },
     {
       "id": "asset-1792056095741-eeb78255",
       "name": "LIFE PACK-packSeal",
@@ -648,6 +2191,26 @@
   ],
   "characters": [
     {
+      "id": "lanmei",
+      "name": "蓝莓 (INTJ)",
+      "description": "3.5头身冷感果霜蓝莓帽潮玩手办 · 先承认情绪，再守住边界"
+    },
+    {
+      "id": "molo",
+      "name": "蘑乐 (ESFP)",
+      "description": "3.5头身天蓝波点蘑菇盖潮玩手办 · 把生活当成小小试吃会"
+    },
+    {
+      "id": "yunmeng",
+      "name": "云梦 (INFP)",
+      "description": "3.5头身蓬松白云弯月帽潮玩手办 · 先安放情绪，把心事寄给月亮"
+    },
+    {
+      "id": "shuidi",
+      "name": "水滴 (ISFP)",
+      "description": "3.5头身半透明果冻水母帽潮玩手办 · 在安静夜色里把感受沉淀收藏"
+    },
+    {
       "id": "char-paku",
       "name": "帕库 (Paku)",
       "description": "对世界充满好奇的森林守护精灵"
@@ -717,6 +2280,86 @@
       "label": "奇遇",
       "icon": "sparkle",
       "defaultStars": 5
+    }
+  ],
+  "scene3dTemplates": [
+    {
+      "id": "scene3d-desk",
+      "templateCode": "3D-DESK-001",
+      "name": "冬夜书桌微缩台面 (台面.glb)",
+      "description": "基于实模台面.glb的盲盒微缩展台，适合 L3 稀有级 3D 手办角色站位展示",
+      "dioramaPreset": "custom_glb",
+      "dioramaBaseUrl": "/models/diorama-desk.glb",
+      "defaultModelUrl": "/models/blueberry.glb",
+      "backdropPreset": "card_atmosphere",
+      "lighting": {
+        "keyIntensity": 1.65,
+        "rimIntensity": 2.6,
+        "rimColor": "#93c5fd",
+        "fillIntensity": 0.68,
+        "envIntensity": 0.72,
+        "matteRoughness": 0.68,
+        "autoGround": true,
+        "yOffset": 0,
+        "autoRotate": true,
+        "idleFloat": false
+      },
+      "status": "READY",
+      "version": 1,
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "id": "scene3d-acrylic",
+      "templateCode": "3D-ACRYLIC-002",
+      "name": "磨砂亚克力星珠展台",
+      "description": "高透亚克力圆台 + 霓虹导光环 + 环绕漂浮果冻星珠",
+      "dioramaPreset": "acrylic_holo",
+      "dioramaBaseUrl": null,
+      "defaultModelUrl": "/models/blueberry.glb",
+      "backdropPreset": "vortex_blue",
+      "lighting": {
+        "keyIntensity": 1.55,
+        "rimIntensity": 2.8,
+        "rimColor": "#7ce8ff",
+        "fillIntensity": 0.72,
+        "envIntensity": 0.85,
+        "matteRoughness": 0.62,
+        "autoGround": true,
+        "yOffset": 0,
+        "autoRotate": true,
+        "idleFloat": false
+      },
+      "status": "READY",
+      "version": 1,
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
+    },
+    {
+      "id": "scene3d-voxel",
+      "templateCode": "3D-VOXEL-003",
+      "name": "体素石阶遗迹展台",
+      "description": "体素化微缩石阶与断墙环抱构图，逐块弹起入场",
+      "dioramaPreset": "voxel_ruins",
+      "dioramaBaseUrl": null,
+      "defaultModelUrl": "/models/blueberry.glb",
+      "backdropPreset": "nebula_violet",
+      "lighting": {
+        "keyIntensity": 1.7,
+        "rimIntensity": 2.4,
+        "rimColor": "#c084fc",
+        "fillIntensity": 0.64,
+        "envIntensity": 0.7,
+        "matteRoughness": 0.7,
+        "autoGround": true,
+        "yOffset": 0,
+        "autoRotate": true,
+        "idleFloat": false
+      },
+      "status": "READY",
+      "version": 1,
+      "createdAt": "2026-12-09T09:18:12.191598Z",
+      "updatedAt": "2026-12-09T09:18:12.191598Z"
     }
   ]
 }

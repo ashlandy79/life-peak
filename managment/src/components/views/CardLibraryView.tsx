@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
-  Filter,
   Plus,
   Copy,
   Trash2,
@@ -12,25 +11,48 @@ import {
   Download,
   Upload,
   AlertCircle,
-  Tag,
+  LayoutGrid,
+  Table as TableIcon,
+  FolderSync,
+  CheckCircle2,
+  ClipboardList,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpDown,
+  Box,
+  Layers,
+  Package,
+  Play,
 } from 'lucide-react';
 import type {
   CardDefinition,
+  CardTemplate,
   ContentCategory,
   ContentSeries,
-  ProductionStatus,
+  DigitalPackDefinition,
+  Scene3DTemplate,
 } from '../../core/lifepackTypes';
 import {
   DEFAULT_LIFE_SEAL_META,
   DEFAULT_TCG_PARAMETERS,
 } from '../../core/parameters';
+import {
+  computeCardPipelineSummary,
+  resolveCardPack,
+  resolveCardTemplate,
+} from '../../core/cardPipelineRules';
+import { CardDetailChecklistDrawer } from '../CardDetailChecklistDrawer';
 import { api } from '../../services/api';
 
 interface CardLibraryViewProps {
   cards: CardDefinition[];
   seriesList: ContentSeries[];
   categories: ContentCategory[];
+  templates?: CardTemplate[];
+  packs?: DigitalPackDefinition[];
+  scene3dTemplates?: Scene3DTemplate[];
   onOpenCardStudio: (cardId: string) => void;
+  onOpenShowcase?: (cardId: string) => void;
   onNewCard: () => void;
   onCloneCard: (cardId: string) => void;
   onDeleteCard: (cardId: string) => void;
@@ -104,7 +126,11 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
   cards,
   seriesList,
   categories,
+  templates = [],
+  packs = [],
+  scene3dTemplates = [],
   onOpenCardStudio,
+  onOpenShowcase,
   onNewCard,
   onCloneCard,
   onDeleteCard,
@@ -116,6 +142,26 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
   const [selectedSeries, setSelectedSeries] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [selected3dFilter, setSelected3dFilter] = useState<'all' | 'needs3d' | 'no3d'>('all');
+
+  // 视图切换（默认分页表格，可切回网格）+ 分页与排序
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [sortBy, setSortBy] = useState<'cardCode' | 'title' | 'status' | 'updatedAt'>('cardCode');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  // 多选与批量套用模板
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkFrameTplId, setBulkFrameTplId] = useState<string>('');
+  const [bulkPackTplId, setBulkPackTplId] = useState<string>('');
+  const [bulkScene3dId, setBulkScene3dId] = useState<string>('');
+  const [applyingBulk, setApplyingBulk] = useState<boolean>(false);
+
+  // 详情勾选抽屉 & 本地素材目录一键同步
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
+  const [syncingDrop, setSyncingDrop] = useState<boolean>(false);
+  const [syncBanner, setSyncBanner] = useState<string>('');
 
   // 批量导入 CSV/JSON + 图层匹配工坊状态
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -139,61 +185,220 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
   const [aiSourceNotice, setAiSourceNotice] = useState('');
   const [aiSaving, setAiSaving] = useState(false);
 
-  const filteredCards = cards.filter((card) => {
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const matchText =
-        card.cardCode.toLowerCase().includes(q) ||
-        card.title.toLowerCase().includes(q) ||
-        card.internalName.toLowerCase().includes(q) ||
-        card.task.description.toLowerCase().includes(q);
-      if (!matchText) return false;
+  const filteredCards = useMemo(() => {
+    const list = cards.filter((card) => {
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchText =
+          card.cardCode.toLowerCase().includes(q) ||
+          card.title.toLowerCase().includes(q) ||
+          card.internalName.toLowerCase().includes(q) ||
+          card.task.description.toLowerCase().includes(q) ||
+          (card.productionSpec?.characterName || '').toLowerCase().includes(q);
+        if (!matchText) return false;
+      }
+      if (selectedSeries !== 'all' && card.seriesId !== selectedSeries) {
+        return false;
+      }
+      if (selectedCategory !== 'all' && card.primaryCategoryId !== selectedCategory) {
+        return false;
+      }
+      if (selectedStatus !== 'all' && card.status !== selectedStatus) {
+        return false;
+      }
+      if (selected3dFilter !== 'all') {
+        const summary = computeCardPipelineSummary(card, templates, packs, scene3dTemplates);
+        if (selected3dFilter === 'needs3d' && !summary.requires3d) return false;
+        if (selected3dFilter === 'no3d' && summary.requires3d) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      const mul = sortDir === 'asc' ? 1 : -1;
+      if (sortBy === 'cardCode') return a.cardCode.localeCompare(b.cardCode) * mul;
+      if (sortBy === 'title') return a.title.localeCompare(b.title, 'zh-CN') * mul;
+      if (sortBy === 'status') return a.status.localeCompare(b.status) * mul;
+      return (a.updatedAt || '').localeCompare(b.updatedAt || '') * mul;
+    });
+  }, [
+    cards,
+    search,
+    selectedSeries,
+    selectedCategory,
+    selectedStatus,
+    selected3dFilter,
+    sortBy,
+    sortDir,
+    templates,
+    packs,
+    scene3dTemplates,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedCards = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredCards.slice(start, start + pageSize);
+  }, [filteredCards, safePage, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, selectedSeries, selectedCategory, selectedStatus, selected3dFilter, pageSize]);
+
+  const toggleSort = (col: 'cardCode' | 'title' | 'status' | 'updatedAt') => {
+    if (sortBy === col) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir('asc');
     }
-    if (selectedSeries !== 'all' && card.seriesId !== selectedSeries) {
-      return false;
+  };
+
+  const allPageSelected =
+    pagedCards.length > 0 && pagedCards.every((c) => selectedIds.includes(c.id));
+
+  const toggleSelectPageAll = () => {
+    if (allPageSelected) {
+      const pageIdSet = new Set(pagedCards.map((c) => c.id));
+      setSelectedIds((prev) => prev.filter((id) => !pageIdSet.has(id)));
+    } else {
+      const merged = new Set([...selectedIds, ...pagedCards.map((c) => c.id)]);
+      setSelectedIds(Array.from(merged));
     }
-    if (selectedCategory !== 'all' && card.primaryCategoryId !== selectedCategory) {
-      return false;
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleSyncDropAssets = async () => {
+    setSyncingDrop(true);
+    setSyncBanner('');
+    try {
+      const res = await api.syncDropAssets();
+      const newlyBound = res.results.filter((r) => r.boundFields.length > 0);
+      if (newlyBound.length > 0) {
+        setSyncBanner(
+          `同步完成：已为 ${newlyBound.length} 张卡片自动绑定本地素材（${newlyBound
+            .map((r) => `${r.cardCode}: ${r.boundFields.join('/')}`)
+            .join('；')}）`
+        );
+      } else {
+        setSyncBanner(
+          `已扫描 ${res.scannedCount} 张卡片目录（managment/public/cards/<cardCode>/），暂未检测到新增素材文件。点击任意卡片行可查看详细投放路径与勾选状态。`
+        );
+      }
+      if (onBatchImported) await onBatchImported();
+    } catch (err: any) {
+      setSyncBanner(`扫描同步失败：${err?.message || err}`);
+    } finally {
+      setSyncingDrop(false);
     }
-    if (selectedStatus !== 'all' && card.status !== selectedStatus) {
-      return false;
+  };
+
+  const handleBulkApplyTemplates = async () => {
+    if (selectedIds.length === 0) return;
+    if (!bulkFrameTplId && !bulkPackTplId && !bulkScene3dId) {
+      alert('请至少选择一项要批量套用的模板（卡片模板 / 卡包模板 / 3D 模板）');
+      return;
     }
-    return true;
-  });
+    setApplyingBulk(true);
+    try {
+      const res = await api.batchApplyTemplates({
+        cardIds: selectedIds,
+        ...(bulkFrameTplId ? { frameTemplateId: bulkFrameTplId } : {}),
+        ...(bulkPackTplId ? { packTemplateId: bulkPackTplId } : {}),
+        ...(bulkScene3dId ? { scene3dTemplateId: bulkScene3dId } : {}),
+      });
+      setSyncBanner(`已为 ${res.updatedCount} 张选中卡片批量套用模板配置。`);
+      setSelectedIds([]);
+      if (onBatchImported) await onBatchImported();
+    } catch (err: any) {
+      alert(`批量套用失败：${err?.message || err}`);
+    } finally {
+      setApplyingBulk(false);
+    }
+  };
+
+  const detailCard = cards.find((c) => c.id === detailCardId) || null;
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-5 max-w-[1440px] mx-auto w-full">
       {/* 头部标题与控制栏 */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-black text-neutral-100">卡片资产库</h2>
             <span className="text-xs font-mono px-2 py-0.5 rounded bg-neutral-800 text-cyan-300 border border-neutral-700">
-              共 {cards.length} 张卡片
+              共 {cards.length} 张 · 筛选 {filteredCards.length} 张
             </span>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
-            浏览、检索、编辑或归档 LIFE PACK 官方奇遇卡片，点击任意卡片即可进入全息制作生成台。
+            分页表格统一管理卡片文案、模板套用、3D 需求判定与素材完备勾选；点击任意行可查看详情勾选清单与固定目录投放路径。
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* 表格 / 网格视图切换 */}
+          <div className="flex items-center p-0.5 rounded-xl bg-neutral-900 border border-neutral-800">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-neutral-800 text-cyan-300 border border-cyan-500/30'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+              title="分页表格视图"
+            >
+              <TableIcon className="w-3.5 h-3.5" />
+              表格
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-neutral-800 text-cyan-300 border border-cyan-500/30'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+              title="卡片缩略图网格视图"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              网格
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={syncingDrop}
+            onClick={() => void handleSyncDropAssets()}
+            className="px-3 py-2 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+            title="自动扫描 managment/public/cards/<cardCode>/ 下的图片与 .glb 并一键绑定"
+          >
+            <FolderSync className={`w-4 h-4 ${syncingDrop ? 'animate-spin' : ''}`} />
+            {syncingDrop ? '扫描同步中...' : '扫描本地素材目录'}
+          </button>
+
           <button
             type="button"
             onClick={() => {
               setBatchResultMsg('');
               setBatchModalOpen(true);
             }}
-            className="px-3.5 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-cyan-300 border border-cyan-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-cyan-300 border border-cyan-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <Upload className="w-4 h-4 text-cyan-400" />
-            批量导入 (CSV/JSON)
+            批量导入 CSV/JSON
           </button>
 
           <button
             type="button"
             onClick={() => setAiModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-purple-300 border border-purple-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-purple-300 border border-purple-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-purple-400" />
             AI 热点制卡
@@ -201,7 +406,7 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
 
           <button
             onClick={onNewCard}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-neutral-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition-all hover:scale-[1.02]"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-neutral-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 transition-all hover:scale-[1.02] cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             新建卡片
@@ -209,27 +414,38 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
         </div>
       </div>
 
+      {syncBanner && (
+        <div className="px-4 py-2.5 rounded-xl bg-cyan-950/40 border border-cyan-500/35 text-xs text-cyan-200 flex items-center justify-between gap-3">
+          <span>{syncBanner}</span>
+          <button
+            type="button"
+            onClick={() => setSyncBanner('')}
+            className="text-[11px] text-neutral-400 hover:text-white shrink-0 cursor-pointer"
+          >
+            关闭
+          </button>
+        </div>
+      )}
+
       {/* 筛选与搜索条 */}
-      <div className="p-4 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-wrap items-center gap-3">
-        {/* 关键词搜索 */}
+      <div className="p-3.5 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-wrap items-center gap-2.5">
         <div className="flex-1 min-w-[220px] relative">
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-neutral-500" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索卡片编号 (LP-0001)、标题或任务文案..."
+            placeholder="搜索卡号 (LP-0105)、标题、角色名或任务文案..."
             className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-neutral-950 border border-neutral-700 text-xs text-neutral-200 outline-none focus:border-cyan-400 transition-colors"
           />
         </div>
 
-        {/* 所属系列筛选 */}
         <select
           value={selectedSeries}
           onChange={(e) => setSelectedSeries(e.target.value)}
-          className="bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
+          className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
         >
-          <option value="all">全部内容系列</option>
+          <option value="all">全部系列</option>
           {seriesList.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
@@ -237,11 +453,10 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
           ))}
         </select>
 
-        {/* 主分类筛选 */}
         <select
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
-          className="bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
+          className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
         >
           <option value="all">全部分类</option>
           {categories.map((c) => (
@@ -251,179 +466,571 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
           ))}
         </select>
 
-        {/* 制作状态筛选 */}
+        <select
+          value={selected3dFilter}
+          onChange={(e) => setSelected3dFilter(e.target.value as any)}
+          className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
+        >
+          <option value="all">全部 3D 规则</option>
+          <option value="needs3d">仅看需要 3D</option>
+          <option value="no3d">仅看免 3D</option>
+        </select>
+
         <select
           value={selectedStatus}
           onChange={(e) => setSelectedStatus(e.target.value)}
-          className="bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
+          className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-300 outline-none focus:border-cyan-400"
         >
-          <option value="all">全部制作状态</option>
+          <option value="all">全部状态</option>
           <option value="DRAFT">草稿 (DRAFT)</option>
-          <option value="READY_FOR_REVIEW">待检查 (READY_FOR_REVIEW)</option>
+          <option value="READY_FOR_REVIEW">待评审 (READY_FOR_REVIEW)</option>
           <option value="READY_FOR_EXPORT">可导出 (READY_FOR_EXPORT)</option>
           <option value="ARCHIVED">已归档 (ARCHIVED)</option>
         </select>
       </div>
 
-      {/* 卡片网格展示 */}
-      {filteredCards.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-          {filteredCards.map((card) => {
-            const hasCompleteVisual =
-              Boolean(card.visual.backgroundAssetId && card.visual.subjectAssetId);
-
-            return (
-              <div
-                key={card.id}
-                className="rounded-2xl bg-neutral-900 border border-neutral-800 hover:border-cyan-500/50 transition-all flex flex-col overflow-hidden group shadow-md hover:shadow-cyan-500/10"
-              >
-                {/* 顶部 3:4 预览区 */}
-                <div
-                  onClick={() => onOpenCardStudio(card.id)}
-                  className="aspect-[3/4] w-full bg-neutral-950 relative overflow-hidden cursor-pointer flex items-center justify-center group-hover:brightness-105 transition-all"
-                >
-                  {card.visual.compositePreviewAssetId || card.visual.thumbnailAssetId ? (
-                    <img
-                      src={card.visual.compositePreviewAssetId || card.visual.thumbnailAssetId || ''}
-                      alt={card.title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-neutral-600 gap-2">
-                      <Sparkles className="w-8 h-8 opacity-40" />
-                      <span className="text-[10px] font-mono">1200 × 1600 (3:4)</span>
-                      <span className="text-[11px] text-cyan-400/80 underline font-medium">
-                        进入工坊配图
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 悬浮角标 */}
-                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md text-[10px] font-mono font-bold text-cyan-300 border border-cyan-500/30">
-                      {card.cardCode}
-                    </span>
-                  </div>
-
-                  <div className="absolute top-2.5 right-2.5">
-                    <span
-                      className={`text-[9px] font-bold px-2 py-0.5 rounded-full backdrop-blur-md border ${
-                        card.status === 'READY_FOR_EXPORT'
-                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
-                          : card.status === 'READY_FOR_REVIEW'
-                          ? 'bg-blue-950/80 text-blue-300 border-blue-500/40'
-                          : 'bg-neutral-900/80 text-neutral-400 border-neutral-700'
-                      }`}
-                    >
-                      {card.status === 'READY_FOR_EXPORT'
-                        ? '可导出'
-                        : card.status === 'READY_FOR_REVIEW'
-                        ? '待评审'
-                        : '草稿'}
-                    </span>
-                  </div>
-
-                  {/* 覆盖 Hover 快速进入提示 */}
-                  <div className="absolute inset-0 bg-cyan-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                    <span className="px-3.5 py-1.5 rounded-full bg-cyan-500 text-neutral-950 font-bold text-xs flex items-center gap-1 shadow-lg">
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      进入全息工坊
-                    </span>
-                  </div>
-                </div>
-
-                {/* 卡片信息区 */}
-                <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                  <div>
-                    <h3
-                      onClick={() => onOpenCardStudio(card.id)}
-                      className="text-sm font-bold text-neutral-100 hover:text-cyan-300 cursor-pointer transition-colors line-clamp-1"
-                    >
-                      {card.title}
-                    </h3>
-                    <p className="text-xs text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
-                      {card.task.description || card.subtitle || '暂无任务文案'}
-                    </p>
-                  </div>
-
-                  {/* 标签与时长 */}
-                  <div className="space-y-2 pt-2 border-t border-neutral-800/80">
-                    <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                        {card.task.estimatedMinutes} 分钟
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Compass className="w-3.5 h-3.5 text-purple-400" />
-                        {card.task.difficulty === 'LIGHT'
-                          ? '轻度任务'
-                          : card.task.difficulty === 'NORMAL'
-                          ? '常规任务'
-                          : '大胆冒险'}
-                      </span>
-                    </div>
-
-                    {card.tags && card.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {card.tags.slice(0, 3).map((tag) => (
-                          <span
-                            key={tag}
-                            className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-950 text-neutral-400 border border-neutral-800"
-                          >
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 底部操作工具栏 */}
-                  <div className="pt-2 flex items-center justify-between border-t border-neutral-800">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onCloneCard(card.id)}
-                        title="克隆副本"
-                        className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 transition-colors"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onExportCard(card)}
-                        title="导出单卡 ZIP 包"
-                        className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 transition-colors"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (confirm(`确定要删除卡片 [${card.cardCode}] ${card.title} 吗？`)) {
-                            onDeleteCard(card.id);
-                          }
-                        }}
-                        title="删除卡片"
-                        className="p-1.5 rounded-lg text-neutral-400 hover:text-red-400 hover:bg-neutral-800 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onOpenCardStudio(card.id)}
-                      className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-cyan-300 flex items-center gap-1 transition-colors"
-                    >
-                      工坊制作
-                      <ExternalLink className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+      {/* 多选批量套用模板条 */}
+      {selectedIds.length > 0 && (
+        <div className="p-3 rounded-xl bg-cyan-950/35 border border-cyan-500/40 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="font-bold text-cyan-200 flex items-center gap-2">
+            <span>已勾选 {selectedIds.length} 张卡片</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="text-[11px] font-normal text-neutral-400 hover:text-white underline cursor-pointer"
+            >
+              取消全选
+            </button>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={bulkFrameTplId}
+              onChange={(e) => setBulkFrameTplId(e.target.value)}
+              className="bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1 text-xs text-neutral-200"
+            >
+              <option value="">卡片模板（不修改）</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  [{t.rarityBadge || t.rarityTier}] {t.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={bulkPackTplId}
+              onChange={(e) => setBulkPackTplId(e.target.value)}
+              className="bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1 text-xs text-neutral-200"
+            >
+              <option value="">卡包模板（不修改）</option>
+              {packs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.packCode} · {p.title}
+                </option>
+              ))}
+            </select>
+            <select
+              value={bulkScene3dId}
+              onChange={(e) => setBulkScene3dId(e.target.value)}
+              className="bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1 text-xs text-neutral-200"
+            >
+              <option value="">3D 模板（不修改）</option>
+              {scene3dTemplates.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.templateCode} · {s.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={applyingBulk}
+              onClick={() => void handleBulkApplyTemplates()}
+              className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-neutral-950 font-extrabold text-xs cursor-pointer disabled:opacity-50"
+            >
+              {applyingBulk ? '套用中...' : '一键批量套用'}
+            </button>
+          </div>
         </div>
+      )}
+
+      {/* 卡片资产主体展示区（分页表格 / 网格切换） */}
+      {filteredCards.length > 0 ? (
+        <>
+          {viewMode === 'table' ? (
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-neutral-800 bg-neutral-950/90 text-[11px] text-neutral-400 font-semibold">
+                      <th className="py-3 pl-4 pr-2 w-10">
+                        <input
+                          type="checkbox"
+                          checked={allPageSelected}
+                          onChange={toggleSelectPageAll}
+                          className="accent-cyan-400 cursor-pointer"
+                          title="勾选当前页"
+                        />
+                      </th>
+                      <th className="py-3 px-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('cardCode')}
+                          className="flex items-center gap-1 hover:text-cyan-300 cursor-pointer"
+                        >
+                          卡片与编号
+                          <ArrowUpDown className="w-3 h-3 opacity-60" />
+                        </button>
+                      </th>
+                      <th className="py-3 px-3">角色 / 分类</th>
+                      <th className="py-3 px-3">01 卡片模板 & 等级</th>
+                      <th className="py-3 px-3">02 卡包模板</th>
+                      <th className="py-3 px-3">03 3D 模板状态</th>
+                      <th className="py-3 px-3">素材完备勾选</th>
+                      <th className="py-3 px-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('status')}
+                          className="flex items-center gap-1 hover:text-cyan-300 cursor-pointer"
+                        >
+                          状态
+                          <ArrowUpDown className="w-3 h-3 opacity-60" />
+                        </button>
+                      </th>
+                      <th className="py-3 pl-3 pr-4 text-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-800/80">
+                    {pagedCards.map((card) => {
+                      const summary = computeCardPipelineSummary(
+                        card,
+                        templates,
+                        packs,
+                        scene3dTemplates
+                      );
+                      const cardTpl = resolveCardTemplate(card, templates);
+                      const packTpl = resolveCardPack(card, packs);
+                      const catObj = categories.find((c) => c.id === card.primaryCategoryId);
+                      const checked = selectedIds.includes(card.id);
+                      const thumb =
+                        card.visual.compositePreviewAssetId ||
+                        card.visual.thumbnailAssetId ||
+                        card.visual.backgroundAssetId;
+
+                      return (
+                        <tr
+                          key={card.id}
+                          onClick={() => setDetailCardId(card.id)}
+                          className={`group transition-colors cursor-pointer ${
+                            checked
+                              ? 'bg-cyan-950/25 hover:bg-cyan-950/35'
+                              : 'hover:bg-neutral-800/45'
+                          }`}
+                        >
+                          <td
+                            className="py-3 pl-4 pr-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSelectOne(card.id)}
+                              className="accent-cyan-400 cursor-pointer"
+                            />
+                          </td>
+
+                          {/* 缩略图 + 编号 + 标题 */}
+                          <td className="py-3 px-3 min-w-[230px]">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-13 rounded-lg bg-neutral-950 border border-neutral-800 overflow-hidden shrink-0 flex items-center justify-center">
+                                {thumb ? (
+                                  <img
+                                    src={thumb}
+                                    alt={card.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <Layers className="w-4 h-4 text-neutral-600" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono text-[11px] font-bold text-cyan-300">
+                                    {card.cardCode}
+                                  </span>
+                                  <span className="font-bold text-neutral-100 group-hover:text-cyan-200 truncate max-w-[160px]">
+                                    {card.title}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-neutral-400 truncate max-w-[220px] mt-0.5">
+                                  {card.task?.title || card.subtitle || '暂无任务文案'}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* 角色 / 分类 */}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="text-neutral-200 font-medium">
+                              {card.productionSpec?.characterName
+                                ? `${card.productionSpec.characterName}${
+                                    card.productionSpec.characterMbti
+                                      ? ` · ${card.productionSpec.characterMbti}`
+                                      : ''
+                                  }`
+                                : '通用角色'}
+                            </div>
+                            <div className="text-[10px] text-neutral-500 mt-0.5">
+                              {catObj?.name || '未分类'}
+                              {card.productionSpec?.secondaryCharacterNames?.length
+                                ? ` · 双人(+${card.productionSpec.secondaryCharacterNames.join('/')})`
+                                : ''}
+                            </div>
+                          </td>
+
+                          {/* 01 卡片模板 */}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            {cardTpl ? (
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className="text-[10px] px-1.5 py-0.5 rounded font-bold text-neutral-950"
+                                  style={{
+                                    backgroundColor:
+                                      cardTpl.outerBorder?.color ||
+                                      cardTpl.borderCustomColor ||
+                                      '#67e8f9',
+                                  }}
+                                >
+                                  {cardTpl.rarityBadge || cardTpl.rarityTier}
+                                </span>
+                                <span className="text-neutral-200 truncate max-w-[120px]">
+                                  {cardTpl.name}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-neutral-500">未绑定</span>
+                            )}
+                          </td>
+
+                          {/* 02 卡包模板 */}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            {packTpl ? (
+                              <span className="inline-flex items-center gap-1 text-blue-300 bg-blue-950/50 border border-blue-500/30 px-2 py-0.5 rounded-md text-[11px]">
+                                <Package className="w-3 h-3" />
+                                {packTpl.packCode}
+                              </span>
+                            ) : (
+                              <span className="text-neutral-500">未绑定</span>
+                            )}
+                          </td>
+
+                          {/* 03 3D 模板状态 */}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            {!summary.requires3d ? (
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-neutral-950 border border-neutral-800 text-neutral-500">
+                                免 3D（按等级）
+                              </span>
+                            ) : summary.model3dAssetReady ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-500/35 text-emerald-300">
+                                <Box className="w-3 h-3" />
+                                需3D · 已配齐
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-950/60 border border-amber-500/35 text-amber-300">
+                                <Box className="w-3 h-3" />
+                                需3D · 待投GLB
+                              </span>
+                            )}
+                          </td>
+
+                          {/* 素材完备勾选 */}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <div className="w-16 h-1.5 rounded-full bg-neutral-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    summary.completedChecks === summary.totalRequiredChecks
+                                      ? 'bg-emerald-400'
+                                      : 'bg-cyan-400'
+                                  }`}
+                                  style={{
+                                    width: `${
+                                      summary.totalRequiredChecks > 0
+                                        ? Math.round(
+                                            (summary.completedChecks /
+                                              summary.totalRequiredChecks) *
+                                              100
+                                          )
+                                        : 0
+                                    }%`,
+                                  }}
+                                />
+                              </div>
+                              <span className="font-mono text-[11px] text-neutral-300">
+                                {summary.completedChecks}/{summary.totalRequiredChecks}
+                              </span>
+                              {summary.allReady && (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                              )}
+                            </div>
+                          </td>
+
+                          {/* 状态 */}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                card.status === 'READY_FOR_EXPORT'
+                                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                                  : card.status === 'READY_FOR_REVIEW'
+                                  ? 'bg-blue-950/80 text-blue-300 border-blue-500/40'
+                                  : 'bg-neutral-950 text-neutral-400 border-neutral-700'
+                              }`}
+                            >
+                              {card.status === 'READY_FOR_EXPORT'
+                                ? '可导出'
+                                : card.status === 'READY_FOR_REVIEW'
+                                ? '待评审'
+                                : card.status === 'ARCHIVED'
+                                ? '已归档'
+                                : '草稿'}
+                            </span>
+                          </td>
+
+                          {/* 操作列 */}
+                          <td
+                            className="py-3 pl-3 pr-4 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-1">
+                              {onOpenShowcase && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenShowcase(card.id)}
+                                  className="px-2 py-1 rounded-lg bg-gradient-to-r from-indigo-500/25 to-cyan-500/25 hover:from-indigo-500/40 hover:to-cyan-500/40 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  title="连贯体验：撕卡包 → 卡片弹出 → 解封 → 3D 化"
+                                >
+                                  <Play className="w-3 h-3 fill-current" />
+                                  展示
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setDetailCardId(card.id)}
+                                className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                title="查看详情与素材勾选清单"
+                              >
+                                <ClipboardList className="w-3 h-3" />
+                                详情/勾选
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenCardStudio(card.id)}
+                                className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                title="进入卡面制作台"
+                              >
+                                制作
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onCloneCard(card.id)}
+                                title="克隆副本"
+                                className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onExportCard(card)}
+                                title="导出 JSON"
+                                className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteCard(card.id)}
+                                title="删除卡片"
+                                className="p-1.5 rounded-lg text-neutral-400 hover:text-red-400 hover:bg-neutral-800 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+              {pagedCards.map((card) => {
+                const summary = computeCardPipelineSummary(
+                  card,
+                  templates,
+                  packs,
+                  scene3dTemplates
+                );
+                return (
+                  <div
+                    key={card.id}
+                    className="rounded-2xl bg-neutral-900 border border-neutral-800 hover:border-cyan-500/50 transition-all flex flex-col overflow-hidden group shadow-md hover:shadow-cyan-500/10"
+                  >
+                    <div
+                      onClick={() => setDetailCardId(card.id)}
+                      className="aspect-[3/4] w-full bg-neutral-950 relative overflow-hidden cursor-pointer flex items-center justify-center group-hover:brightness-105 transition-all"
+                    >
+                      {card.visual.compositePreviewAssetId || card.visual.thumbnailAssetId ? (
+                        <img
+                          src={
+                            card.visual.compositePreviewAssetId ||
+                            card.visual.thumbnailAssetId ||
+                            ''
+                          }
+                          alt={card.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center text-neutral-600 gap-2 px-4 text-center">
+                          <Sparkles className="w-8 h-8 opacity-40" />
+                          <span className="text-[10px] font-mono">
+                            待投放素材 ({summary.completedChecks}/{summary.totalRequiredChecks})
+                          </span>
+                          <span className="text-[11px] text-cyan-400/80 underline font-medium">
+                            点击查看勾选与投放路径
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-black/80 backdrop-blur-md text-[10px] font-mono font-bold text-cyan-300 border border-cyan-500/30">
+                          {card.cardCode}
+                        </span>
+                      </div>
+
+                      <div className="absolute top-2.5 right-2.5">
+                        <span
+                          className={`text-[9px] font-bold px-2 py-0.5 rounded-full backdrop-blur-md border ${
+                            summary.requires3d
+                              ? 'bg-sky-950/85 text-sky-300 border-sky-500/40'
+                              : 'bg-neutral-900/85 text-neutral-400 border-neutral-700'
+                          }`}
+                        >
+                          {summary.requires3d ? '需3D' : '免3D'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                      <div>
+                        <h3
+                          onClick={() => setDetailCardId(card.id)}
+                          className="text-sm font-bold text-neutral-100 hover:text-cyan-300 cursor-pointer transition-colors line-clamp-1"
+                        >
+                          {card.title}
+                        </h3>
+                        <p className="text-xs text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
+                          {card.task.description || card.subtitle || '暂无任务文案'}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-neutral-800/80">
+                        <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                            {card.task.estimatedMinutes} 分钟
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Compass className="w-3.5 h-3.5 text-purple-400" />
+                            完备 {summary.completedChecks}/{summary.totalRequiredChecks}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 flex items-center justify-between border-t border-neutral-800">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDetailCardId(card.id)}
+                            className="px-2 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-[11px] font-bold cursor-pointer"
+                          >
+                            详情勾选
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCard(card.id)}
+                            title="删除卡片"
+                            className="p-1.5 rounded-lg text-neutral-400 hover:text-red-400 hover:bg-neutral-800 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenCardStudio(card.id)}
+                          className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-cyan-300 flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          工坊制作
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 分页控制栏 */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-neutral-900 border border-neutral-800 text-xs text-neutral-400">
+            <div className="flex items-center gap-2">
+              <span>
+                显示第{' '}
+                <strong className="text-neutral-200 font-mono">
+                  {(safePage - 1) * pageSize + 1}
+                </strong>{' '}
+                -{' '}
+                <strong className="text-neutral-200 font-mono">
+                  {Math.min(safePage * pageSize, filteredCards.length)}
+                </strong>{' '}
+                条，共 <strong className="text-cyan-300 font-mono">{filteredCards.length}</strong> 条
+              </span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1 text-xs text-neutral-200 ml-2"
+              >
+                <option value={10}>10 条 / 页</option>
+                <option value={20}>20 条 / 页</option>
+                <option value={50}>50 条 / 页</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 hover:border-neutral-600 disabled:opacity-40 text-neutral-200 flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                上一页
+              </button>
+              <span className="px-2.5 py-1 font-mono text-neutral-200">
+                {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 hover:border-neutral-600 disabled:opacity-40 text-neutral-200 flex items-center gap-1 cursor-pointer"
+              >
+                下一页
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </>
       ) : (
         <div className="p-12 text-center rounded-2xl bg-neutral-900 border border-neutral-800 space-y-3">
           <AlertCircle className="w-8 h-8 text-neutral-500 mx-auto" />
@@ -433,12 +1040,32 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
           </div>
           <button
             onClick={onNewCard}
-            className="mt-2 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-cyan-300 rounded-lg border border-neutral-700 transition-colors"
+            className="mt-2 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-cyan-300 rounded-lg border border-neutral-700 transition-colors cursor-pointer"
           >
             新建第一张卡片
           </button>
         </div>
       )}
+
+      {/* 卡片详情与素材勾选抽屉 */}
+      <CardDetailChecklistDrawer
+        card={detailCard}
+        templates={templates}
+        packs={packs}
+        scene3dTemplates={scene3dTemplates}
+        onClose={() => setDetailCardId(null)}
+        onRefresh={async () => {
+          if (onBatchImported) await onBatchImported();
+        }}
+        onOpenCardStudio={onOpenCardStudio}
+        onOpenShowcase={(cid) => {
+          if (onOpenShowcase) {
+            onOpenShowcase(cid);
+          } else {
+            onOpenCardStudio(cid);
+          }
+        }}
+      />
 
       {/* ✨ Phase 4: AI 热点制卡工坊弹窗 */}
       {aiModalOpen && (

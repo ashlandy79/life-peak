@@ -46,6 +46,7 @@ import type {
   CardTemplate,
   DigitalPackDefinition,
   FrameTemplate,
+  Scene3DTemplate,
   TagLibraryItem,
 } from '../src/core/lifepackTypes';
 
@@ -122,10 +123,15 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-// 静态提供上传的图片资源、固定 IP 参考图与批处理候选/切片预览图
+// 静态提供上传的图片资源、固定 IP 参考图、批处理预览图及固定资产投放目录 (public/cards, public/models)
+const PUBLIC_DIR = path.resolve(_appModuleDir, '../public');
+const PUBLIC_CARDS_DIR = path.resolve(PUBLIC_DIR, 'cards');
+const PUBLIC_MODELS_DIR = path.resolve(PUBLIC_DIR, 'models');
 app.use('/uploads', express.static(UPLOADS_DIR));
 app.use('/ip-refs', express.static(DEFAULT_IP_REFS_DIR));
 app.use('/batch-files', express.static(DEFAULT_BATCH_JOBS_DIR));
+app.use('/cards', express.static(PUBLIC_CARDS_DIR));
+app.use('/models', express.static(PUBLIC_MODELS_DIR));
 
 const csvUpload = multer({
   storage: multer.memoryStorage(),
@@ -147,6 +153,11 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: { fileSize: 30 * 1024 * 1024 }, // 最大 30MB
+});
+
+const modelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 120 * 1024 * 1024 }, // 3D GLB 最大 120MB
 });
 
 // 健康检查
@@ -234,6 +245,50 @@ app.post(
     saveDatabase(db);
 
     res.json(record);
+  }
+);
+
+// 上传 3D 模型 (.glb / .gltf) 并持久化到固定目录 public/cards/<cardCode>/ 或 public/models/uploads/
+app.post(
+  '/api/assets/upload-model',
+  requireAdminAuth,
+  modelUpload.single('file'),
+  (req: Request, res: Response): void => {
+    if (!req.file) {
+      res.status(400).json({ error: '未接收到 3D 模型文件', code: 'MISSING_MODEL_FILE' });
+      return;
+    }
+    const origName = req.file.originalname || 'model.glb';
+    const ext = path.extname(origName).toLowerCase();
+    if (ext !== '.glb' && ext !== '.gltf') {
+      res.status(400).json({ error: '仅支持 .glb 或 .gltf 格式的 3D 模型', code: 'INVALID_MODEL_EXT' });
+      return;
+    }
+    const cardCode = String(req.body.cardCode || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const kind = String(req.body.kind || 'model').trim().toLowerCase(); // 'model' | 'diorama'
+
+    let targetDir: string;
+    let fileName: string;
+    let publicUrl: string;
+
+    if (cardCode) {
+      targetDir = path.resolve(PUBLIC_CARDS_DIR, cardCode);
+      fileName = kind === 'diorama' ? `diorama${ext}` : `model${ext}`;
+      publicUrl = `/cards/${cardCode}/${fileName}`;
+    } else {
+      targetDir = path.resolve(PUBLIC_MODELS_DIR, 'uploads');
+      fileName = `${kind}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+      publicUrl = `/models/uploads/${fileName}`;
+    }
+
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.writeFileSync(path.resolve(targetDir, fileName), req.file.buffer);
+    res.json({
+      url: publicUrl,
+      fileName,
+      size: req.file.size,
+      kind,
+    });
   }
 );
 
@@ -560,8 +615,14 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
             .map((s) => s.trim())
             .filter(Boolean);
 
-      const mainTaskText = String(raw.taskMainText || raw.task?.title || title).replace(/\\n/g, '\n');
-      const subTaskText = String(raw.taskSubText || raw.task?.description || '');
+      const variantText = String(raw.characterEventVariant || '').trim();
+      const coreTaskMatch = variantText.match(/原任务核心不变[：:]([^；;。]+)/);
+      const criteriaMatch = variantText.match(/完成标志是([^。]+)/);
+
+      const mainTaskText = String(
+        raw.taskMainText || raw.task?.title || (coreTaskMatch ? coreTaskMatch[1].trim() : '') || title
+      ).replace(/\\n/g, '\n');
+      const subTaskText = String(raw.taskSubText || raw.task?.description || variantText || '');
       const fallbackPlan = String(raw.fallbackPlan || '').trim();
       const fullTaskDesc = [subTaskText, fallbackPlan ? `平替方案：${fallbackPlan}` : '']
         .filter(Boolean)
@@ -572,49 +633,116 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
       const reqPurchase = raw.requiresPurchase === true || String(raw.requiresPurchase).toLowerCase() === 'true';
       const reqStranger =
         raw.requiresStrangerInteraction === true || String(raw.requiresStrangerInteraction).toLowerCase() === 'true';
-      const estMinutes = Math.max(1, Number(raw.estimatedMinutes) || 10);
+      const estMinutes = Math.max(1, Number(raw.estimatedMinutes) || 15);
 
+      const rawImagePrompt = String(raw.imagePrompt || '').trim();
       const imagePromptParts = [raw.subjectDesc, raw.backgroundDesc, raw.lightingPalette]
         .map((x) => (x ? String(x).trim() : ''))
         .filter(Boolean);
 
       const cardNumberMatch = cardCode.match(/(\d+)$/);
-      const shortNum = cardNumberMatch ? `#${cardNumberMatch[1].slice(-3).padStart(3, '0')}` : cardCode;
+      const shortNum = cardNumberMatch ? `#${cardNumberMatch[1].slice(-4).padStart(3, '0')}` : cardCode;
 
       const existingCard = existingIdx !== -1 ? db.cards[existingIdx] : null;
       const nowIso = new Date().toISOString();
 
+      const primaryCharId = String(raw.characterId || '').trim();
+      const secondaryCharIds = splitCsvList(raw.secondaryCharacterIds);
+      const charIds = [primaryCharId, ...secondaryCharIds].filter(Boolean);
+      const charName = String(raw.characterName || '').trim();
+      const charMbti = String(raw.characterMbti || '').trim();
+      const tierLevel = String(raw.tierLevel || (tier === 'rare' ? 'L3' : tier === 'advanced' ? 'L2' : 'L1')).trim();
+      const tierNameZh = String(raw.tierNameZh || (tier === 'rare' ? '稀有' : tier === 'advanced' ? '高级' : '普通')).trim();
+
+      const explicitReq3d =
+        raw.requires3DModel !== undefined && String(raw.requires3DModel).trim() !== ''
+          ? String(raw.requires3DModel).toLowerCase() === 'true'
+          : null;
+      const effectiveNeeds3d =
+        explicitReq3d !== null
+          ? explicitReq3d
+          : typeof matchedTemplate?.requires3dModel === 'boolean'
+          ? matchedTemplate.requires3dModel
+          : tier === 'rare';
+      const defaultPackId =
+        raw.packTemplateId || matchedTemplate?.defaultPackTemplateId || db.packs?.[0]?.id || null;
+      const defaultScene3dId = effectiveNeeds3d
+        ? raw.scene3dTemplateId ||
+          matchedTemplate?.defaultScene3dTemplateId ||
+          db.scene3dTemplates?.[0]?.id ||
+          'scene3d-desk'
+        : null;
+
+      const autoTags = [
+        catInfo.label,
+        charName ? `${charName}${charMbti ? `·${charMbti}` : ''}` : '',
+        `${tierLevel}${tierNameZh}`,
+        raw.model3DPriority ? `${raw.model3DPriority}-3D手办` : '',
+      ].filter(Boolean);
+      const resolvedTags = pillTags.length > 0 ? pillTags.map((t) => `${t.label} ${t.stars}`) : autoTags;
+
       const builtCard: CardDefinition = {
         schemaVersion: '1.0.0',
-        id: existingCard?.id || `card-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+        id: existingCard?.id || `card-${cardCode.toLowerCase()}`,
         cardCode,
-        internalName: title,
+        internalName: charName
+          ? `${cardCode} ${title} · ${charName}${charMbti ? ` (${charMbti})` : ''}`
+          : title,
         title,
         subtitle: mainTaskText,
-        description: String(raw.quote || raw.resonanceHook || subTaskText || title),
+        description: String(raw.quote || raw.resonanceHook || variantText || subTaskText || title),
         locale: 'zh-CN',
-        seriesId: raw.seriesId || db.series?.[0]?.id || 'series-life-moments',
+        seriesId:
+          raw.seriesId ||
+          (catKey === 'night' ? 'series-night' : db.series?.[0]?.id || 'series-life-moments'),
         primaryCategoryId: catInfo.id,
-        tags: pillTags.map((t) => `${t.label} ${t.stars}`),
-        characterIds: db.characters?.[0]?.id ? [db.characters[0].id] : [],
+        tags: resolvedTags,
+        characterIds: charIds.length > 0 ? charIds : db.characters?.[0]?.id ? [db.characters[0].id] : [],
         frameTemplateId: matchedTemplate?.id || null,
-        status: 'DRAFT',
+        packTemplateId: existingCard?.packTemplateId || defaultPackId,
+        scene3dTemplateId: existingCard?.scene3dTemplateId || defaultScene3dId,
+        requires3dOverride: explicitReq3d,
+        productionSpec: {
+          tierLevel,
+          tierNameZh,
+          characterId: primaryCharId || undefined,
+          characterName: charName || undefined,
+          characterMbti: charMbti || undefined,
+          secondaryCharacterIds: secondaryCharIds.length > 0 ? secondaryCharIds : undefined,
+          secondaryCharacterNames: splitCsvList(raw.secondaryCharacterNames),
+          characterEventVariant: variantText || undefined,
+          compositionType: String(raw.compositionType || '').trim() || undefined,
+          cameraAngle: String(raw.cameraAngle || '').trim() || undefined,
+          actionDesign: String(raw.actionDesign || '').trim() || undefined,
+          subjectDesc: String(raw.subjectDesc || '').trim() || undefined,
+          backgroundDesc: String(raw.backgroundDesc || '').trim() || undefined,
+          imagePrompt: rawImagePrompt || imagePromptParts.join(' | ') || undefined,
+          negativePrompt: String(raw.negativePrompt || '').trim() || undefined,
+          model3DPriority: String(raw.model3DPriority || '').trim() || undefined,
+          model3DSpec: String(raw.model3DSpec || '').trim() || undefined,
+          sourceImage: String(raw.sourceImage || '').trim() || undefined,
+          imageStatus: String(raw.imageStatus || '').trim() || undefined,
+          promptVersion: String(raw.promptVersion || '').trim() || undefined,
+        },
+        status: existingCard?.status || 'DRAFT',
         version: existingCard ? (existingCard.version || 1) + 1 : 1,
         contextMatch: {
           weatherSuitability: splitCsvList(raw.weather || 'any') as any,
-          timeSlots: splitCsvList(raw.timeSlots || 'any') as any,
+          timeSlots: splitCsvList(raw.timeSlots || (catKey === 'night' ? 'evening,late_night' : 'any')) as any,
           moodTags: splitCsvList(raw.moodTags || 'any') as any,
-          mbtiAffinity: splitCsvList(raw.mbtiAffinity),
+          mbtiAffinity: splitCsvList(raw.mbtiAffinity || charMbti),
           locationType: (mobility === 'still' ? ['home', 'indoor'] : mobility === 'explore' ? ['outdoor'] : ['any']) as any,
-          hotTopicTag: String(raw.pressureFit || ''),
+          hotTopicTag: String(raw.pressureFit || title),
           hotTopicSource: String(raw.resonanceHook || ''),
-          imagePrompt: imagePromptParts.join(' | '),
+          imagePrompt: rawImagePrompt || imagePromptParts.join(' | '),
         },
         task: {
           title: mainTaskText,
           description: fullTaskDesc || subTaskText,
-          steps: stepsArr.length > 0 ? stepsArr : ['按照卡片指引完成本次生活小奇遇'],
-          completionCriteria: '完成任务或在心境中完成平替动作即可解封入册。',
+          steps: stepsArr.length > 0 ? stepsArr : [mainTaskText, criteriaMatch ? `完成标志：${criteriaMatch[1].trim()}` : '按照卡片指引完成本次生活小奇遇'],
+          completionCriteria: criteriaMatch
+            ? criteriaMatch[1].trim()
+            : '完成任务或在心境中完成平替动作即可解封入册。',
           estimatedMinutes: estMinutes,
           difficulty: tier === 'common' ? 'LIGHT' : tier === 'advanced' ? 'NORMAL' : 'BOLD',
           locationType: locationEnum,
@@ -632,14 +760,17 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
           requiresStrangerInteraction: reqStranger,
         },
         visual: {
-          canvasWidth: 1080,
-          canvasHeight: 1440,
+          canvasWidth: existingCard?.visual?.canvasWidth || 1200,
+          canvasHeight: existingCard?.visual?.canvasHeight || 1600,
           aspectRatio: '3:4',
           sourceImageAssetId: existingCard?.visual?.sourceImageAssetId || null,
           backgroundAssetId: bgAsset?.id || raw.backgroundAssetId || existingCard?.visual?.backgroundAssetId || null,
+          midgroundAssetId: existingCard?.visual?.midgroundAssetId || null,
           subjectAssetId: subjectAsset?.id || raw.subjectAssetId || existingCard?.visual?.subjectAssetId || null,
           foregroundOccluderAssetId: structureAsset?.id || raw.structureAssetId || existingCard?.visual?.foregroundOccluderAssetId || null,
           foregroundAccentAssetId: existingCard?.visual?.foregroundAccentAssetId || null,
+          model3dUrl: existingCard?.visual?.model3dUrl || null,
+          dioramaBaseUrl: existingCard?.visual?.dioramaBaseUrl || null,
           frameAssetSnapshotId: matchedTemplate?.id || null,
           stylePresetId: 'style-holo-collectible',
           compositePreviewAssetId: thumbAsset?.id || existingCard?.visual?.compositePreviewAssetId || null,
@@ -648,13 +779,13 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
           renderConfig: {
             tcgParameters: {
               ...(matchedTemplate?.renderParameters || ({} as any)),
-              depth: 1.45,
+              depth: 1.15,
               rimColor,
               structureLightMode:
                 matchedTemplate?.structureLightMode ||
                 (tier === 'common' ? 'subtle-sun' : tier === 'advanced' ? 'tyndall-gold' : 'holo-rainbow'),
               opticalMask: matchedTemplate?.opticalMask || 'holo-rainbow',
-              isSealed: true,
+              isSealed: false,
             },
             lifeSealMeta: {
               tier,
@@ -662,15 +793,23 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
               badgeCategory: catInfo.badge,
               badgeCustomText: catInfo.label,
               cardNumber: shortNum,
-              showSealCrest: true,
-              sealTitle: 'LIFE SEAL',
-              taskHeader: '今日奇遇',
+              showSealCrest: false,
+              sealTitle: title,
+              taskHeader: title,
               taskMainText: mainTaskText,
-              taskSubText: subTaskText,
-              tags: pillTags,
-              sectorState: 'sealed',
-              sectorCustomText: '待解封',
-              rarityText,
+              taskSubText: charName ? `${charName}${charMbti ? ` · ${charMbti}` : ''} · ${criteriaMatch ? criteriaMatch[1].trim() : ''}` : subTaskText,
+              tags:
+                pillTags.length > 0
+                  ? pillTags
+                  : [
+                      { id: `tag-cat-${catKey}`, icon: catInfo.badge, label: catInfo.label, stars: 5 },
+                      ...(charName
+                        ? [{ id: `tag-char-${primaryCharId || 'ip'}`, icon: 'self' as const, label: `${charName}${charMbti ? `·${charMbti}` : ''}`, stars: 4 }]
+                        : []),
+                    ],
+              sectorState: 'redeemed',
+              sectorCustomText: '待素材入库',
+              rarityText: `${tier.toUpperCase()} · ${tierLevel} · ${tierNameZh}`,
             },
             rimColor,
             ...(bgAsset?.url ? { backgroundUrl: bgAsset.url } : {}),
@@ -683,6 +822,14 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
         createdAt: existingCard?.createdAt || nowIso,
         updatedAt: nowIso,
       };
+
+      // 同步绑定至默认卡包
+      if (builtCard.packTemplateId) {
+        const targetPack = db.packs.find((p) => p.id === builtCard.packTemplateId);
+        if (targetPack && !targetPack.linkedCardIds.includes(builtCard.id)) {
+          targetPack.linkedCardIds.push(builtCard.id);
+        }
+      }
 
       if (existingIdx !== -1) {
         db.cards[existingIdx] = builtCard;
@@ -798,14 +945,11 @@ app.post('/api/cards/:id/clone', requireAdminAuth, (req: Request, res: Response)
 
 app.delete('/api/cards/:id', requireAdminAuth, (req: Request, res: Response): void => {
   const db = loadDatabase();
-  const referencedPacks = db.packs.filter((p) => p.cardPool?.includes(req.params.id));
-  if (referencedPacks.length > 0) {
-    res.status(400).json({
-      error: '该卡片属于以下卡包的卡池，请先从卡包卡池中移除',
-      code: 'CARD_IN_PACK',
-      referencedPacks: referencedPacks.map((p) => ({ id: p.id, code: p.packCode, title: p.title })),
-    });
-    return;
+  // 修复旧版 cardPool 字段残留 Bug：删除卡片时自动清理卡包 linkedCardIds 中的悬空引用
+  for (const p of db.packs || []) {
+    if (Array.isArray(p.linkedCardIds) && p.linkedCardIds.includes(req.params.id)) {
+      p.linkedCardIds = p.linkedCardIds.filter((cid) => cid !== req.params.id);
+    }
   }
 
   db.cards = db.cards.filter((c) => c.id !== req.params.id);
@@ -964,6 +1108,290 @@ app.get('/api/frames/:id', handleGetTemplate);
 app.post('/api/frames', requireAdminAuth, handleCreateTemplate);
 app.put('/api/frames/:id', requireAdminAuth, handleUpdateTemplate);
 app.delete('/api/frames/:id', requireAdminAuth, handleDeleteTemplate);
+
+// ============================================================================
+// 5.0 3D 场景与台面模板库 (Scene 3D Templates)
+// ============================================================================
+app.get('/api/scene3d-templates', (_req: Request, res: Response) => {
+  const db = loadDatabase();
+  res.json(db.scene3dTemplates || []);
+});
+
+app.post('/api/scene3d-templates', requireAdminAuth, (req: Request, res: Response): void => {
+  const db = loadDatabase();
+  const tpl: Scene3DTemplate = req.body;
+  tpl.id = tpl.id || `scene3d-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  tpl.templateCode = tpl.templateCode || `3D-${String(Date.now()).slice(-4)}`;
+  tpl.version = 1;
+  tpl.createdAt = new Date().toISOString();
+  tpl.updatedAt = new Date().toISOString();
+  db.scene3dTemplates = db.scene3dTemplates || [];
+  db.scene3dTemplates.unshift(tpl);
+  saveDatabase(db);
+  res.json(tpl);
+});
+
+app.put('/api/scene3d-templates/:id', requireAdminAuth, (req: Request, res: Response): void => {
+  const db = loadDatabase();
+  db.scene3dTemplates = db.scene3dTemplates || [];
+  const idx = db.scene3dTemplates.findIndex((s) => s.id === req.params.id);
+  if (idx === -1) {
+    res.status(404).json({ error: '3D 场景模板不存在', code: 'SCENE3D_NOT_FOUND' });
+    return;
+  }
+  const existing = db.scene3dTemplates[idx];
+  const updated: Scene3DTemplate = {
+    ...existing,
+    ...req.body,
+    id: existing.id,
+    version: (existing.version || 1) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  db.scene3dTemplates[idx] = updated;
+  saveDatabase(db);
+  res.json(updated);
+});
+
+app.delete('/api/scene3d-templates/:id', requireAdminAuth, (req: Request, res: Response): void => {
+  const db = loadDatabase();
+  const usedBy = (db.cards || []).filter((c) => c.scene3dTemplateId === req.params.id);
+  if (usedBy.length > 0) {
+    res.status(400).json({
+      error: `该 3D 模板正被 ${usedBy.length} 张卡片引用，无法直接删除`,
+      code: 'SCENE3D_IN_USE',
+      referencedCards: usedBy.map((c) => ({ id: c.id, code: c.cardCode, title: c.title })),
+    });
+    return;
+  }
+  db.scene3dTemplates = (db.scene3dTemplates || []).filter((s) => s.id !== req.params.id);
+  saveDatabase(db);
+  res.json({ success: true });
+});
+
+// ============================================================================
+// 5.0.1 固定资产投放目录一键扫描同步 (public/cards/<cardCode>/ + public/models/)
+// ============================================================================
+function findMatchingFile(dir: string, candidates: string[]): string | null {
+  if (!fs.existsSync(dir)) return null;
+  let files: string[] = [];
+  try {
+    files = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const lowerMap = new Map(files.map((f) => [f.toLowerCase(), f]));
+  for (const cand of candidates) {
+    const found = lowerMap.get(cand.toLowerCase());
+    if (found) return found;
+  }
+  return null;
+}
+
+app.post('/api/cards/sync-drop-assets', requireAdminAuth, (req: Request, res: Response): void => {
+  const { cardCodes } = (req.body || {}) as { cardCodes?: string[] };
+  const filterSet = Array.isArray(cardCodes) && cardCodes.length > 0
+    ? new Set(cardCodes.map((c) => String(c).toLowerCase()))
+    : null;
+
+  const db = loadDatabase();
+  const existingFolders = fs.existsSync(PUBLIC_CARDS_DIR)
+    ? fs.readdirSync(PUBLIC_CARDS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory())
+    : [];
+  const folderMap = new Map(existingFolders.map((d) => [d.name.toLowerCase(), d.name]));
+  const charModelsDir = path.resolve(PUBLIC_MODELS_DIR, 'characters');
+
+  const results: {
+    cardId: string;
+    cardCode: string;
+    title: string;
+    folder: string;
+    boundFields: string[];
+    missingRequired: string[];
+  }[] = [];
+
+  let updatedCardCount = 0;
+
+  for (const card of db.cards) {
+    if (filterSet && !filterSet.has(card.cardCode.toLowerCase())) continue;
+
+    const codeLower = card.cardCode.toLowerCase();
+    const actualFolder = folderMap.get(codeLower) || codeLower;
+    const cardDir = path.resolve(PUBLIC_CARDS_DIR, actualFolder);
+    const boundFields: string[] = [];
+
+    const bgFile = findMatchingFile(cardDir, ['background.png', 'background.jpg', 'background.webp', 'bg.png', 'bg.jpg']);
+    const midFile = findMatchingFile(cardDir, ['midground.png', 'mid.png', 'accent.png']);
+    const subjFile = findMatchingFile(cardDir, ['subject.png', 'character.png', 'fg.png']);
+    const structFile = findMatchingFile(cardDir, ['structure.png', 'occluder.png']);
+    const previewFile = findMatchingFile(cardDir, ['composite_preview.png', 'preview.png', 'thumb.png', 'thumbnail.png']);
+    const sourceFile = findMatchingFile(cardDir, ['source.png', 'source.jpg', 'raw.png', `${codeLower}.png`]);
+    const modelFile = findMatchingFile(cardDir, ['model.glb', 'figure.glb', `${codeLower}.glb`, 'model.gltf']);
+    const dioramaFile = findMatchingFile(cardDir, ['diorama.glb', 'base.glb', 'desk.glb', '台面.glb']);
+
+    const v = card.visual || ({} as any);
+    let dirty = false;
+
+    const setIfChanged = (key: string, nextVal: string, label: string) => {
+      if ((v as any)[key] !== nextVal) {
+        (v as any)[key] = nextVal;
+        dirty = true;
+        boundFields.push(label);
+      }
+    };
+
+    if (bgFile) setIfChanged('backgroundAssetId', `/cards/${actualFolder}/${bgFile}`, `L0背景(${bgFile})`);
+    if (midFile) {
+      setIfChanged('midgroundAssetId', `/cards/${actualFolder}/${midFile}`, `L1中景(${midFile})`);
+      if (!v.foregroundAccentAssetId) {
+        v.foregroundAccentAssetId = `/cards/${actualFolder}/${midFile}`;
+        dirty = true;
+      }
+    }
+    if (subjFile) setIfChanged('subjectAssetId', `/cards/${actualFolder}/${subjFile}`, `L2主体(${subjFile})`);
+    if (structFile) setIfChanged('foregroundOccluderAssetId', `/cards/${actualFolder}/${structFile}`, `结构线(${structFile})`);
+    if (previewFile) {
+      setIfChanged('compositePreviewAssetId', `/cards/${actualFolder}/${previewFile}`, `预览图(${previewFile})`);
+      if (v.thumbnailAssetId !== `/cards/${actualFolder}/${previewFile}`) {
+        v.thumbnailAssetId = `/cards/${actualFolder}/${previewFile}`;
+        dirty = true;
+      }
+    } else if (bgFile && !v.thumbnailAssetId) {
+      v.thumbnailAssetId = `/cards/${actualFolder}/${bgFile}`;
+      dirty = true;
+    }
+    if (sourceFile) setIfChanged('sourceImageAssetId', `/cards/${actualFolder}/${sourceFile}`, `原图(${sourceFile})`);
+
+    // 3D 模型优先匹配卡片专属目录，其次回退匹配公共角色基础模型 public/models/characters/<characterId>.glb
+    if (modelFile) {
+      setIfChanged('model3dUrl', `/cards/${actualFolder}/${modelFile}`, `3D模型(${modelFile})`);
+    } else if (!v.model3dUrl) {
+      const charId = card.productionSpec?.characterId || card.characterIds?.[0];
+      if (charId) {
+        const sharedCharGlb = findMatchingFile(charModelsDir, [`${charId}.glb`, `${charId}.gltf`]);
+        if (sharedCharGlb) {
+          setIfChanged('model3dUrl', `/models/characters/${sharedCharGlb}`, `角色复用模型(${sharedCharGlb})`);
+        }
+      }
+    }
+
+    if (dioramaFile) {
+      setIfChanged('dioramaBaseUrl', `/cards/${actualFolder}/${dioramaFile}`, `专属3D台面(${dioramaFile})`);
+    }
+
+    // 计算该卡是否需要 3D 及缺失清单
+    const tpl = (db.frames || []).find((f) => f.id === card.frameTemplateId);
+    const needs3d =
+      typeof card.requires3dOverride === 'boolean'
+        ? card.requires3dOverride
+        : typeof tpl?.requires3dModel === 'boolean'
+        ? tpl.requires3dModel
+        : (tpl?.rarityTier || card.visual?.renderConfig?.lifeSealMeta?.tier) === 'rare';
+
+    const missingRequired: string[] = [];
+    if (!v.backgroundAssetId) missingRequired.push(`public/cards/${codeLower}/background.png`);
+    if (!v.subjectAssetId) missingRequired.push(`public/cards/${codeLower}/subject.png`);
+    if (needs3d && !v.model3dUrl) missingRequired.push(`public/cards/${codeLower}/model.glb`);
+
+    if (dirty) {
+      card.visual = v;
+      if (missingRequired.length === 0 && card.status === 'DRAFT') {
+        card.status = 'READY_FOR_REVIEW';
+      }
+      card.updatedAt = new Date().toISOString();
+      updatedCardCount++;
+    }
+
+    results.push({
+      cardId: card.id,
+      cardCode: card.cardCode,
+      title: card.title,
+      folder: `public/cards/${actualFolder}/`,
+      boundFields,
+      missingRequired,
+    });
+  }
+
+  if (updatedCardCount > 0) {
+    saveDatabase(db);
+  }
+
+  res.json({
+    success: true,
+    scannedCount: results.length,
+    updatedCardCount,
+    dropRoot: 'managment/public/cards/<cardCode>/',
+    results,
+  });
+});
+
+// ============================================================================
+// 5.0.2 批量套用模板（卡片模板 / 卡包模板 / 3D 场景模板）
+// ============================================================================
+app.post('/api/cards/batch-apply-templates', requireAdminAuth, (req: Request, res: Response): void => {
+  const { cardIds, frameTemplateId, packTemplateId, scene3dTemplateId } = req.body || {};
+  if (!Array.isArray(cardIds) || cardIds.length === 0) {
+    res.status(400).json({ error: '请选择至少一张卡片', code: 'EMPTY_CARD_IDS' });
+    return;
+  }
+  const db = loadDatabase();
+  const idSet = new Set(cardIds);
+  const frameTpl = frameTemplateId ? (db.frames || []).find((f) => f.id === frameTemplateId) : null;
+  const scene3dTpl = scene3dTemplateId
+    ? (db.scene3dTemplates || []).find((s) => s.id === scene3dTemplateId)
+    : null;
+
+  let updatedCount = 0;
+  for (const card of db.cards) {
+    if (!idSet.has(card.id)) continue;
+    if (frameTpl) {
+      card.frameTemplateId = frameTpl.id;
+      card.visual = {
+        ...card.visual,
+        frameAssetSnapshotId: frameTpl.id,
+        renderConfig: {
+          ...card.visual.renderConfig,
+          rimColor: frameTpl.rimColor,
+          tcgParameters: {
+            ...card.visual.renderConfig.tcgParameters,
+            ...(frameTpl.renderParameters || {}),
+            rimColor: frameTpl.rimColor,
+            opticalMask: frameTpl.opticalMask,
+            structureLightMode: frameTpl.structureLightMode,
+          },
+          lifeSealMeta: {
+            ...card.visual.renderConfig.lifeSealMeta,
+            tier:
+              frameTpl.rarityTier === 'common' ||
+              frameTpl.rarityTier === 'advanced' ||
+              frameTpl.rarityTier === 'rare'
+                ? frameTpl.rarityTier
+                : card.visual.renderConfig.lifeSealMeta.tier,
+          },
+        },
+      };
+    }
+    if (packTemplateId !== undefined) {
+      card.packTemplateId = packTemplateId || null;
+      if (packTemplateId) {
+        const targetPack = db.packs.find((p) => p.id === packTemplateId);
+        if (targetPack && !targetPack.linkedCardIds.includes(card.id)) {
+          targetPack.linkedCardIds.push(card.id);
+        }
+      }
+    }
+    if (scene3dTemplateId !== undefined) {
+      card.scene3dTemplateId = scene3dTemplateId || null;
+      if (scene3dTpl?.dioramaBaseUrl && !card.visual.dioramaBaseUrl) {
+        card.visual.dioramaBaseUrl = scene3dTpl.dioramaBaseUrl;
+      }
+    }
+    card.updatedAt = new Date().toISOString();
+    updatedCount++;
+  }
+
+  saveDatabase(db);
+  res.json({ success: true, updatedCount });
+});
 
 // ============================================================================
 // 5.1 属性标签库 (Tag Library)

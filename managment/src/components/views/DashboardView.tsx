@@ -21,7 +21,9 @@ interface DashboardViewProps {
   cards: CardDefinition[];
   packs: DigitalPackDefinition[];
   templatesCount: number;
+  scene3dTemplatesCount?: number;
   onNavigate: (view: StudioView) => void;
+  onOpenWorkbench?: (tab: 'card-templates' | 'pack-templates' | 'scene3d-templates') => void;
   onEditCard: (cardId: string) => void;
   onNewCard: () => void;
   onEditPack: (packId: string) => void;
@@ -31,7 +33,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   cards,
   packs,
   templatesCount,
+  scene3dTemplatesCount = 0,
   onNavigate,
+  onOpenWorkbench,
   onEditCard,
   onNewCard,
   onEditPack,
@@ -66,10 +70,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             新建卡片
           </button>
           <button
-            onClick={() => onNavigate('templates')}
-            className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-xs border border-neutral-700 flex items-center gap-1.5 transition-colors"
+            onClick={() => (onOpenWorkbench ? onOpenWorkbench('card-templates') : onNavigate('workbench'))}
+            className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-xs border border-neutral-700 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            卡片模板库
+            素材制作台
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -98,11 +102,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div
-          onClick={() => onNavigate('packs')}
+          onClick={() => (onOpenWorkbench ? onOpenWorkbench('pack-templates') : onNavigate('workbench'))}
           className="p-4 rounded-xl bg-neutral-900/80 border border-neutral-800 hover:border-blue-500/40 transition-all cursor-pointer group flex flex-col justify-between"
         >
           <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-xs font-semibold">数字卡包资产</span>
+            <span className="text-xs font-semibold">素材制作台 · 卡包模板</span>
             <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:scale-110 transition-transform">
               <Package className="w-4 h-4" />
             </div>
@@ -110,25 +114,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-3">
             <div className="text-2xl font-black text-neutral-100">{packs.length}</div>
             <div className="mt-1 text-[11px] text-neutral-400">
-              包含正反面设计与包装分层
+              包装分层母版 · 3D 撕包材质预设
             </div>
           </div>
         </div>
 
         <div
-          onClick={() => onNavigate('templates')}
+          onClick={() => (onOpenWorkbench ? onOpenWorkbench('card-templates') : onNavigate('workbench'))}
           className="p-4 rounded-xl bg-neutral-900/80 border border-neutral-800 hover:border-purple-500/40 transition-all cursor-pointer group flex flex-col justify-between"
         >
           <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-xs font-semibold">卡片模板与模组库</span>
+            <span className="text-xs font-semibold">素材制作台 · 卡片 & 3D 模板</span>
             <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 group-hover:scale-110 transition-transform">
-              <Layers className="w-4 h-4" />
+              <Palette className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-neutral-100">{templatesCount}</div>
+            <div className="text-2xl font-black text-neutral-100">
+              {templatesCount} + {scene3dTemplatesCount}
+            </div>
             <div className="mt-1 text-[11px] text-neutral-400">
-              等级体系 · 光学蒙版 · 边框色盘
+              {templatesCount} 款卡片等级模板 · {scene3dTemplatesCount} 款 3D 台面模板
             </div>
           </div>
         </div>

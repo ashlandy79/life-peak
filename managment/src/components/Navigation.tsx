@@ -1,12 +1,9 @@
 import React from 'react';
 import {
-  LayoutDashboard,
   Layers,
-  Package,
   Palette,
   Plus,
   Sparkles,
-  Wand2,
 } from 'lucide-react';
 import type { StudioView } from '../core/lifepackTypes';
 
@@ -23,28 +20,13 @@ export const Navigation: React.FC<NavigationProps> = ({
 }) => {
   const navItems: { view: StudioView; label: string; icon: React.ReactNode }[] = [
     {
-      view: 'dashboard',
-      label: '制作台首页',
-      icon: <LayoutDashboard className="w-4 h-4" />,
-    },
-    {
       view: 'cards',
       label: '卡片资产库',
       icon: <Layers className="w-4 h-4" />,
     },
     {
-      view: 'batch',
-      label: '批量生卡工坊',
-      icon: <Wand2 className="w-4 h-4" />,
-    },
-    {
-      view: 'packs',
-      label: '数字卡包库',
-      icon: <Package className="w-4 h-4" />,
-    },
-    {
-      view: 'templates',
-      label: '卡片模板库',
+      view: 'workbench',
+      label: '素材制作台',
       icon: <Palette className="w-4 h-4" />,
     },
   ];
@@ -54,7 +36,7 @@ export const Navigation: React.FC<NavigationProps> = ({
       {/* 品牌与系统标识 */}
       <div className="flex items-center gap-6">
         <div
-          onClick={() => onViewChange('dashboard')}
+          onClick={() => onViewChange('cards')}
           className="flex items-center gap-2.5 cursor-pointer group"
         >
           <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/20 group-hover:scale-105 transition-transform">
@@ -70,25 +52,29 @@ export const Navigation: React.FC<NavigationProps> = ({
               </span>
             </div>
             <div className="text-[10px] text-neutral-400 -mt-0.5">
-              卡片与卡包资产制作台
+              卡片资产与素材制作台
             </div>
           </div>
         </div>
 
-        {/* 主导航条 */}
-        <nav className="hidden md:flex items-center gap-1">
+        {/* 精简主导航：卡片资产库 + 素材制作台 */}
+        <nav className="flex items-center gap-1.5">
           {navItems.map((item) => {
             const active =
               currentView === item.view ||
               (item.view === 'cards' && currentView === 'card-editor') ||
-              (item.view === 'packs' && currentView === 'pack-editor');
+              (item.view === 'workbench' &&
+                (currentView === 'templates' ||
+                  currentView === 'packs' ||
+                  currentView === 'pack-editor' ||
+                  currentView === 'models'));
             return (
               <button
                 key={item.view}
                 onClick={() => onViewChange(item.view)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                   active
-                    ? 'bg-neutral-800 text-cyan-300 border border-cyan-500/30 shadow-sm'
+                    ? 'bg-neutral-800 text-cyan-300 border border-cyan-500/35 shadow-sm'
                     : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
                 }`}
               >
@@ -109,7 +95,7 @@ export const Navigation: React.FC<NavigationProps> = ({
 
         <button
           onClick={onNewCard}
-          className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-neutral-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+          className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-neutral-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
           新建卡片

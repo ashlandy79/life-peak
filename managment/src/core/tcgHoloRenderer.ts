@@ -19,8 +19,8 @@ void main() {
 
 const fragmentShaderSource = `precision highp float;
 varying vec2 uv;
-uniform sampler2D art, bg, uiTex, bloomNear, bloomWide, structureTex;
-uniform float extracted, cardAspect;
+uniform sampler2D art, bg, uiTex, bloomNear, bloomWide, structureTex, midTex;
+uniform float extracted, cardAspect, hasMidground, midgroundDepth;
 uniform vec2 view;
 uniform float depth, contourBrightness, power, glowPass, pixelWidth;
 uniform float starIntensity, bloomIntensity, glareIntensity, bgZoom, rimStrength;
@@ -38,6 +38,7 @@ uniform float useCustomColors;
 uniform float beamAngle;
 uniform float beamWidth;
 uniform float beamIntensity;
+uniform float dissolveProgress;
 
 #define GOLDEN_ANGLE 2.39996323
 
@@ -190,7 +191,18 @@ void main() {
   float effDepth = isSealed > 0.5 ? mix(depth, 0.0, mistWeight) : depth;
   float foregroundMask = effDepth > 0.0 ? 1.0 : cardMask;
   float cropScale = isSealed > 0.5 ? mix(1.0 / max(1.0, bgZoom), 1.0, mistWeight) : (1.0 / max(1.0, bgZoom));
-  vec2 a = p - view * (effDepth < 0.0 ? 0.06 : 0.08) * effDepth;
+  float midGap = hasMidground > 0.5 ? clamp(midgroundDepth, 0.0, 2.0) * (1.0 - (isSealed > 0.5 ? mistWeight : 0.0)) : 0.0;
+
+  // 三层独立空间平面（L0 远景背景 <-> L1 中景悬浮层 <-> L2 核心前景主体）
+  // 1) L2 主体略向前探出（视差更敏捷 + 微透视放大），与中景拉开明显距离
+  vec2 aScale = (p - 0.5) * (1.0 - 0.014 * midGap) + 0.5;
+  vec2 a = aScale - view * (effDepth < 0.0 ? 0.065 : (0.088 + 0.028 * midGap)) * effDepth;
+
+  // 2) L1 中景悬浮层位于主体与背景之间的独立夹层（微透视后缩 + 反向相对视差，晃动时明显产生浮空分离）
+  vec2 mScale = (p - 0.5) * (1.0 + 0.036 * midGap) + 0.5;
+  vec2 mCoord = mScale - view * (effDepth < 0.0 ? 0.02 : (0.022 - 0.068 * midGap)) * effDepth;
+
+  // 3) UI 边框层 & L0 背景层
   u = p - view * 0.14 * max(effDepth, 0.0);
   vec2 b = (p - 0.5) * cropScale + 0.5 - view * (isSealed > 0.5 ? mix(0.25, 0.03, mistWeight) : 0.25);
 
@@ -202,6 +214,12 @@ void main() {
   vec4 ch = sampleFrostedOrPrism(art, a, activeBlur, activeDisp);
   ch.a *= step(0.0, a.x) * step(a.x, 1.0) * step(0.0, a.y) * step(a.y, 1.0);
   ch.a *= foregroundMask;
+
+  // 中景轻微浅景深空气感，强化与锐利主体的纵深层级差
+  float midDofBlur = activeBlur * 0.92 + (glowPass < 0.5 ? 0.085 * midGap : 0.0);
+  vec4 midSample = hasMidground > 0.5 ? sampleFrostedOrPrism(midTex, mCoord, midDofBlur, activeDisp * 0.72) : vec4(0.0);
+  midSample.a *= step(0.0, mCoord.x) * step(mCoord.x, 1.0) * step(0.0, mCoord.y) * step(mCoord.y, 1.0);
+  midSample.a *= cardMask;
 
   vec4 background = sampleFrostedOrPrism(bg, b, activeBlur * 0.85, activeDisp * 0.5);
   background.a *= cardMask;
@@ -235,7 +253,38 @@ void main() {
   }
 
   float baseAlpha = cardMask + (1.0 - cardMask) * ch.a;
-  vec3 base = mix(background.rgb * cardMask, ch.rgb, ch.a);
+  vec3 bgLayer = background.rgb * cardMask;
+
+  // 物理悬空投射阴影（视角联动偏移 + 4-tap 柔边）：
+  // 1) L1 中景悬浮层投射到 L0 背景上的柔和悬空影
+  if (hasMidground > 0.5 && midGap > 0.01 && glowPass < 0.5) {
+    vec2 midShOff = vec2(0.010, -0.014) * midGap + view * (0.028 * midGap);
+    float midSh = 0.25 * (
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(0.005, 0.005), 0.0, 1.0)).a +
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(-0.005, 0.005), 0.0, 1.0)).a +
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(0.005, -0.005), 0.0, 1.0)).a +
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(-0.005, -0.005), 0.0, 1.0)).a
+    ) * cardMask;
+    bgLayer *= (1.0 - midSh * clamp(0.28 * midGap, 0.0, 0.42));
+  }
+
+  // 轻微空气透视微调让中景退后半步，衬托核心前景主体更立体通透
+  vec3 midRgb = midSample.rgb * mix(1.0, 0.94, clamp(midGap * 0.45, 0.0, 0.6));
+  vec3 bgWithMid = mix(bgLayer, midRgb, midSample.a);
+
+  // 2) L2 核心主体投射到 L1 中景与 L0 背景上的柔和悬空影（拉开主体与中景之间的悬浮距离感）
+  if (midGap > 0.01 && glowPass < 0.5) {
+    vec2 subShOff = vec2(0.014, -0.018) * midGap + view * (0.042 * midGap);
+    float subSh = 0.25 * (
+      texture2D(art, clamp(a + subShOff + vec2(0.006, 0.006), 0.0, 1.0)).a +
+      texture2D(art, clamp(a + subShOff + vec2(-0.006, 0.006), 0.0, 1.0)).a +
+      texture2D(art, clamp(a + subShOff + vec2(0.006, -0.006), 0.0, 1.0)).a +
+      texture2D(art, clamp(a + subShOff + vec2(-0.006, -0.006), 0.0, 1.0)).a
+    ) * cardMask;
+    bgWithMid *= (1.0 - subSh * clamp(0.34 * midGap, 0.0, 0.48));
+  }
+
+  vec3 base = mix(bgWithMid, ch.rgb, ch.a);
   float finalAlpha = clamp(baseAlpha + (1.0 - baseAlpha) * um, 0.0, 1.0);
 
   if (finalAlpha <= 0.0) {
@@ -436,7 +485,25 @@ void main() {
 
   vec3 linear = pow(clamp(base, 0.0, 1.0), vec3(2.2));
   vec3 combined = 1.0 - (1.0 - linear) * exp(-(emission * 0.38 + bloom * 0.85));
-  gl_FragColor = vec4(pow(clamp(combined, 0.0, 1.0), vec3(1.0 / 2.2)) * finalAlpha, finalAlpha);
+  vec3 finalSrgb = pow(clamp(combined, 0.0, 1.0), vec3(1.0 / 2.2));
+
+  // 像素块全息溶解通道（用于 2.5D 卡面 ↔ 3D 手办盲盒无缝过渡）
+  if (dissolveProgress > 0.001) {
+    vec2 cell = floor(uv * vec2(36.0, 48.0));
+    float cellNoise = hash(cell) * 0.72 + (1.0 - uv.y) * 0.28;
+    float threshold = dissolveProgress * 1.16;
+    if (cellNoise < threshold - 0.14) {
+      discard;
+    }
+    if (cellNoise < threshold) {
+      float edgeT = clamp((threshold - cellNoise) / 0.14, 0.0, 1.0);
+      vec3 sparkCol = mix(vec3(0.55, 0.94, 1.0), vec3(1.0, 1.0, 1.0), edgeT);
+      finalSrgb = mix(finalSrgb, sparkCol, 0.85);
+      finalAlpha *= (1.0 - edgeT * 0.35);
+    }
+  }
+
+  gl_FragColor = vec4(finalSrgb * finalAlpha, finalAlpha);
 }`;
 
 const blurFragmentSource = `precision highp float;
@@ -542,10 +609,12 @@ function loadAlignedImage(src: string, width: number, height: number): Promise<H
 
 export interface ExtendedTcgCardHandle extends TcgCardHandle {
   updateLayerTexture(
-    kind: 'character' | 'background' | 'ui' | 'structure' | 'back',
+    kind: 'character' | 'background' | 'midground' | 'ui' | 'structure' | 'back',
     src: string
   ): Promise<void>;
   triggerUnsealTransition(callback?: () => void): void;
+  setDissolveProgress(progress: number): void;
+  animatePixelDissolve(from: number, to: number, durationMs?: number): Promise<void>;
 }
 
 export async function mountTcgHoloCard(
@@ -796,17 +865,43 @@ export async function mountTcgHoloCard(
     return t;
   }
 
+  let hasMidgroundLayer = Boolean(assets.midground);
+
+  const loadOptionalLayer = (url?: string | null) =>
+    url && url.trim()
+      ? loadAlignedImage(url, assets.width, assets.height).catch((err) => {
+          console.warn('[tcgHoloRenderer] 可选图层加载失败，降级为透明占位:', url, err);
+          return null;
+        })
+      : Promise.resolve(null);
+
   const loadedImages = await Promise.all([
-    loadAlignedImage(assets.character, assets.width, assets.height),
-    loadAlignedImage(assets.background, assets.width, assets.height),
-    loadAlignedImage(assets.ui, assets.width, assets.height),
-    loadAlignedImage(assets.structure, assets.width, assets.height),
+    loadOptionalLayer(assets.character),
+    loadOptionalLayer(assets.background),
+    loadOptionalLayer(assets.ui),
+    loadOptionalLayer(assets.structure),
+    loadOptionalLayer(assets.midground),
   ]);
+  hasMidgroundLayer = Boolean(loadedImages[4]);
 
   const artTextures = loadedImages.map((image) => {
     const t = createTex(gl.LINEAR);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    if (image) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    } else {
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        1,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array([0, 0, 0, 0])
+      );
+    }
     return t;
   });
 
@@ -868,11 +963,16 @@ export async function mountTcgHoloCard(
     beamAngle: gl.getUniformLocation(sceneProg, 'beamAngle'),
     beamWidth: gl.getUniformLocation(sceneProg, 'beamWidth'),
     beamIntensity: gl.getUniformLocation(sceneProg, 'beamIntensity'),
+    dissolveProgress: gl.getUniformLocation(sceneProg, 'dissolveProgress'),
+    hasMidground: gl.getUniformLocation(sceneProg, 'hasMidground'),
+    midgroundDepth: gl.getUniformLocation(sceneProg, 'midgroundDepth'),
   };
+  let currentDissolveProgress = 0.0;
 
   useProgram(sceneProg);
   gl.uniform1f(gl.getUniformLocation(sceneProg, 'cardAspect'), aspect);
   gl.uniform1i(gl.getUniformLocation(sceneProg, 'structureTex'), 5);
+  gl.uniform1i(gl.getUniformLocation(sceneProg, 'midTex'), 6);
   gl.uniform1f(gl.getUniformLocation(sceneProg, 'pixelWidth'), 1 / canvas.width);
   ['art', 'bg', 'uiTex', 'bloomNear', 'bloomWide'].forEach((name, i) =>
     gl.uniform1i(gl.getUniformLocation(sceneProg, name), i)
@@ -896,9 +996,17 @@ export async function mountTcgHoloCard(
     gl!.drawArrays(gl!.TRIANGLES, 0, 6);
   }
 
+  function bindArtTextures() {
+    bindTex(artTextures[0], 0);
+    bindTex(artTextures[1], 1);
+    bindTex(artTextures[2], 2);
+    bindTex(artTextures[3], 5);
+    bindTex(artTextures[4], 6);
+  }
+
   function drawShader(degX: number, degY: number) {
     useProgram(sceneProg);
-    artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i));
+    bindArtTextures();
     bindTex(nearTarget.t, 3);
     bindTex(wideTarget.t, 4);
 
@@ -942,6 +1050,9 @@ export async function mountTcgHoloCard(
     gl!.uniform1f(sceneU.beamAngle, params.beamAngle ?? 0);
     gl!.uniform1f(sceneU.beamWidth, params.beamWidth ?? 1.0);
     gl!.uniform1f(sceneU.beamIntensity, params.beamIntensity ?? 0.65);
+    gl!.uniform1f(sceneU.dissolveProgress, currentDissolveProgress);
+    gl!.uniform1f(sceneU.hasMidground, hasMidgroundLayer ? 1.0 : 0.0);
+    gl!.uniform1f(sceneU.midgroundDepth, params.midgroundDepth ?? 1.0);
 
     // Pass 1: 渲染 RGBM 自发光到 1/2 分辨率 FBO
     gl!.uniform1f(sceneU.pass, 1);
@@ -957,7 +1068,7 @@ export async function mountTcgHoloCard(
 
     // Pass 6: 最终主屏合成
     useProgram(sceneProg);
-    artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i));
+    bindArtTextures();
     bindTex(nearTarget.t, 3);
     bindTex(wideTarget.t, 4);
     gl!.uniform1f(sceneU.pass, 0);
@@ -1422,18 +1533,62 @@ export async function mountTcgHoloCard(
         backImg.src = src || '/back.png';
         return;
       }
-      const idxMap: Record<'character' | 'background' | 'ui' | 'structure', number> = {
+      if (kind === 'midground' && !src) {
+        hasMidgroundLayer = false;
+        gl.bindTexture(gl.TEXTURE_2D, artTextures[4]);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          1,
+          1,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          new Uint8Array([0, 0, 0, 0])
+        );
+        dirty = true;
+        return;
+      }
+      const idxMap: Record<'character' | 'background' | 'ui' | 'structure' | 'midground', number> = {
         character: 0,
         background: 1,
         ui: 2,
         structure: 3,
+        midground: 4,
       };
       const idx = idxMap[kind];
-      const img = await loadAlignedImage(src, assets.width, assets.height);
+      if (!src || !src.trim()) {
+        gl.bindTexture(gl.TEXTURE_2D, artTextures[idx]);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          1,
+          1,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          new Uint8Array([0, 0, 0, 0])
+        );
+        if (kind === 'midground') hasMidgroundLayer = false;
+        dirty = true;
+        return;
+      }
+      let img: HTMLImageElement | HTMLCanvasElement;
+      try {
+        img = await loadAlignedImage(src, assets.width, assets.height);
+      } catch (err) {
+        console.warn('[tcgHoloRenderer] 热更新图层失败，保留原纹理:', kind, err);
+        return;
+      }
       if (disposed) return;
       gl.bindTexture(gl.TEXTURE_2D, artTextures[idx]);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      if (kind === 'midground') {
+        hasMidgroundLayer = true;
+      }
       if (kind === 'ui' && !params.isSealed && !unsealing) {
         // 当 UI 排版层纹理更新完成且卡片处于解锁状态时，DOM 浮层必须彻底退出，完全交由排版层接管
         sectorLayer.classList.remove('is-redeemed-anim');
@@ -1459,6 +1614,39 @@ export async function mountTcgHoloCard(
     },
     triggerUnsealTransition(callback?: () => void) {
       triggerUnsealSequence(callback);
+    },
+    setDissolveProgress(progress: number) {
+      currentDissolveProgress = Math.max(0, Math.min(1, progress));
+      dirty = true;
+    },
+    animatePixelDissolve(from: number, to: number, durationMs = 460): Promise<void> {
+      return new Promise((resolve) => {
+        if (disposed) {
+          resolve();
+          return;
+        }
+        const start = performance.now();
+        currentDissolveProgress = Math.max(0, Math.min(1, from));
+        dirty = true;
+        const step = (now: number) => {
+          if (disposed) {
+            resolve();
+            return;
+          }
+          const t = Math.min(1, (now - start) / Math.max(60, durationMs));
+          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          currentDissolveProgress = from + (to - from) * eased;
+          dirty = true;
+          if (t < 1) {
+            requestAnimationFrame(step);
+          } else {
+            currentDissolveProgress = to;
+            dirty = true;
+            resolve();
+          }
+        };
+        requestAnimationFrame(step);
+      });
     },
     getParameters() {
       return { ...params };

@@ -1,5 +1,13 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Platform,
+  LayoutAnimation,
+  UIManager,
+} from 'react-native';
 import { Image } from 'expo-image';
 import Animated, {
   useSharedValue,
@@ -12,6 +20,11 @@ import { useTheme } from '../theme/ThemeContext';
 import { DoodleCat, DoodleSparkle, DoodlePuzzlePiece } from './DoodleDeco';
 import { PuzzleState } from '../types/task';
 import { componentSizes, typography } from '../theme/tokens';
+import { MicroSound } from '../services/MicroSoundService';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 interface PuzzlePreviewPanelProps {
   puzzleState: PuzzleState;
@@ -31,7 +44,14 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
   onPress,
 }) => {
   const { colors, isDark } = useTheme();
+  const [trayOpen, setTrayOpen] = useState(false);
   const { totalPieces, collectedPieceIndices, name, previewImage } = puzzleState;
+
+  const toggleTray = () => {
+    MicroSound.tick();
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setTrayOpen((prev) => !prev);
+  };
   const collectedCount = collectedPieceIndices.length;
   const remainingCount = Math.max(0, totalPieces - collectedCount);
   const artSource = previewImage || require('../../assets/cards/ip_v1/lp_0120_preview.jpg');
@@ -54,18 +74,18 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
   const accentGold = colors.gold;
 
   return (
-    <TouchableOpacity
-      style={[
-        styles.container,
-        {
-          backgroundColor: containerBg,
-          borderColor: remainingCount === 0 ? accentGold : colors.border,
-          marginHorizontal: componentSizes.pageHorizontalPadding,
-        },
-      ]}
-      onPress={onPress}
-      activeOpacity={0.86}
-    >
+    <View style={[styles.trayOuter, { marginHorizontal: componentSizes.pageHorizontalPadding }]}>
+      <TouchableOpacity
+        style={[
+          styles.container,
+          {
+            backgroundColor: containerBg,
+            borderColor: remainingCount === 0 ? accentGold : colors.border,
+          },
+        ]}
+        onPress={onPress}
+        activeOpacity={0.86}
+      >
       {Platform.OS === 'web' && isDark && <div className="golden-sheen-beam-night" />}
       {Platform.OS === 'web' && !isDark && <div className="golden-sheen-beam-day" />}
 
@@ -198,23 +218,163 @@ export const PuzzlePreviewPanel: React.FC<PuzzlePreviewPanelProps> = ({
           <DoodleCat size={28} color={colors.textPrimary} />
         </View>
       </View>
-    </TouchableOpacity>
+      </TouchableOpacity>
+
+      {/* 源自参考视频 04 · 组件托盘 (Card Tray)：主组件下方垫一层托盘，默认只露一行，点击抽出明细 */}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={toggleTray}
+        style={[
+          styles.trayDrawer,
+          {
+            backgroundColor: isDark
+              ? 'rgba(28, 32, 46, 0.92)'
+              : 'rgba(232, 236, 244, 0.95)',
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <View style={styles.trayHeaderRow}>
+          <Text style={[styles.trayHeaderText, { color: colors.textSecondary }]}>
+            {trayOpen
+              ? '✦ 拼图切片明细（点击收起托盘）'
+              : remainingCount === 0
+              ? '✦ 5 片藏品已就绪 · 点击抽出明细 ▾'
+              : `✦ 拼齐 5 片解锁隐藏卡（已得 ${collectedCount} 片）· 抽出明细 ▾`}
+          </Text>
+          <Text style={[styles.trayChevron, { color: colors.textSecondary }]}>
+            {trayOpen ? '▴' : '▾'}
+          </Text>
+        </View>
+
+        {trayOpen && (
+          <View style={styles.trayBody}>
+            <View style={styles.trayChipsRow}>
+              {Array.from({ length: totalPieces }).map((_, idx) => {
+                const ok = collectedPieceIndices.includes(idx);
+                return (
+                  <View
+                    key={idx}
+                    style={[
+                      styles.trayPieceChip,
+                      {
+                        backgroundColor: ok
+                          ? isDark
+                            ? 'rgba(230, 201, 139, 0.18)'
+                            : 'rgba(184, 138, 59, 0.14)'
+                          : isDark
+                          ? 'rgba(255, 255, 255, 0.04)'
+                          : 'rgba(13, 16, 23, 0.04)',
+                        borderColor: ok ? accentGold : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.trayPieceChipText,
+                        { color: ok ? accentGold : colors.textSecondary },
+                      ]}
+                    >
+                      {ok ? `✓ #${idx + 1}` : `○ #${idx + 1}`}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onPress}
+              style={[
+                styles.trayActionBtn,
+                { backgroundColor: isDark ? colors.holoBlue : colors.brand },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.trayActionBtnText,
+                  { color: isDark ? '#08090D' : '#FFFFFF' },
+                ]}
+              >
+                打开完整拼图画框 →
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </TouchableOpacity>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  trayOuter: {
     marginVertical: 4,
-    marginBottom: 16,
+    marginBottom: 18,
+  },
+  container: {
     borderRadius: componentSizes.panelRadius,
     padding: 18,
     borderWidth: 1.2,
     position: 'relative',
+    zIndex: 2,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  trayDrawer: {
+    marginTop: -14,
+    marginHorizontal: 10,
+    paddingTop: 22,
+    paddingBottom: 10,
+    paddingHorizontal: 14,
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 18,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    zIndex: 1,
+  },
+  trayHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  trayHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  trayChevron: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  trayBody: {
+    marginTop: 10,
+    gap: 10,
+  },
+  trayChipsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  trayPieceChip: {
+    flex: 1,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  trayPieceChipText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  trayActionBtn: {
+    paddingVertical: 8,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  trayActionBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
   headerRow: {
     flexDirection: 'row',

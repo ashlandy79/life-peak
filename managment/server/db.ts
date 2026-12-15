@@ -10,6 +10,7 @@ import type {
   DigitalPackDefinition,
   FrameTemplate,
   IpCharacter,
+  Scene3DTemplate,
   TagLibraryItem,
 } from '../src/core/lifepackTypes';
 import { DEFAULT_LIFE_SEAL_META, DEFAULT_TCG_PARAMETERS } from '../src/core/parameters';
@@ -45,6 +46,7 @@ export interface DatabaseSchema {
   packs: DigitalPackDefinition[];
   frames: CardTemplate[];
   templates?: CardTemplate[];
+  scene3dTemplates?: Scene3DTemplate[];
   assets: AssetRecord[];
   series: ContentSeries[];
   categories: ContentCategory[];
@@ -68,9 +70,94 @@ const DEFAULT_CATEGORIES: ContentCategory[] = [
 ];
 
 const DEFAULT_CHARACTERS: IpCharacter[] = [
+  { id: 'lanmei', name: '蓝莓 (INTJ)', description: '冷静克制、蓝莓帽深蓝针织风的观察者手办' },
+  { id: 'molo', name: '蘑乐 (ESFP)', description: '天蓝白波点蘑菇帽、半睁眼困倦满足的试吃家' },
+  { id: 'yunmeng', name: '云梦 (INFP)', description: '蓬松白云弯月帽、银白淡紫双麻花辫的温柔梦旅人' },
+  { id: 'shuidi', name: '水滴 (ISFP)', description: '半透明果冻水母帽、安静细腻的夜色收藏家' },
   { id: 'char-paku', name: '帕库 (Paku)', description: '对世界充满好奇的森林守护精灵' },
   { id: 'char-luna', name: '露娜 (Luna)', description: '安静温和的夜行猫咪' },
   { id: 'char-mori', name: '森森 (Mori)', description: '热爱收集植物标本与落叶的小松鼠' },
+];
+
+export const DEFAULT_SCENE3D_TEMPLATES: Scene3DTemplate[] = [
+  {
+    id: 'scene3d-desk',
+    templateCode: '3D-DESK-001',
+    name: '冬夜书桌微缩台面 (台面.glb)',
+    description: '基于实模台面.glb的盲盒微缩展台，适合 L3 稀有级 3D 手办角色站位展示',
+    dioramaPreset: 'custom_glb',
+    dioramaBaseUrl: '/models/diorama-desk.glb',
+    defaultModelUrl: '/models/blueberry.glb',
+    backdropPreset: 'card_atmosphere',
+    lighting: {
+      keyIntensity: 1.65,
+      rimIntensity: 2.6,
+      rimColor: '#93c5fd',
+      fillIntensity: 0.68,
+      envIntensity: 0.72,
+      matteRoughness: 0.68,
+      autoGround: true,
+      yOffset: 0,
+      autoRotate: true,
+      idleFloat: false,
+    },
+    status: 'READY',
+    version: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'scene3d-acrylic',
+    templateCode: '3D-ACRYLIC-002',
+    name: '磨砂亚克力星珠展台',
+    description: '高透亚克力圆台 + 霓虹导光环 + 环绕漂浮果冻星珠，适合科技与梦幻系角色',
+    dioramaPreset: 'acrylic_holo',
+    dioramaBaseUrl: null,
+    defaultModelUrl: '/models/blueberry.glb',
+    backdropPreset: 'vortex_blue',
+    lighting: {
+      keyIntensity: 1.55,
+      rimIntensity: 2.8,
+      rimColor: '#7ce8ff',
+      fillIntensity: 0.72,
+      envIntensity: 0.85,
+      matteRoughness: 0.62,
+      autoGround: true,
+      yOffset: 0,
+      autoRotate: true,
+      idleFloat: false,
+    },
+    status: 'READY',
+    version: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'scene3d-voxel',
+    templateCode: '3D-VOXEL-003',
+    name: '体素石阶遗迹展台',
+    description: '体素化微缩石阶与断墙环抱构图，逐块弹起入场，适合奇遇探索系手办',
+    dioramaPreset: 'voxel_ruins',
+    dioramaBaseUrl: null,
+    defaultModelUrl: '/models/blueberry.glb',
+    backdropPreset: 'nebula_violet',
+    lighting: {
+      keyIntensity: 1.7,
+      rimIntensity: 2.4,
+      rimColor: '#c084fc',
+      fillIntensity: 0.64,
+      envIntensity: 0.7,
+      matteRoughness: 0.7,
+      autoGround: true,
+      yOffset: 0,
+      autoRotate: true,
+      idleFloat: false,
+    },
+    status: 'READY',
+    version: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
 ];
 
 export const DEFAULT_TAG_LIBRARY: TagLibraryItem[] = [
@@ -367,6 +454,7 @@ function getInitialDb(): DatabaseSchema {
     cards: [DEFAULT_SAMPLE_CARD],
     packs: [DEFAULT_SAMPLE_PACK],
     frames: DEFAULT_FRAMES,
+    scene3dTemplates: DEFAULT_SCENE3D_TEMPLATES,
     assets: [],
     series: DEFAULT_SERIES,
     categories: DEFAULT_CATEGORIES,
@@ -389,17 +477,38 @@ export function loadDatabase(): DatabaseSchema {
       if (!dbCache!.tags || dbCache!.tags.length === 0) {
         dbCache!.tags = [...DEFAULT_TAG_LIBRARY];
       }
+      if (!dbCache!.scene3dTemplates || dbCache!.scene3dTemplates.length === 0) {
+        dbCache!.scene3dTemplates = [...DEFAULT_SCENE3D_TEMPLATES];
+      }
+      // 确保四位核心潮玩 IP 角色已注册
+      const existingCharIds = new Set((dbCache!.characters || []).map((c) => c.id));
+      for (const ch of DEFAULT_CHARACTERS) {
+        if (!existingCharIds.has(ch.id)) {
+          dbCache!.characters = dbCache!.characters || [];
+          dbCache!.characters.unshift(ch);
+        }
+      }
 
-      // 平滑补齐模板的光学与边框色盘字段
+      // 平滑补齐模板的光学、边框色盘与等级 3D 规则字段
       if (dbCache!.frames && Array.isArray(dbCache!.frames)) {
+        const defaultPackId = dbCache!.packs?.[0]?.id || 'pack-sample-001';
+        const defaultScene3dId = dbCache!.scene3dTemplates?.[0]?.id || 'scene3d-desk';
         dbCache!.frames = dbCache!.frames.map((f: any) => {
           const matchDefault = DEFAULT_FRAMES.find((df) => df.id === f.id);
+          const tier = f.rarityTier || matchDefault?.rarityTier || 'common';
+          const defaultNeeds3d =
+            tier === 'rare' || tier === 'epic' || tier === 'legendary' || tier === 'secret';
           return {
             ...matchDefault,
             ...f,
             templateCode: f.templateCode || f.frameCode || matchDefault?.templateCode || 'TPL-CUSTOM',
-            rarityTier: f.rarityTier || matchDefault?.rarityTier || 'common',
+            rarityTier: tier,
             rarityBadge: f.rarityBadge || matchDefault?.rarityBadge || '模组',
+            requires3dModel:
+              typeof f.requires3dModel === 'boolean' ? f.requires3dModel : defaultNeeds3d,
+            defaultPackTemplateId: f.defaultPackTemplateId ?? defaultPackId,
+            defaultScene3dTemplateId:
+              f.defaultScene3dTemplateId ?? (defaultNeeds3d ? defaultScene3dId : null),
             frameMode: f.frameMode || (f.frameAssetId ? 'OVERLAY_FRONT' : 'PROGRAMMATIC'),
             borderCustomColor: f.borderCustomColor || matchDefault?.borderCustomColor || '#67e8f9',
             borderSecondaryColor: f.borderSecondaryColor || matchDefault?.borderSecondaryColor || '#818cf8',

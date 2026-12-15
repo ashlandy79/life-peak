@@ -16,6 +16,7 @@ interface StaticCompositeModalProps {
   isOpen: boolean;
   onClose: () => void;
   bgUrl: string;
+  midgroundUrl?: string;
   subjectUrl: string;
   uiUrl: string;
   structureUrl: string;
@@ -28,6 +29,7 @@ export const StaticCompositeModal: React.FC<StaticCompositeModalProps> = ({
   isOpen,
   onClose,
   bgUrl,
+  midgroundUrl,
   subjectUrl,
   uiUrl,
   structureUrl,
@@ -51,7 +53,8 @@ export const StaticCompositeModal: React.FC<StaticCompositeModalProps> = ({
       structureUrl,
       meta,
       size,
-      0.0
+      0.0,
+      midgroundUrl
     ).then((url) => {
       if (!cancelled) {
         setFlatImageUrl(url);
@@ -62,7 +65,7 @@ export const StaticCompositeModal: React.FC<StaticCompositeModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, bgUrl, subjectUrl, uiUrl, structureUrl, meta, size]);
+  }, [isOpen, bgUrl, midgroundUrl, subjectUrl, uiUrl, structureUrl, meta, size]);
 
   if (!isOpen) return null;
 

@@ -1055,7 +1055,8 @@ export async function renderStaticFlatComposite(
   structureUrl: string,
   meta: LifeSealCardMeta,
   size: [number, number] = [1080, 1440],
-  _frostedBlur = 0.0
+  _frostedBlur = 0.0,
+  midgroundUrl?: string
 ): Promise<string> {
   const [w, h] = size;
   const canvas = document.createElement('canvas');
@@ -1072,8 +1073,9 @@ export async function renderStaticFlatComposite(
       img.src = url;
     });
 
-  const [bgImg, subImg, structImg] = await Promise.all([
+  const [bgImg, midImg, subImg, structImg] = await Promise.all([
     loadImg(bgUrl),
+    midgroundUrl ? loadImg(midgroundUrl) : null,
     loadImg(subjectUrl),
     structureUrl ? loadImg(structureUrl) : null,
   ]);
@@ -1081,6 +1083,11 @@ export async function renderStaticFlatComposite(
   // 1. 绘制背景
   if (bgImg.complete && bgImg.naturalWidth > 0) {
     ctx.drawImage(bgImg, 0, 0, w, h);
+  }
+
+  // 1.5. 绘制中景悬浮层（人物下一层级，如 P3 暖灯书桌热茶）
+  if (midImg && midImg.complete && midImg.naturalWidth > 0) {
+    ctx.drawImage(midImg, 0, 0, w, h);
   }
 
   // 2. 绘制主体画面（解封清晰态，无磨砂压暗）

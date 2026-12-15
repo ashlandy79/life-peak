@@ -101,6 +101,8 @@ export const ArcMoodDial: React.FC<ArcMoodDialProps> = ({
   }, [keyboardEnabled, value]);
 
   const panGesture = Gesture.Pan()
+    .activeOffsetX([-8, 8])
+    .failOffsetY([-18, 18])
     .onBegin(() => {
       startValSV.value = valSV.value;
     })
