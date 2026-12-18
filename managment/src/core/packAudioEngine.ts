@@ -106,17 +106,17 @@ export class PackAudioEngine {
         return b;
       };
 
-      this.hissBuffer = sheet(1, 2, (d) => {
+      this.hissBuffer = sheet(1, 1.0, (d) => {
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       });
 
-      // Hundreds of tiny ticks, each is one fold of foil giving way
-      this.foilBuffer = sheet(1, 2, (d) => {
-        for (let n = 0; n < 900; n++) {
-          const start = Math.floor(Math.random() * (d.length - 400));
+      // Hundreds of tiny ticks, each is one fold of foil giving way (trimmed for <2ms init)
+      this.foilBuffer = sheet(1, 1.0, (d) => {
+        for (let n = 0; n < 420; n++) {
+          const start = Math.floor(Math.random() * (d.length - 220));
           const amp =
             Math.random() ** 3 * (Math.random() < 0.5 ? -1 : 1);
-          const len = 30 + Math.floor(Math.random() * 260);
+          const len = 25 + Math.floor(Math.random() * 160);
           for (let i = 0; i < len; i++) {
             d[start + i] +=
               amp * (Math.random() * 2 - 1) * Math.exp((-i / len) * 5);
@@ -124,8 +124,8 @@ export class PackAudioEngine {
         }
       });
 
-      // Convolver room impulse response
-      room.buffer = sheet(2, 0.8, (d) => {
+      // Convolver room impulse response (compact stereo tail for zero first-touch hitch)
+      room.buffer = sheet(2, 0.42, (d) => {
         let soft = 0;
         for (let i = 0; i < d.length; i++) {
           const k = i / d.length;

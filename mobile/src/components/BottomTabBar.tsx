@@ -8,7 +8,7 @@ import {
   useWindowDimensions as useRNWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Circle } from 'react-native-svg';
+import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -22,7 +22,7 @@ import { BadgeService } from '../services/BadgeService';
 import { DockCoordinationService } from '../services/DockCoordinationService';
 import { ElasticIndicator, type IndicatorLayoutRect } from './motion/ElasticIndicator';
 import { MicroSound } from '../services/MicroSoundService';
-import { SparkleGlyph } from './VideoStyleIcons';
+import { componentSizes } from '../theme/tokens';
 
 interface TabItem {
   key: string;
@@ -31,7 +31,8 @@ interface TabItem {
 }
 
 export const TABS: TabItem[] = [
-  { key: 'home', label: '今日', route: '/' },
+  { key: 'home', label: '首页', route: '/' },
+  { key: 'tasks', label: '任务', route: '/tasks' },
   { key: 'album', label: '卡册', route: '/album' },
   { key: 'profile', label: '我的', route: '/profile' },
 ];
@@ -39,57 +40,58 @@ export const TABS: TabItem[] = [
 interface BottomTabBarProps {
   currentTab: string;
   onSelectTab: (key: string, route: string) => void;
-  onPressPrimaryAction?: () => void;
 }
 
 const DOCK_EASE = Easing.bezier(0.32, 0.88, 0.28, 1);
 
-const FloatingLabeledTabItem: React.FC<{
+const DockTabItem: React.FC<{
   tab: TabItem;
   isActive: boolean;
   isDark: boolean;
   hasBadge: boolean;
+  activeColor: string;
+  inactiveColor: string;
+  badgeBorderColor: string;
   onPress: () => void;
   onLayout?: (e: any) => void;
   renderIcon: (key: string, active: boolean) => React.ReactNode;
-}> = ({ tab, isActive, isDark, hasBadge, onPress, onLayout, renderIcon }) => {
+}> = ({
+  tab,
+  isActive,
+  hasBadge,
+  activeColor,
+  inactiveColor,
+  badgeBorderColor,
+  onPress,
+  onLayout,
+  renderIcon,
+}) => {
   const scale = useSharedValue(1);
 
   const animWrap = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
-  const handlePressIn = () => {
-    scale.value = withTiming(0.94, { duration: 85 });
-  };
-
-  const handlePressOut = () => {
-    scale.value = withSpring(1, { damping: 14, stiffness: 260 });
-  };
-
-  const activeLabelColor = isDark ? '#F4F6FA' : '#0D1017';
-  const inactiveLabelColor = isDark
-    ? 'rgba(244, 246, 250, 0.62)'
-    : 'rgba(13, 16, 23, 0.54)';
-
   return (
     <Animated.View onLayout={onLayout} style={[styles.tabFlex, animWrap]}>
       <TouchableOpacity
-        activeOpacity={0.88}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
+        activeOpacity={0.85}
+        onPressIn={() => {
+          scale.value = withTiming(0.94, { duration: 85 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, { damping: 15, stiffness: 260 });
+        }}
         onPress={onPress}
         style={styles.tabTouch}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isActive }}
+        accessibilityLabel={tab.label}
       >
         <View style={styles.iconHolder}>
           {renderIcon(tab.key, isActive)}
           {hasBadge && (
-            <View
-              style={[
-                styles.albumBadge,
-                { borderColor: isDark ? '#14161F' : '#FFFFFF' },
-              ]}
-            >
+            <View style={[styles.albumBadge, { borderColor: badgeBorderColor }]}>
               <Text style={styles.albumBadgeText}>1</Text>
             </View>
           )}
@@ -99,8 +101,8 @@ const FloatingLabeledTabItem: React.FC<{
           style={[
             styles.tabLabel,
             {
-              color: isActive ? activeLabelColor : inactiveLabelColor,
-              fontWeight: isActive ? '800' : '600',
+              color: isActive ? activeColor : inactiveColor,
+              fontWeight: isActive ? '700' : '500',
             },
           ]}
           numberOfLines={1}
@@ -113,15 +115,13 @@ const FloatingLabeledTabItem: React.FC<{
 };
 
 /**
- * 源自参考视频 05 (Dock with Action) + 03 (不压暗面板升起时底栏平滑退让)：
- * - 左侧悬浮毛玻璃胶囊放置三个带图标+文字的清晰标签（今日 / 卡册 / 我的），弹性滑块丝滑跟随
- * - 右端留出间距独立放置一枚主色圆形按钮，无论当前在哪页，轻触即回首页顶并展开今日手账/抽包面板
- * - 当任意 ScrimlessSheet 弹出时，整条底栏顺滑退让下沉，面板收回后自然归位
+ * LIFE PACK V1.0 四 Tab 悬浮底栏（首页 / 任务 / 卡册 / 我的）：
+ * - 严格遵守 >= 44pt 触控热区、清晰纸张边界与低饱和选中反馈
+ * - 当不压暗面板（ScrimlessSheet）升起时平滑向下退让
  */
 export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   currentTab,
   onSelectTab,
-  onPressPrimaryAction,
 }) => {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useRNWindowDimensions();
@@ -134,7 +134,6 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 
   const dockTranslateY = useSharedValue(dockHidden ? 115 : 0);
   const dockOpacity = useSharedValue(dockHidden ? 0 : 1);
-  const fabScale = useSharedValue(1);
 
   useEffect(() => {
     const unsubBadge = BadgeService.subscribe(() => {
@@ -151,21 +150,17 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 
   useEffect(() => {
     dockTranslateY.value = withTiming(dockHidden ? 115 : 0, {
-      duration: dockHidden ? 380 : 480,
+      duration: dockHidden ? 360 : 460,
       easing: DOCK_EASE,
     });
     dockOpacity.value = withTiming(dockHidden ? 0 : 1, {
-      duration: dockHidden ? 240 : 380,
+      duration: dockHidden ? 220 : 360,
     });
   }, [dockHidden]);
 
   const dockAnimStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: dockTranslateY.value }],
     opacity: dockOpacity.value,
-  }));
-
-  const fabAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: fabScale.value }],
   }));
 
   const handlePressTab = (key: string, route: string) => {
@@ -180,39 +175,52 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
         BadgeService.setAlbumBadge(false);
       }, 50);
     }
-    if (typeof onSelectTab === 'function') {
-      try {
-        onSelectTab(key, route);
-      } catch (err) {
-        console.warn('[BottomTabBar] onSelectTab error:', err);
-      }
-    }
+    onSelectTab(key, route);
   };
 
   const renderIcon = (key: string, active: boolean) => {
-    const activeIconColor = isDark ? '#F4F6FA' : '#0D1017';
-    const inactiveIconColor = isDark
-      ? 'rgba(244, 246, 250, 0.58)'
-      : 'rgba(13, 16, 23, 0.48)';
-    const iconColor = active ? activeIconColor : inactiveIconColor;
-    const strokeWidth = active ? '2.15' : '1.75';
+    const iconColor = active ? colors.textPrimary : colors.textSecondary;
+    const strokeWidth = active ? '2.1' : '1.7';
 
     switch (key) {
       case 'home':
         return (
-          <Svg width={18} height={18} viewBox="0 0 24 24">
+          <Svg width={19} height={19} viewBox="0 0 24 24">
             <Path
               d="M12 3.2 L3 11.2 H6 V20 C6 20.6 6.4 21 7 21 H10.4 V15.4 H13.6 V21 H17 C17.6 21 18 20.6 18 20 V11.2 H21 Z"
-              fill={active ? (isDark ? 'rgba(255,255,255,0.14)' : 'rgba(13,16,23,0.10)') : 'none'}
+              fill={active ? (isDark ? 'rgba(242,239,233,0.14)' : 'rgba(31,27,24,0.09)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
               strokeLinejoin="round"
             />
           </Svg>
         );
+      case 'tasks':
+        return (
+          <Svg width={19} height={19} viewBox="0 0 24 24">
+            <Rect
+              x="4.5"
+              y="4"
+              width="15"
+              height="16.5"
+              rx="3"
+              fill={active ? (isDark ? 'rgba(242,239,233,0.12)' : 'rgba(31,27,24,0.07)') : 'none'}
+              stroke={iconColor}
+              strokeWidth={strokeWidth}
+            />
+            <Path
+              d="M8.5 10.2 L10.6 12.3 L15.5 7.8 M8.5 16 H14.5"
+              fill="none"
+              stroke={iconColor}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </Svg>
+        );
       case 'album':
         return (
-          <Svg width={18} height={18} viewBox="0 0 24 24">
+          <Svg width={19} height={19} viewBox="0 0 24 24">
             <Path
               d="M6.5 3 H19.5 V21 H6.5 C5.1 21 4 19.9 4 18.5 V5.5 C4 4.1 5.1 3 6.5 3 Z"
               fill="none"
@@ -224,14 +232,14 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               d="M11 6 V11 L13.2 9.4 L15.4 11 V6"
               fill={active ? iconColor : 'none'}
               stroke={iconColor}
-              strokeWidth="1.65"
+              strokeWidth="1.6"
               strokeLinejoin="round"
             />
           </Svg>
         );
       case 'profile':
         return (
-          <Svg width={18} height={18} viewBox="0 0 24 24">
+          <Svg width={19} height={19} viewBox="0 0 24 24">
             <Circle
               cx="12"
               cy="8.2"
@@ -258,124 +266,82 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
     <Animated.View
       style={[
         styles.floatingOuter,
-        { bottom: Math.max(insets.bottom, 12) + 4 },
+        { bottom: Math.max(insets.bottom, 10) + 4 },
         dockAnimStyle,
       ]}
       pointerEvents={dockHidden ? 'none' : 'box-none'}
     >
-      <View style={[styles.dockRow, isDesktop && { maxWidth: 486, width: 486 }]}>
-        {/* 左端：三格带文字标签的悬浮毛玻璃胶囊 */}
-        <View
-          style={[
-            styles.dockCapsule,
-            {
-              backgroundColor: isDark
-                ? 'rgba(20, 22, 31, 0.88)'
-                : 'rgba(255, 255, 255, 0.92)',
-              borderColor: isDark
-                ? 'rgba(255, 255, 255, 0.14)'
-                : 'rgba(13, 16, 23, 0.09)',
-            },
-            Platform.OS === 'web'
-              ? ({
-                  className: isDark
-                    ? 'floating-dock-glass-dark'
-                    : 'floating-dock-glass-light',
-                } as any)
-              : null,
-          ]}
-        >
-          <ElasticIndicator
-            layout={tabLayouts[currentTab] || null}
-            backgroundColor={
-              isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(13, 16, 23, 0.08)'
-            }
-            borderColor={
-              isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(13, 16, 23, 0.08)'
-            }
-            borderRadius={23}
-            iridescent
-          />
-          {TABS.map((tab) => (
-            <FloatingLabeledTabItem
-              key={tab.key}
-              tab={tab}
-              isActive={currentTab === tab.key}
-              isDark={isDark}
-              hasBadge={tab.key === 'album' && hasAlbumBadge}
-              onPress={() => handlePressTab(tab.key, tab.route)}
-              onLayout={(e) => {
-                const rect = e.nativeEvent.layout;
-                setTabLayouts((prev) => {
-                  const cur = prev[tab.key];
-                  if (
-                    cur &&
-                    Math.abs(cur.x - rect.x) < 0.5 &&
-                    Math.abs(cur.width - rect.width) < 0.5 &&
-                    Math.abs(cur.y - rect.y) < 0.5
-                  ) {
-                    return prev;
-                  }
-                  return { ...prev, [tab.key]: rect };
-                });
-              }}
-              renderIcon={renderIcon}
-            />
-          ))}
-        </View>
+      <View
+        style={[
+          styles.dockCapsule,
+          isDesktop && { maxWidth: 460 },
+          {
+            backgroundColor: colors.surfaceOpaque,
+            borderColor: colors.border,
+          },
+          Platform.OS === 'web'
+            ? ({
+                className: isDark
+                  ? 'floating-dock-glass-dark'
+                  : 'floating-dock-glass-light',
+              } as any)
+            : null,
+        ]}
+      >
+        <ElasticIndicator
+          layout={tabLayouts[currentTab] || null}
+          backgroundColor={
+            isDark ? 'rgba(242, 239, 233, 0.11)' : 'rgba(31, 27, 24, 0.07)'
+          }
+          borderColor={
+            isDark ? 'rgba(242, 239, 233, 0.12)' : 'rgba(31, 27, 24, 0.08)'
+          }
+          borderRadius={22}
+          iridescent={false}
+        />
 
-        {/* 右端：独立圆形主按钮（大拇指舒适区，跨页一键回首页顶并展开今日手账/拆包面板） */}
-        {onPressPrimaryAction && (
-          <Animated.View style={fabAnimStyle}>
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPressIn={() => {
-                fabScale.value = withTiming(0.91, { duration: 90 });
-              }}
-              onPressOut={() => {
-                fabScale.value = withSpring(1, { damping: 12, stiffness: 260 });
-              }}
-              onPress={() => {
-                MicroSound.tick();
-                if (Platform.OS !== 'web') {
-                  try {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  } catch {}
+        {TABS.map((tab) => (
+          <DockTabItem
+            key={tab.key}
+            tab={tab}
+            isActive={currentTab === tab.key}
+            isDark={isDark}
+            hasBadge={tab.key === 'album' && hasAlbumBadge}
+            activeColor={colors.textPrimary}
+            inactiveColor={colors.textSecondary}
+            badgeBorderColor={colors.surface}
+            onPress={() => handlePressTab(tab.key, tab.route)}
+            onLayout={(e) => {
+              const rect = e.nativeEvent.layout;
+              setTabLayouts((prev) => {
+                const cur = prev[tab.key];
+                if (
+                  cur &&
+                  Math.abs(cur.x - rect.x) < 0.5 &&
+                  Math.abs(cur.width - rect.width) < 0.5 &&
+                  Math.abs(cur.y - rect.y) < 0.5
+                ) {
+                  return prev;
                 }
-                onPressPrimaryAction();
-              }}
-              style={[
-                styles.primaryCircleFab,
-                {
-                  backgroundColor: isDark ? colors.holoBlue : '#141B2D',
-                  borderColor: isDark
-                    ? 'rgba(255, 255, 255, 0.35)'
-                    : 'rgba(255, 255, 255, 0.22)',
-                  shadowColor: isDark ? colors.holoBlue : '#141B2D',
-                },
-              ]}
-              accessibilityLabel="回今日顶部并打开氛围手账与抽包面板"
-            >
-              <SparkleGlyph
-                size={21}
-                color={isDark ? '#08090D' : '#FFFFFF'}
-              />
-            </TouchableOpacity>
-          </Animated.View>
-        )}
+                return { ...prev, [tab.key]: rect };
+              });
+            }}
+            renderIcon={renderIcon}
+          />
+        ))}
       </View>
 
       {Platform.OS === 'web' && (
         <style>{`
           .floating-dock-glass-dark {
-            backdrop-filter: blur(24px) saturate(180%);
-            -webkit-backdrop-filter: blur(24px) saturate(180%);
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+            backdrop-filter: blur(20px) saturate(140%);
+            -webkit-backdrop-filter: blur(20px) saturate(140%);
+            box-shadow: 0 10px 28px rgba(8, 10, 18, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
           }
           .floating-dock-glass-light {
-            backdrop-filter: blur(24px) saturate(160%);
-            -webkit-backdrop-filter: blur(24px) saturate(160%);
-            box-shadow: 0 12px 30px rgba(13, 16, 23, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+            backdrop-filter: blur(20px) saturate(130%);
+            -webkit-backdrop-filter: blur(20px) saturate(130%);
+            box-shadow: 0 10px 26px rgba(31, 27, 24, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
           }
         `}</style>
       )}
@@ -391,40 +357,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 60,
   },
-  dockRow: {
-    width: '92%',
-    maxWidth: 388,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
   dockCapsule: {
-    flex: 1,
-    height: 58,
-    borderRadius: 29,
+    width: '92%',
+    maxWidth: 404,
+    height: componentSizes.tabBarHeight,
+    borderRadius: 31,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
-    gap: 4,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.30,
-    shadowRadius: 22,
-    elevation: 16,
+    gap: 2,
+    shadowColor: '#1F1B18',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    elevation: 10,
   },
   tabFlex: {
     flex: 1,
   },
   tabTouch: {
-    height: 46,
-    borderRadius: 23,
-    flexDirection: 'row',
+    minHeight: 48,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
+    gap: 3,
+    paddingHorizontal: 4,
   },
   iconHolder: {
     position: 'relative',
@@ -432,26 +390,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabLabel: {
-    fontSize: 13,
-    letterSpacing: 0.3,
-  },
-  primaryCircleFab: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.34,
-    shadowRadius: 18,
-    elevation: 16,
+    fontSize: 11,
+    letterSpacing: 0.2,
   },
   albumBadge: {
     position: 'absolute',
-    top: -5,
-    right: -6,
-    backgroundColor: '#7CE8FF',
+    top: -4,
+    right: -7,
+    backgroundColor: '#5C9BB5',
     minWidth: 15,
     height: 15,
     borderRadius: 7.5,
@@ -461,8 +407,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   albumBadgeText: {
-    color: '#08090D',
+    color: '#FFFFFF',
     fontSize: 8.5,
-    fontWeight: '900',
+    fontWeight: '800',
   },
 });

@@ -47,8 +47,8 @@
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.76);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
@@ -129,6 +129,7 @@
 .scene {
   position: absolute;
   inset: 0;
+  z-index: 6;
   transform-style: preserve-3d;
   pointer-events: none;
 }
@@ -193,7 +194,7 @@
   transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
 }
 
-.skin::before, .skin::after {
+.pack > .skin::before, .pack > .skin::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -201,7 +202,7 @@
   pointer-events: none;
 }
 
-.skin::before {
+.pack > .skin::before {
   background:
     linear-gradient(90deg, transparent 2.4%, rgba(255, 255, 255, 0.7) 3%, rgba(255, 255, 255, 0.28) 5%, transparent 9%),
     var(--rainbow);
@@ -211,10 +212,15 @@
   mix-blend-mode: color-dodge;
 }
 
-.skin::after {
+.pack > .skin::after {
   background: var(--shine, none) 0 0/100% 100%;
   opacity: var(--gt, 0.85);
   mask: linear-gradient(90deg, rgba(0, 0, 0, 0.45), #000 40% 60%, rgba(0, 0, 0, 0.45)) calc(var(--gm, 50) * 1%) 0/250% 100%;
+}
+
+.ply .skin::before,
+.ply .skin::after {
+  display: none !important;
 }
 
 .rim {
@@ -453,14 +459,19 @@
   inset: 0;
   transform-style: preserve-3d;
   transform-origin: 0 0;
+  will-change: transform;
 }
 
 .ply .front {
   transform: translateZ(.4px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .skin.foil {
   transform: rotateY(180deg) translateZ(.4px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   background: linear-gradient(97deg, #e3e8f2, #fff 12%, #cfd7e6 26%, #fff 44%, #dbe1ee 58%, #fff 76%, #d3dbe9);
 }
 
@@ -476,12 +487,11 @@
   opacity: 0;
 }
 
-/* 锯齿截面撕裂边缘银白合金厚度 */
+/* 锯齿截面撕裂边缘银白合金厚度（移除高耗能 drop-shadow 防止每帧重绘卡顿） */
 .lips {
   position: absolute;
   inset: 0;
   z-index: 2;
-  filter: drop-shadow(0 1.5px 1.2px rgba(0, 0, 0, 0.5));
 }
 
 .lip {
@@ -521,14 +531,24 @@
   scale: .95 1.07;
 }
 
-/* 碎屑纸花粒子画布 */
+/* 后景体积光束 Canvas（取代高耗能 3D SVG mask） */
+.fx-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* 碎屑纸花与飘逸彩带粒子画布 */
 .fx {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 10;
+  z-index: 16;
 }
 
 /* 撕开后呈现的唯一单张卡片容器（宽度放大至与卡包一致并移除内边距与高耗能 filter） */
@@ -650,13 +670,13 @@
   display: none;
 }
 
-/* 保留会呼吸的镭射与扫光，但压低强度，让印刷图案成为主角（同时作用于本体与撕条） */
-.pack-stage-root.holo-silver .pack .skin::before {
+/* 保留会呼吸的镭射与扫光，但仅作用于本体外皮，避免 8 片卷折薄片重复光栅化 */
+.pack-stage-root.holo-silver .pack > .skin::before {
   opacity: 0.2;
   mix-blend-mode: screen;
 }
 
-.pack-stage-root.holo-silver .pack .skin::after {
+.pack-stage-root.holo-silver .pack > .skin::after {
   opacity: 0.3;
 }
 
@@ -777,11 +797,11 @@
   --ph: calc(var(--pw) / var(--pack-aspect, 0.6115));
 }
 
-.pack-stage-root.holo-silver .pack .skin::before {
+.pack-stage-root.holo-silver .pack > .skin::before {
   opacity: var(--holo-opacity, 0.22);
 }
 
-.pack-stage-root.holo-silver .pack .skin::after {
+.pack-stage-root.holo-silver .pack > .skin::after {
   opacity: var(--spec-opacity, 0.3);
 }
 

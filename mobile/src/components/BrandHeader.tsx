@@ -10,16 +10,18 @@ import { MagneticPress } from './motion/MagneticPress';
 interface BrandHeaderProps {
   dateText?: string;
   onPressNotification?: () => void;
+  onPressMoodTrigger?: () => void;
   hasUnreadNotifications?: boolean;
 }
 
 export const BrandHeader: React.FC<BrandHeaderProps> = ({
-  dateText = '10月27日 星期二',
+  dateText = '12月17日 星期四',
   onPressNotification,
+  onPressMoodTrigger,
   hasUnreadNotifications = true,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, isDark, toggleTheme, themeMode } = useTheme();
+  const { colors, isDark, toggleTheme, resolvedMode } = useTheme();
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 14) }]}>
@@ -48,18 +50,37 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
         </Text>
       </View>
 
-      {/* 右侧：展柜灯光模式切换 + 通知涂鸦图标 */}
+      {/* 右侧：轻心情罗盘入口 + 主题模式切换 + 通知入口 */}
       <View style={styles.rightGroup}>
+        {onPressMoodTrigger && (
+          <TouchableOpacity
+            style={[
+              styles.themePillBtn,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+            onPress={onPressMoodTrigger}
+            activeOpacity={0.75}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+          >
+            <Text style={[styles.themePillLabel, { color: colors.textPrimary }]}>
+              心情
+            </Text>
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity
           style={[
             styles.themePillBtn,
             {
-              backgroundColor: isDark ? 'rgba(17, 19, 27, 0.84)' : 'rgba(255, 255, 255, 0.90)',
+              backgroundColor: colors.surface,
               borderColor: colors.border,
             },
           ]}
           onPress={toggleTheme}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
           hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
         >
           <View
@@ -69,7 +90,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
             ]}
           />
           <Text style={[styles.themePillLabel, { color: colors.textPrimary }]}>
-            {themeMode === 'day' ? '画廊' : '暗展柜'}
+            {resolvedMode === 'day' ? '浅色' : '暗色'}
           </Text>
         </TouchableOpacity>
 
@@ -78,7 +99,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
             style={[
               styles.catWrapper,
               {
-                backgroundColor: isDark ? 'rgba(17, 19, 27, 0.84)' : 'rgba(255, 255, 255, 0.90)',
+                backgroundColor: colors.surface,
                 borderColor: colors.border,
               },
             ]}
@@ -87,7 +108,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
           >
             <DoodleCat size={20} color={colors.textPrimary} />
             {hasUnreadNotifications && (
-              <View style={[styles.catBadgeDot, { borderColor: colors.bg }]} />
+              <View style={[styles.catBadgeDot, { borderColor: colors.bg, backgroundColor: colors.accent }]} />
             )}
           </TouchableOpacity>
         </MagneticPress>

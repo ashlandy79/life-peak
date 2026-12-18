@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
-import { colors } from '../../../theme/colors';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -111,7 +110,6 @@ export default function TaskCompleteScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.paper,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 24,
@@ -124,61 +122,50 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: colors.moss,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
-    shadowColor: colors.moss,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.28,
     shadowRadius: 14,
     elevation: 6,
   },
   congratsTitle: {
     fontSize: 24,
     fontWeight: '800',
-    color: colors.ink,
     letterSpacing: 0.5,
   },
   congratsSubtitle: {
     fontSize: 15,
-    color: colors.inkMuted,
     marginTop: 6,
   },
   rewardPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFF9E6',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#EFE2C1',
     marginTop: 18,
   },
   rewardText: {
     fontSize: 13,
     fontWeight: '700',
-    color: colors.bronze,
   },
   noteCard: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 20,
     borderWidth: 1.2,
-    borderColor: '#ECE5D8',
     width: '100%',
   },
   noteTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.ink,
     marginBottom: 8,
   },
   noteBody: {
     fontSize: 13,
-    color: colors.inkMuted,
     lineHeight: 20,
   },
   actionGroup: {
@@ -186,34 +173,29 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   recordButton: {
-    backgroundColor: colors.moss,
     paddingVertical: 15,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.moss,
+    shadowColor: '#1F1B18',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 3,
   },
   recordButtonText: {
-    color: '#FAF7F2',
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: 1,
   },
   skipButton: {
-    backgroundColor: '#FFFFFF',
     paddingVertical: 15,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.2,
-    borderColor: '#E2DAD0',
   },
   skipButtonText: {
-    color: colors.ink,
     fontSize: 15,
     fontWeight: '700',
   },

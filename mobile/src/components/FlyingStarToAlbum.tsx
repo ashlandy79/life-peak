@@ -11,6 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { DoodleSparkle, DoodleStar } from './DoodleDeco';
+import { useMotionAndRender } from '../hooks/useMotionAndRender';
 
 interface FlyingStarToAlbumProps {
   onComplete: () => void;
@@ -20,6 +21,8 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export const FlyingStarToAlbum: React.FC<FlyingStarToAlbumProps> = ({ onComplete }) => {
   const insets = useSafeAreaInsets();
+  const { reduceMotion, renderConfig } = useMotionAndRender();
+  const skipFlight = reduceMotion || !renderConfig.enableFlyingStar;
 
   // Starting position (Center card position on home screen)
   const startX = SCREEN_WIDTH * 0.5;
@@ -57,6 +60,11 @@ export const FlyingStarToAlbum: React.FC<FlyingStarToAlbumProps> = ({ onComplete
   };
 
   useEffect(() => {
+    if (skipFlight) {
+      const t = setTimeout(handleFinish, 30);
+      return () => clearTimeout(t);
+    }
+
     // 1. Star spawns at screen center with rapid fade-in and bloom
     starOpacity.value = withTiming(1, { duration: 180 });
     starRotate.value = withTiming(360, { duration: 850, easing: Easing.linear });
@@ -82,7 +90,9 @@ export const FlyingStarToAlbum: React.FC<FlyingStarToAlbumProps> = ({ onComplete
 
     // Scale shrinks from 1.4 down to 0.35 as it nears the tab bar
     starScale.value = withTiming(0.35, { duration: 850, easing: Easing.in(Easing.cubic) });
-  }, []);
+  }, [skipFlight]);
+
+  if (skipFlight) return null;
 
   const animatedStarStyle = useAnimatedStyle(() => {
     // Parabolic Bezier Curve:

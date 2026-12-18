@@ -10,7 +10,7 @@ import {
 import { DESTINY_DRAFT_PACK_ID } from '../data/mockPacks';
 import { INITIAL_USER_INSTANCES, MOCK_CARDS } from '../data/mockCards';
 import type { CardDefinition, UserCardInstance } from '../types/card';
-import { getCardDimensionScores, resolveCardIpIds } from '../utils/cardDimensions';
+import { cardMatchesIpFilter, getCardDimensionScores } from '../utils/cardDimensions';
 import { PackRepository } from './PackRepository';
 
 const ACHIEVEMENT_STORAGE_KEY = 'lifepack_achievement_state_v1';
@@ -165,7 +165,7 @@ class AchievementServiceImpl {
       } else if (def.conditionType === 'ip_collection' && def.targetIpId) {
         current = Array.from(collectedCardIdSet).filter((cid) => {
           const card = cardById.get(cid);
-          return card ? resolveCardIpIds(card).includes(def.targetIpId!) : false;
+          return card ? cardMatchesIpFilter(card, def.targetIpId!) : false;
         }).length;
       }
 

@@ -1,0 +1,2885 @@
+{
+  "schemaVersion": "1.0.0",
+  "catalogId": "lifepack-v1-featured-50",
+  "generatedAt": "2026-12-17T08:53:05.912237+00:00",
+  "totalCards": 50,
+  "realLayeredArtCount": 6,
+  "realLayeredCardCodes": [
+    "LP-0238",
+    "LP-0108",
+    "LP-0119",
+    "LP-0109",
+    "LP-0112",
+    "LP-0240"
+  ],
+  "cards": [
+    {
+      "cardId": "card-lp-0141",
+      "cardCode": "LP-0141",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0141/lp-0141__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0141/lp-0141__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0141/lp-0141__source.png",
+        "thumbnail": "public/cards/lp-0141/lp-0141__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "全职研究员",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "给自己放半小时假，全职研究一件「无用但让你好奇」的事，不要求任何产出。",
+        "quote": "我将全职在家，研究快乐。",
+        "estimatedMinutes": 30,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "无特定安全风险；避免过度沉迷熬夜。",
+        "alternatives": [
+          "时间紧张时可缩短为 10 分钟；或在手机上查一个冷知识词条。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0177",
+      "cardCode": "LP-0177",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0177/lp-0177__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0177/lp-0177__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0177/lp-0177__source.png",
+        "thumbnail": "public/cards/lp-0177/lp-0177__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "减活购物车",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "打开购物车或待办清单，删掉一件只会增加你心理或工作负担的东西。",
+        "quote": "别买会增加工作量的东西，钱包先谢谢你。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不引导任何消费行为；仅做减负整理。",
+        "alternatives": [
+          "若不使用网购 App，可删掉手机里 5 张无用截图或一个长期不看的收藏夹。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0178",
+      "cardCode": "LP-0178",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0178/lp-0178__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0178/lp-0178__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0178/lp-0178__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0178/lp-0178__source.png",
+        "thumbnail": "public/cards/lp-0178/lp-0178__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "AI十分钟",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "挑一件拖了三天的小事，试着用 AI 或小工具在十分钟内推进第一步。",
+        "quote": "三天活十分钟干完，剩下的时间归你。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "禁止向任何外部 AI 工具上传身份证、银行卡、密码或敏感工作机密数据。",
+        "alternatives": [
+          "AI 非必需：可改用纸笔拆成 3 个超小步骤，手动完成第一步（5 分钟即可）。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0209",
+      "cardCode": "LP-0209",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0209/lp-0209__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0209/lp-0209__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0209/lp-0209__source.png",
+        "thumbnail": "public/cards/lp-0209/lp-0209__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "直白三分钟",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "在安全、善意的日常场景里，坦诚直白地表达一次自己的真实想法，不绕弯子。",
+        "quote": "我只是说话直白，别多想。",
+        "estimatedMinutes": 3,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不鼓励冒犯或伤害他人；仅限于安全、互相尊重的日常沟通场景。",
+        "alternatives": [
+          "若当下不便与人沟通，可在备忘录里直白写下自己最想说的一句话，不必发送。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0237",
+      "cardCode": "LP-0237",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0237/lp-0237__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0237/lp-0237__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0237/lp-0237__source.png",
+        "thumbnail": "public/cards/lp-0237/lp-0237__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "英年早呆",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "写下今天想做的三件小事，做完一件就痛快划掉一件。",
+        "quote": "以前叫记忆力差，现在叫英年早呆。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "避免用油性笔或刺激性墨水直接写在皮肤上，以防皮肤过敏。",
+        "alternatives": [
+          "优先写在便利贴、手账本或手机锁屏备忘录上，写一件也可以。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0238",
+      "cardCode": "LP-0238",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "2d-layered",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0238/lp-0238__background.jpg",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0238/lp-0238__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0238/lp-0238__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0238/lp-0238__source.jpg",
+        "thumbnail": "public/cards/lp-0238/lp-0238__source.jpg"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "带薪养生局",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": true
+      },
+      "content": {
+        "taskText": "在桌边做三分钟温和拉伸，再给自己泡一杯温热饮品歇一口气。",
+        "quote": "以前叫摸鱼，现在叫带薪养生。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "拉伸动作轻柔不勉强；注意热水温度防烫伤；本任务仅为日常放松，不承诺医疗或健康疗效。",
+        "alternatives": [
+          "手边无茶叶时，接一杯温水站起来眺望窗外 2 分钟即可。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0244",
+      "cardCode": "LP-0244",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0244/lp-0244__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0244/lp-0244__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0244/lp-0244__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0244/lp-0244__source.png",
+        "thumbnail": "public/cards/lp-0244/lp-0244__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "公交盲盒线",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "travel",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "白天挑一趟没坐过的熟悉城区公交线，坐到合适站点下车随便逛一逛。",
+        "quote": "终点站，也是新起点。",
+        "estimatedMinutes": 45,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "low",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "仅限白天与熟悉、安全的公共城区；提前规划返程路线与交通预算，不强行前往偏僻陌生终点站。",
+        "alternatives": [
+          "天气不佳或不想乘车时，可改为打开地图街景「云漫游」一条陌生街道 10 分钟（零消费）。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0285",
+      "cardCode": "LP-0285",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0285/lp-0285__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0285/lp-0285__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0285/lp-0285__source.png",
+        "thumbnail": "public/cards/lp-0285/lp-0285__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "零头发角落",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "花十分钟认真整理家里的一个小角落（如床头柜或书桌一角），让它清爽顺眼。",
+        "quote": "李维嘉家没有一根头发，你家也可以。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "去掉完美主义标准，不强求一尘不染；整理高处物品时注意站稳防跌落。",
+        "alternatives": [
+          "精力不足时，只需把桌面上最碍眼的 3 样东西归位即可。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0345",
+      "cardCode": "LP-0345",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0345/lp-0345__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0345/lp-0345__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0345/lp-0345__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0345/lp-0345__source.png",
+        "thumbnail": "public/cards/lp-0345/lp-0345__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "肌肉养老金",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "做十分钟力所能及的力量练习或舒展活动，给身体存一点活力。",
+        "quote": "存肌肉就是存未来，养老金先存上。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "high",
+        "safetyNotes": "量力而行、做好热身；关节疼痛、经期不适或身体欠佳时切勿勉强高强度训练。",
+        "alternatives": [
+          "低强度替代：改为 5 分钟靠墙站立、肩颈舒展或原地轻慢散步。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0417",
+      "cardCode": "LP-0417",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0417/lp-0417__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0417/lp-0417__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0417/lp-0417__source.png",
+        "thumbnail": "public/cards/lp-0417/lp-0417__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "水晶断舍离",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "lanmei",
+        "characterName": "蓝莓",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "找出一件囤了很久却一直用不上的物品，整理归置、转赠或给家里腾出一点空间。",
+        "quote": "囤了300件水晶的人，你囤的该放手了。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不要求丢弃具有纪念意义的物品，也无需急于扔掉。",
+        "alternatives": [
+          "可以先放进「待观察收纳盒」或顺手整理手机里 10 条过期待办。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0108",
+      "cardCode": "LP-0108",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "2d-layered",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0108/lp-0108__background.jpg",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0108/lp-0108__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0108/lp-0108__source.jpg",
+        "thumbnail": "public/cards/lp-0108/lp-0108__source.jpg"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "转角听云的",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": true
+      },
+      "content": {
+        "taskText": "散步走到路口时，停在安全人行道上抬头看云十秒，再随心决定往哪边走。",
+        "quote": "云往哪边飘，你往哪边走。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "严禁边过马路边抬头看天，务必停稳在安全人行道后再抬头观察。",
+        "alternatives": [
+          "不便出门或无云天气时，站在窗边观察天空颜色变化 30 秒即可。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0119",
+      "cardCode": "LP-0119",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "2d-layered",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0119/lp-0119__background.jpg",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0119/lp-0119__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0119/lp-0119__source.jpg",
+        "thumbnail": "public/cards/lp-0119/lp-0119__source.jpg"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "厉害自证局",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "emotion",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": true
+      },
+      "content": {
+        "taskText": "写下今天你做成的一件小事（再小也算），默念或轻声念给自己听。",
+        "quote": "不，我见识到我自己的厉害了。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "公共场所无需大声朗读，避免造成社交压力。",
+        "alternatives": [
+          "改成心里默念一遍，或在卡片背面留下一句肯定自己的短句。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0166",
+      "cardCode": "LP-0166",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0166/lp-0166__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0166/lp-0166__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0166/lp-0166__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0166/lp-0166__source.png",
+        "thumbnail": "public/cards/lp-0166/lp-0166__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "童年老物件",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "翻出一件童年或旧时光的老物件，静静看看它，也可以给它拍一张现在的照片。",
+        "quote": "最后一批纯模拟童年。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "尊重私人记忆，完全不强制公开分享或上传照片。",
+        "alternatives": [
+          "老物件不在身边时，翻一张旧相册或写下记忆里最清晰的一件童年物品名字。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0187",
+      "cardCode": "LP-0187",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0187/lp-0187__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0187/lp-0187__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0187/lp-0187__source.png",
+        "thumbnail": "public/cards/lp-0187/lp-0187__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "陨星夜",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "晚上找一处安全明亮的窗边或阳台，抬头看一会儿夜空或星星。",
+        "quote": "石家庄都掉陨石了，抬头看看不亏。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "夜间不独自前往偏僻暗处；不承诺一定看到流星，享受片刻抬头本身即可。",
+        "alternatives": [
+          "阴天或灯光较亮看不见星星时，在室内窗边看看城市远处的万家灯火 3 分钟。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0197",
+      "cardCode": "LP-0197",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0197/lp-0197__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0197/lp-0197__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0197/lp-0197__source.png",
+        "thumbnail": "public/cards/lp-0197/lp-0197__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "楼道小画家",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "随手画一张轻松的小涂鸦，贴在自家门内、书桌前或手账本里当作秘密彩蛋。",
+        "quote": "7.3万刷漆太贵，一张画先顶着。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "若张贴在公共楼道或社区墙面必须事先获得物业/邻居许可，且仅使用无痕可移除便签，严禁破坏公物。",
+        "alternatives": [
+          "完全在自家冰箱门、书桌墙面或本子里画一枚火柴人小画即可。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0201",
+      "cardCode": "LP-0201",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0201/lp-0201__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0201/lp-0201__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0201/lp-0201__source.png",
+        "thumbnail": "public/cards/lp-0201/lp-0201__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "干发帽放空",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "洗完头戴上干发帽或披着柔软毛巾，闭上眼睛什么都不想地放空五分钟。",
+        "quote": "终于有人说说干发帽了。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "仅为日常放松体验，不宣称任何改善睡眠或健康疗效；注意保暖防着凉。",
+        "alternatives": [
+          "今天不洗头时，改为用温热毛巾敷脸或闭眼静坐听一首歌的时间。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0236",
+      "cardCode": "LP-0236",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0236/lp-0236__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0236/lp-0236__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0236/lp-0236__source.png",
+        "thumbnail": "public/cards/lp-0236/lp-0236__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "内耗回收站",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "emotion",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "把今天让你有点内耗的念头写在废纸上，轻轻撕掉丢进垃圾桶，把思绪留在睡前之外。",
+        "quote": "以前叫生闷气，现在叫情绪内耗。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "本任务非专业心理治疗；若书写引起明显情绪不适，请立即停止并切换为轻松活动或寻求专业帮助。",
+        "alternatives": [
+          "无纸笔时，在手机备忘录打完一行字再全选删除，或直接选择「换一个」轻松卡片。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0327",
+      "cardCode": "LP-0327",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0327/lp-0327__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0327/lp-0327__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0327/lp-0327__source.png",
+        "thumbnail": "public/cards/lp-0327/lp-0327__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "奥德赛漫游",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "白天出门不设固定目的地，在熟悉的安全街区里随性走走十五到三十分钟。",
+        "quote": "奥德赛时期，走错路也是剧情。",
+        "estimatedMinutes": 25,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "请选择白天与熟悉的公共街道，提前设好安全返程时间与地标，不进入封闭或昏暗区域。",
+        "alternatives": [
+          "不便外出时，可在家里慢慢绕房间一圈，重新打量一件平时忽略的小摆设。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0737",
+      "cardCode": "LP-0737",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0737/lp-0737__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0737/lp-0737__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0737/lp-0737__source.png",
+        "thumbnail": "public/cards/lp-0737/lp-0737__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "九年旧照片",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "翻出一张多年前的旧照片回看片刻；如果对方关系亲近且合适，也可以发给照片里的人一起怀旧。",
+        "quote": "九年后重逢的人，成了家人。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "发送前请确认对方关系与意愿，避免打扰已疏远或不愿联系的人。",
+        "alternatives": [
+          "完全可以只自己安静回看 1 分钟、不发送给任何人。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0804",
+      "cardCode": "LP-0804",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0804/lp-0804__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0804/lp-0804__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0804/lp-0804__source.png",
+        "thumbnail": "public/cards/lp-0804/lp-0804__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "数三件好事",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "emotion",
+        "characterId": "yunmeng",
+        "characterName": "云梦",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "睡前轻轻数一数今天发生的小小好事，写下三件——实在想不到，写一件也很棒。",
+        "quote": "好事要数出来，才算真的发生过。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不强迫盲目积极；情绪低落时写「今天顺利喝了温水」这类微小事实即可。",
+        "alternatives": [
+          "不想动笔时，睡前在心里默数一件今天还算顺心的细节。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0109",
+      "cardCode": "LP-0109",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "2d-layered",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0109/lp-0109__background.jpg",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0109/lp-0109__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0109/lp-0109__source.jpg",
+        "thumbnail": "public/cards/lp-0109/lp-0109__source.jpg"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "路人夸夸员",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": true
+      },
+      "content": {
+        "taskText": "如果今天刚好遇到合适契机，真心夸奖身旁一位陌生人或店员一个具体的小细节（如配色、手作或热情服务）。",
+        "quote": "吃饭很棒，夸人也很棒。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "仅赞美对方自愿展示的穿搭小物、作品或服务行为；绝不评价身材外貌，不打扰明显忙碌或拒绝交流的人。",
+        "alternatives": [
+          "不想接触陌生人时，改为向一位熟人/同事发一句真诚夸奖，或在心里默夸一位路人。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0112",
+      "cardCode": "LP-0112",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "2d-layered",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0112/lp-0112__background.jpg",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0112/lp-0112__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0112/lp-0112__source.jpg",
+        "thumbnail": "public/cards/lp-0112/lp-0112__source.jpg"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "误闯天家",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": true
+      },
+      "content": {
+        "taskText": "在家里跟着一段轻松短视频，试着学三十秒有趣的手势舞或魔性小动作。",
+        "quote": "动作不标准没关系，气势要误闯到位。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "不强制录制或公开发布视频；动作幅度适中避免扭伤手腕肩颈。",
+        "alternatives": [
+          "不想学特定热门梗时，改为放一首喜欢的歌随节奏晃动肩膀 30 秒。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0149",
+      "cardCode": "LP-0149",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0149/lp-0149__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0149/lp-0149__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0149/lp-0149__source.png",
+        "thumbnail": "public/cards/lp-0149/lp-0149__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "蛐蛐小分队",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "约一位熟络的老友见个面或打通语音，先互相开三分钟无伤大雅的善意玩笑再聊正事。",
+        "quote": "我蛐蛐别人，就陈哲远这样。",
+        "estimatedMinutes": 20,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "明确限于双方都乐在其中的善意互侃，严禁人身攻击、外貌羞辱或泄露隐私。",
+        "alternatives": [
+          "朋友没空或想独处时，给好友发一张搞笑表情包即可，无需强约见面。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0161",
+      "cardCode": "LP-0161",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0161/lp-0161__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0161/lp-0161__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0161/lp-0161__source.png",
+        "thumbnail": "public/cards/lp-0161/lp-0161__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "盲选约会局",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "food",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "请一位信任的朋友帮你盲选一家小店或一款菜品，挑合适的时间去尝尝鲜。",
+        "quote": "盲选这块，我敢赌一把。",
+        "estimatedMinutes": 45,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "可安排在白天或线上点单；提前告知预算上限、食物过敏原与饮食禁忌，注意夜间交通与食品安全。",
+        "alternatives": [
+          "零预算/独处替代：让朋友在家里现有食材中帮你随机点一道家常菜，或自己抽签决定今晚吃什么。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0171",
+      "cardCode": "LP-0171",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0171/lp-0171__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0171/lp-0171__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0171/lp-0171__source.png",
+        "thumbnail": "public/cards/lp-0171/lp-0171__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "打印抵达照",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "travel",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "路过本地一个熟悉地标时拍一张「抵达照」，存进相册或卡片背面留念。",
+        "quote": "抵达的证据，打印出来才算数。",
+        "estimatedMinutes": 20,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "不强制付费打印，避免不必要消费；拍照时注意周边人流与交通安全。",
+        "alternatives": [
+          "不方便出门时，翻出手机里曾经拍过的一张城市风景照作为本次抵达纪念。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0245",
+      "cardCode": "LP-0245",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0245/lp-0245__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0245/lp-0245__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0245/lp-0245__source.png",
+        "thumbnail": "public/cards/lp-0245/lp-0245__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "白小纯式交友",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "在自然安全的日常场合里，试着友善地开启一次轻招呼（如向常去的店员微笑问好）。",
+        "quote": "白小纯交了很多朋友，你先交一个。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "仅在自然、安全、公开的场合进行，尊重对方边界，绝不勉强搭讪。",
+        "alternatives": [
+          "社恐/独处替代：向一位好久没聊的熟人重新发一句「最近还好吗」，或换一张独处卡。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0246",
+      "cardCode": "LP-0246",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0246/lp-0246__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0246/lp-0246__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0246/lp-0246__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0246/lp-0246__source.png",
+        "thumbnail": "public/cards/lp-0246/lp-0246__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "路人拍照",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "social",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "在风景不错的地方，礼貌询问同行者或看起来有空的路人帮忙拍一张照，并认真道谢。",
+        "quote": "快门按下的瞬间，善意也留下了。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "必须充分尊重并接受对方拒绝；注意保管手机财物安全。",
+        "alternatives": [
+          "独处替代：使用手机定时自拍、对着橱窗玻璃拍一张倒影照，或请同行朋友帮忙。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0280",
+      "cardCode": "LP-0280",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0280/lp-0280__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0280/lp-0280__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0280/lp-0280__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0280/lp-0280__source.png",
+        "thumbnail": "public/cards/lp-0280/lp-0280__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "菜场探险家",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "food",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "去一家平时很少逛的菜市场或生鲜区，挑一样没怎么吃过的时令蔬果认识一下。",
+        "quote": "菜市场才是城市的说明书。",
+        "estimatedMinutes": 30,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "low",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "按个人预算选购；留意自身食物过敏原、饮食禁忌与食品新鲜卫生。",
+        "alternatives": [
+          "零预算/室内替代：在手机上查一种陌生蔬菜的产地和做法，列入未来菜单。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0289",
+      "cardCode": "LP-0289",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0289/lp-0289__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0289/lp-0289__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0289/lp-0289__source.png",
+        "thumbnail": "public/cards/lp-0289/lp-0289__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "关东煮盲选",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "food",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "路过便利店或小吃摊时，看着菜单随机挑一款平时没试过的热食或小点心。",
+        "quote": "胆子真是肥嘟嘟的，敢夹就敢吃。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "low",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "安全修正：严禁闭眼操作夹取热汤食物防烫伤！请看清菜单后随机挑选，并确认过敏原与食物温度。",
+        "alternatives": [
+          "零预算/居家替代：在家里橱柜中随手挑两种平时不常搭配的零食或饮品组合试吃。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0322",
+      "cardCode": "LP-0322",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0322/lp-0322__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0322/lp-0322__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0322/lp-0322__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0322/lp-0322__source.png",
+        "thumbnail": "public/cards/lp-0322/lp-0322__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "三分绝杀夜",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "molo",
+        "characterName": "蘑乐",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "下楼投三个篮或玩一局轻松的小投掷游戏，不管中没中都夸自己玩得开心。",
+        "quote": "杜兰特连续三分，你投进一个就行。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "high",
+        "safetyNotes": "不以投中与否决定自我奖励；运动前轻微活动手腕脚踝，夜间选择照明良好的场地。",
+        "alternatives": [
+          "室内替代：揉一个废纸团，在屋里对着垃圾桶来三次「轻松投篮」。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0136",
+      "cardCode": "LP-0136",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0136/lp-0136__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0136/lp-0136__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0136/lp-0136__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0136/lp-0136__source.png",
+        "thumbnail": "public/cards/lp-0136/lp-0136__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "活人感散步",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "下楼散步十分钟，用眼睛记录真实的生活画面（愿意的话随手拍一张不修图的原图）。",
+        "quote": "活人感，就是不修图的证据。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "拍照完全可选，切勿拍摄他人隐私或正脸特写；散步时留意脚下路况。",
+        "alternatives": [
+          "不便下楼时，站在窗边安静观察楼下街道 5 分钟，只看不拍同样算完成。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0195",
+      "cardCode": "LP-0195",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0195/lp-0195__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0195/lp-0195__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0195/lp-0195__source.png",
+        "thumbnail": "public/cards/lp-0195/lp-0195__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "冬日晒太阳",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "找一处向阳且安全舒适的长椅、台阶或窗边，坐下来安静晒十分钟太阳。",
+        "quote": "舒服过冬，从晒太阳开始。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "避开危险陡峭台阶或车行道边；强日照时段注意防晒，不直视太阳。",
+        "alternatives": [
+          "阴雨天或非冬季时，改为靠在窗边感受自然天光或一盏暖色台灯 5 分钟。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0212",
+      "cardCode": "LP-0212",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0212/lp-0212__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0212/lp-0212__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0212/lp-0212__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0212/lp-0212__source.png",
+        "thumbnail": "public/cards/lp-0212/lp-0212__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "舒服过冬夜",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "挑一件让自己暖呼呼的小仪式（如温水泡脚、喝杯热饮或裹上毛毯），今晚温柔善待自己。",
+        "quote": "严肃进入舒服过冬模式。",
+        "estimatedMinutes": 20,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "泡脚与热饮水温务必适宜防烫伤；特定疾病/孕期人群遵医嘱；本任务仅为舒适放松，不承诺健康疗效。",
+        "alternatives": [
+          "夏季或无泡脚条件时，改为洗个舒服的热水澡、盖好小毯子喝一杯温白开。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0240",
+      "cardCode": "LP-0240",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "2d-layered",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0240/lp-0240__background.jpg",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0240/lp-0240__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0240/lp-0240__source.png",
+        "thumbnail": "public/cards/lp-0240/lp-0240__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "莫名享福",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": true
+      },
+      "content": {
+        "taskText": "什么正事也不干，心安理得地坐着发呆享福十分钟，不需要任何理由和成果。",
+        "quote": "请让我莫名其妙地享福。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "明确不需要完成任何效率产出，也不必严格掐表计时。",
+        "alternatives": [
+          "时间不够时，闭上眼深呼吸放空 2 分钟就算完成。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0256",
+      "cardCode": "LP-0256",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0256/lp-0256__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0256/lp-0256__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0256/lp-0256__source.png",
+        "thumbnail": "public/cards/lp-0256/lp-0256__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "敬重自己游",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "在熟悉街区挑一条平时总错过的小路，用十五分钟像款待贵客一样慢慢走一遍。",
+        "quote": "用一次旅行，来敬重自己。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "选择白天、公开、视野良好且方便折返的道路，避免偏僻施工或封闭区域。",
+        "alternatives": [
+          "天气不好时，换成在家给自己认真倒一杯水、用最好看的杯子慢慢喝完。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0348",
+      "cardCode": "LP-0348",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0348/lp-0348__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0348/lp-0348__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0348/lp-0348__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0348/lp-0348__source.png",
+        "thumbnail": "public/cards/lp-0348/lp-0348__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "缝缝补补夜",
+        "tier": "rare",
+        "tierLevel": "L3",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "挑一件有点小开线或松扣的旧衣物，耐心地缝补整理一番，让旧物重新焕发生气。",
+        "quote": "缝缝补补，治愈的从来不是衣服。",
+        "estimatedMinutes": 25,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "使用针线剪刀时务必注意手部安全，妥善收纳针具防儿童/宠物误触。",
+        "alternatives": [
+          "不会针线活或身边无破损衣物时，可改用免缝布贴、送去裁缝店或认真叠好一件常穿的旧衣服。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0352",
+      "cardCode": "LP-0352",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0352/lp-0352__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0352/lp-0352__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0352/lp-0352__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0352/lp-0352__source.png",
+        "thumbnail": "public/cards/lp-0352/lp-0352__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "打印旅行照",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "从相册里挑一张你最喜欢的风景或旅行照，设为壁纸、放进电子手账或贴在显眼处。",
+        "quote": "特朗普都打印了深圳，你的照片呢？",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "无需额外花钱冲印打印，电子相册或卡背留存完全同等有效。",
+        "alternatives": [
+          "近期没出游过，选一张日常拍下的好看天空或晚霞照片也可以。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0395",
+      "cardCode": "LP-0395",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0395/lp-0395__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0395/lp-0395__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0395/lp-0395__source.png",
+        "thumbnail": "public/cards/lp-0395/lp-0395__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "报喜给妈妈",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "给妈妈或生命里一位重要的人发条简短消息，分享一件最近让你开心的小进步。",
+        "quote": "三月减28斤，你也可以报喜。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "充分尊重不同家庭关系状况，绝不强迫联系令人不适的对象。",
+        "alternatives": [
+          "可改为发给挚友、伴侣，或者只写进个人手账里悄悄表扬自己。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0449",
+      "cardCode": "LP-0449",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0449/lp-0449__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0449/lp-0449__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0449/lp-0449__source.png",
+        "thumbnail": "public/cards/lp-0449/lp-0449__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "推门问候",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "social",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "给一位许久未联系但你心怀善意的朋友发一句轻问候，不必等待完美时机，也不必期待立刻回复。",
+        "quote": "求婚都能被推门打断，问候就别等纸箱了。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不要求对方必须回复；尊重对方当前节奏，不反复追问打扰。",
+        "alternatives": [
+          "暂时不想发出时，把这句问候写在草稿里留给以后也同样作数。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0453",
+      "cardCode": "LP-0453",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0453/lp-0453__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0453/lp-0453__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0453/lp-0453__source.png",
+        "thumbnail": "public/cards/lp-0453/lp-0453__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "画地为牢",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "shuidi",
+        "characterName": "水滴",
+        "isCharacterFree": false,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "在桌边划出属于自己的一个小角落，十分钟内只做一件纯属自己喜欢的小事（画画、拼图、发呆皆可）。",
+        "quote": "画地为牢十分钟，工位也得给我让路。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不限任何材料，不要求产出精美作品，也完全不需要拍照证明。",
+        "alternatives": [
+          "只需戴上耳机听完两首只属于自己的歌，同样是你的专属小角落。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0117",
+      "cardCode": "LP-0117",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0117/lp-0117__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0117/lp-0117__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0117/lp-0117__source.png",
+        "thumbnail": "public/cards/lp-0117/lp-0117__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "纸笔慢递",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "找一张小纸片，给未来的自己手写一句话（哪怕只有一个词），夹进手边的书里。",
+        "quote": "正式确诊为老式人类，浪漫版。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "纯私人书写，不公开分享，保护个人隐私。",
+        "alternatives": [
+          "身边无纸笔时，在手机备忘录新建一条标题为「给未来的自己」的一句话便签。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0130",
+      "cardCode": "LP-0130",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0130/lp-0130__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0130/lp-0130__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0130/lp-0130__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0130/lp-0130__source.png",
+        "thumbnail": "public/cards/lp-0130/lp-0130__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "前额叶友好",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "试着把手机调成灰度显示或开启勿扰 10 到 60 分钟，让大脑和眼睛提前下班歇一会儿。",
+        "quote": "信息太多，脑子先下班了。",
+        "estimatedMinutes": 20,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "按个人需要自由设定 10–60 分钟；如影响视觉无障碍辅助或紧急工作通知，切勿勉强开启灰度。",
+        "alternatives": [
+          "不调灰度模式时，改为把手机扣在桌面静音 10 分钟即可。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0133",
+      "cardCode": "LP-0133",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0133/lp-0133__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0133/lp-0133__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0133/lp-0133__source.png",
+        "thumbnail": "public/cards/lp-0133/lp-0133__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "丝瓜汤文学",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "food",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "给自己煮一碗清淡热乎的丝瓜汤或家常暖汤，趁热喝完安抚一下忙碌的胃和情绪。",
+        "quote": "丝瓜汤文学，喝完先别emo。",
+        "estimatedMinutes": 25,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "low",
+        "socialIntensity": "solo",
+        "energyLevel": "medium",
+        "safetyNotes": "注意明火、刀具与热汤防烫安全；留意个人食材过敏。",
+        "alternatives": [
+          "不会做饭或无厨房条件时，冲一杯热紫菜蛋花汤、味噌汤或买一杯热饮替代（可零额外消费用家里常备饮品）。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0179",
+      "cardCode": "LP-0179",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0179/lp-0179__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0179/lp-0179__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0179/lp-0179__source.png",
+        "thumbnail": "public/cards/lp-0179/lp-0179__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "焦虑撕纸条",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "emotion",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "把最近让你有点焦虑的一个小念头写在纸条上，轻轻撕掉后做三次慢深呼吸。",
+        "quote": "焦虑的人都有共同特征，你也不例外。",
+        "estimatedMinutes": 5,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "本活动仅为日常情绪小练习，不替代专业心理咨询或治疗；若引起不适请立即跳过。",
+        "alternatives": [
+          "不愿书写焦虑感受时，可直接跳过写字，只做 3 次缓慢的「吸气 4 秒 → 呼气 6 秒」深呼吸。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0226",
+      "cardCode": "LP-0226",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0226/lp-0226__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0226/lp-0226__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0226/lp-0226__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0226/lp-0226__source.png",
+        "thumbnail": "public/cards/lp-0226/lp-0226__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "十分钟手账",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "用十分钟写下今天发生的三件日常小事，留在手账本或卡片背面当作生活标本。",
+        "quote": "写下来，才算真的发生过。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "不要求文采或排版美观，完全私密留存。",
+        "alternatives": [
+          "写在手机备忘录里，或只记下一件印象最深的小事（2 分钟搞定）。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0292",
+      "cardCode": "LP-0292",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0292/lp-0292__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0292/lp-0292__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0292/lp-0292__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0292/lp-0292__source.png",
+        "thumbnail": "public/cards/lp-0292/lp-0292__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "日落追光者",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "挑一个安全开阔的河畔、公园或自家窗台，静静看一次日落天色慢慢变暗。",
+        "quote": "太阳下班前，记得先看它一眼。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "严禁翻越护栏或前往无防护天台/危险高处；水边观景保持安全距离。",
+        "alternatives": [
+          "阴雨天或加班错过日落时，改为在窗边看 3 分钟暮色或听一段日落海浪白噪音。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0375",
+      "cardCode": "LP-0375",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0375/lp-0375__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0375/lp-0375__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0375/lp-0375__source.png",
+        "thumbnail": "public/cards/lp-0375/lp-0375__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "误闯小巷",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "白天路过熟悉片区时，拐进一条平时没走过的开放小巷，看看里面藏着什么日常小景。",
+        "quote": "误闯天家，也是一种缘分。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "仅限白天、开放、照明良好的公共道路；严禁进入私人住宅院落、封闭工地或偏僻暗巷。",
+        "alternatives": [
+          "不便外出时，在书架或相册里随机翻开一页很久没看过的内容，来一次居家「误闯」。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0491",
+      "cardCode": "LP-0491",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0491/lp-0491__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": null,
+        "subject": {
+          "src": "public/cards/lp-0491/lp-0491__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0491/lp-0491__source.png",
+        "thumbnail": "public/cards/lp-0491/lp-0491__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "给自己买花",
+        "tier": "common",
+        "tierLevel": "L1",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "给自己挑一朵或一小束顺眼的花，插在杯子里放在每天最容易看见的角落。",
+        "quote": "花不用等别人送，自己买更香。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "either",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "零预算友好，不诱导冲动消费；请勿采摘公园或他人种植的观赏花木。",
+        "alternatives": [
+          "零预算替代：折一朵纸花、画一朵小花贴在桌前，或给家里现有绿植换个显眼好位置。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0538",
+      "cardCode": "LP-0538",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0538/lp-0538__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0538/lp-0538__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0538/lp-0538__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0538/lp-0538__source.png",
+        "thumbnail": "public/cards/lp-0538/lp-0538__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "前额叶放假",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "给大脑放一小段假（5 到 30 分钟均可），暂时不刷信息流，也不做任何选择与决定。",
+        "quote": "前额叶说它累了，今天它放假。",
+        "estimatedMinutes": 10,
+        "indoorOutdoor": "indoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "按当下日程自由缩短至 5–10 分钟，不因没满半小时产生压力。",
+        "alternatives": [
+          "闭眼听完一首纯音乐，让思绪自然漂流即可。"
+        ]
+      }
+    },
+    {
+      "cardId": "card-lp-0580",
+      "cardCode": "LP-0580",
+      "assetVersion": 1,
+      "editorialStatus": "review",
+      "canvas": {
+        "width": 1080,
+        "height": 1440,
+        "aspectRatio": "3:4"
+      },
+      "renderMode": "static-fallback",
+      "layers": {
+        "background": {
+          "src": "public/cards/lp-0580/lp-0580__background.png",
+          "zIndex": 0,
+          "parallax": 0.15
+        },
+        "midground": {
+          "src": "public/cards/lp-0580/lp-0580__midground.png",
+          "zIndex": 1,
+          "parallax": 0.35
+        },
+        "subject": {
+          "src": "public/cards/lp-0580/lp-0580__subject.png",
+          "zIndex": 2,
+          "parallax": 0.65
+        },
+        "foreground": null
+      },
+      "fallback": {
+        "staticImage": "public/cards/lp-0580/lp-0580__source.png",
+        "thumbnail": "public/cards/lp-0580/lp-0580__source.png"
+      },
+      "cardBack": {
+        "template": "warm-paper-v1"
+      },
+      "meta": {
+        "title": "城市轻观鸟",
+        "tier": "advanced",
+        "tierLevel": "L2",
+        "primaryCategory": "self",
+        "characterId": "none",
+        "characterName": "",
+        "isCharacterFree": true,
+        "hasRealLayeredArt": false
+      },
+      "content": {
+        "taskText": "带上一双好奇的眼睛去公园或楼下树荫，远距离抬头找一只你叫得出名字的小鸟。",
+        "quote": "夜鹭是鸟界生姜，你是人间观察员。",
+        "estimatedMinutes": 15,
+        "indoorOutdoor": "outdoor",
+        "budgetLevel": "free",
+        "socialIntensity": "solo",
+        "energyLevel": "low",
+        "safetyNotes": "严禁投喂、追逐、惊吓或触碰野生鸟类及动物，请保持文明安全远距离观察。",
+        "alternatives": [
+          "下雨或不出门时，在窗边听一听窗外鸟鸣，或在线认识一种本地常见城市小鸟。"
+        ]
+      }
+    }
+  ]
+}

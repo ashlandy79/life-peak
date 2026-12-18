@@ -5,6 +5,7 @@ import { CardStudioView } from './components/views/CardStudioView';
 import { AssetWorkbenchView } from './components/views/AssetWorkbenchView';
 import { CardShowcaseOverlay } from './components/CardShowcaseOverlay';
 import { api } from './services/api';
+import { buildV1CardManifest } from './utils/v1Manifest';
 import type {
   CardDefinition,
   CardTemplate,
@@ -126,12 +127,13 @@ export const App: React.FC = () => {
   };
 
   const handleExportCard = (card: CardDefinition) => {
-    const jsonStr = JSON.stringify(card, null, 2);
+    const manifest = buildV1CardManifest(card);
+    const jsonStr = JSON.stringify(manifest, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `card-${card.cardCode}-${Date.now()}.json`;
+    a.download = `${card.cardCode}.manifest.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

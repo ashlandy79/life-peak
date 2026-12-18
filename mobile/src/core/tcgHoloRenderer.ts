@@ -26,6 +26,13 @@ function injectTcgHoloStyles() {
   padding: 12px 8px;
 }
 
+.tcg-stage.reduce-motion *,
+.tcg-stage.reduce-motion *::before,
+.tcg-stage.reduce-motion *::after {
+  animation: none !important;
+  transition-duration: 0.08s !important;
+}
+
 .tcg-card {
   position: relative;
   width: min(84vw, 360px);
@@ -794,8 +801,12 @@ function loadAlignedImage(src: string, width: number, height: number): Promise<H
 
 export interface TcgMountOptions {
   enableSectorUnseal?: boolean;
+  qualityTier?: 'high' | 'medium';
+  reduceMotion?: boolean;
   onUnseal?: () => void;
   onUnsealComplete?: () => void;
+  onContextLost?: () => void;
+  onContextRestored?: () => void;
 }
 
 export interface ExtendedTcgCardHandle extends TcgCardHandle {
@@ -823,9 +834,12 @@ export async function mountTcgHoloCard(
   let inspectMode: TcgInspectionMode = 'composite';
   let freeDrag = true;
   const allowSectorUnseal = Boolean(options?.enableSectorUnseal);
+  const qualityTier = options?.qualityTier === 'medium' ? 'medium' : 'high';
+  const isMediumQuality = qualityTier === 'medium';
+  const reduceMotion = Boolean(options?.reduceMotion);
 
   const stage = document.createElement('div');
-  stage.className = 'tcg-stage';
+  stage.className = reduceMotion ? 'tcg-stage reduce-motion' : 'tcg-stage';
 
   const card = document.createElement('div');
   card.className = 'tcg-card';
@@ -972,7 +986,11 @@ export async function mountTcgHoloCard(
   back.className = 'tcg-face tcg-back';
   const backImg = document.createElement('img');
   backImg.alt = 'Card Back';
-  backImg.src = assets.back || '/back.png';
+  if (assets.back) {
+    backImg.src = assets.back;
+  } else {
+    backImg.style.display = 'none';
+  }
   back.append(backImg);
 
   card.append(front, back);
@@ -983,7 +1001,7 @@ export async function mountTcgHoloCard(
     alpha: true,
     premultipliedAlpha: true,
     antialias: false,
-    powerPreference: 'high-performance',
+    powerPreference: isMediumQuality ? 'low-power' : 'high-performance',
     preserveDrawingBuffer: true,
   });
 
@@ -992,6 +1010,24 @@ export async function mountTcgHoloCard(
     onError?.(err);
     throw err;
   }
+
+  let contextLost = false;
+  const onWebglContextLost = (event: Event) => {
+    event.preventDefault();
+    contextLost = true;
+    cancelAnimationFrame(raf);
+    options?.onContextLost?.();
+  };
+  const onWebglContextRestored = () => {
+    contextLost = false;
+    dirty = true;
+    options?.onContextRestored?.();
+    if (!disposed) {
+      raf = requestAnimationFrame(frameLoop);
+    }
+  };
+  canvas.addEventListener('webglcontextlost', onWebglContextLost, false);
+  canvas.addEventListener('webglcontextrestored', onWebglContextRestored, false);
 
   const shaders: WebGLShader[] = [];
   const programs: WebGLProgram[] = [];
@@ -1065,7 +1101,13 @@ export async function mountTcgHoloCard(
     return t;
   });
 
-  canvas.width = window.innerWidth < 640 ? 920 : 1080;
+  canvas.width = isMediumQuality
+    ? window.innerWidth < 640
+      ? 600
+      : 720
+    : window.innerWidth < 640
+    ? 920
+    : 1080;
   canvas.height = Math.round(canvas.width * aspect);
 
   interface RenderTarget {
@@ -1090,11 +1132,13 @@ export async function mountTcgHoloCard(
     return { t, f, w, h };
   }
 
-  const emissionTarget = createTarget(0.5);
-  const tempTarget = createTarget(0.5);
-  const nearTarget = createTarget(0.5);
-  const wideTempTarget = createTarget(0.25);
-  const wideTarget = createTarget(0.25);
+  const nearScale = isMediumQuality ? 0.25 : 0.5;
+  const wideScale = isMediumQuality ? 0.15 : 0.25;
+  const emissionTarget = createTarget(nearScale);
+  const tempTarget = createTarget(nearScale);
+  const nearTarget = createTarget(nearScale);
+  const wideTempTarget = createTarget(wideScale);
+  const wideTarget = createTarget(wideScale);
 
   const sceneU = {
     view: gl.getUniformLocation(sceneProg, 'view'),
@@ -1156,6 +1200,7 @@ export async function mountTcgHoloCard(
   let currentOpticsProgress = 0.0;
 
   function drawShader(degX: number, degY: number) {
+    if (contextLost || gl!.isContextLost()) return;
     useProgram(sceneProg);
     artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i));
     bindTex(nearTarget.t, 3);
@@ -1170,9 +1215,18 @@ export async function mountTcgHoloCard(
     gl!.uniform1f(sceneU.depth, params.depth);
     gl!.uniform1f(sceneU.contourBrightness, params.contourBrightness);
     gl!.uniform1f(sceneU.extracted, params.useExtractedStructure ? 1.0 : 0.0);
-    gl!.uniform1f(sceneU.starIntensity, params.starIntensity);
-    gl!.uniform1f(sceneU.bloomIntensity, params.bloomIntensity);
-    gl!.uniform1f(sceneU.glareIntensity, params.glareIntensity);
+    gl!.uniform1f(
+      sceneU.starIntensity,
+      reduceMotion ? params.starIntensity * 0.35 : params.starIntensity
+    );
+    gl!.uniform1f(
+      sceneU.bloomIntensity,
+      isMediumQuality ? params.bloomIntensity * 0.5 : params.bloomIntensity
+    );
+    gl!.uniform1f(
+      sceneU.glareIntensity,
+      reduceMotion ? params.glareIntensity * 0.45 : params.glareIntensity
+    );
     gl!.uniform1f(sceneU.bgZoom, params.bgZoom);
     gl!.uniform1f(sceneU.rimStrength, params.rimStrength);
     gl!.uniform1f(sceneU.maskIntensity, params.maskIntensity);
@@ -1208,11 +1262,13 @@ export async function mountTcgHoloCard(
     gl!.viewport(0, 0, emissionTarget.w, emissionTarget.h);
     gl!.drawArrays(gl!.TRIANGLES, 0, 6);
 
-    // Pass 2~5: 双尺度 4 次高斯模糊
+    // Pass 2~5: High 档双尺度 4 次高斯模糊；Medium 档压缩为单尺度轻模糊以显著降低移动 GPU 填充率
     blurPass(emissionTarget, tempTarget, 1.2, 0);
     blurPass(tempTarget, nearTarget, 0, 1.2);
-    blurPass(nearTarget, wideTempTarget, 5, 0);
-    blurPass(wideTempTarget, wideTarget, 0, 2.5);
+    if (!isMediumQuality) {
+      blurPass(nearTarget, wideTempTarget, 5, 0);
+      blurPass(wideTempTarget, wideTarget, 0, 2.5);
+    }
 
     // Pass 6: 最终主屏合成
     useProgram(sceneProg);
@@ -1227,15 +1283,17 @@ export async function mountTcgHoloCard(
 
   const initRotationY = (initialParams as any)?.initialRotationY !== undefined
     ? (initialParams as any).initialRotationY
+    : reduceMotion
+    ? 0
     : -10;
   const initBaseY = (initialParams as any)?.initialRotationY !== undefined
     ? (initialParams as any).initialRotationY
     : 0;
 
   const m = {
-    x: initRotationY === 180 ? 0 : -4,
+    x: initRotationY === 180 || reduceMotion ? 0 : -4,
     y: initRotationY,
-    tx: initRotationY === 180 ? 0 : -4,
+    tx: initRotationY === 180 || reduceMotion ? 0 : -4,
     ty: initRotationY,
     base: initBaseY,
     down: false,
@@ -1619,8 +1677,8 @@ export async function mountTcgHoloCard(
   stage.addEventListener('pointerleave', onPointerLeave);
 
   function frameLoop() {
-    if (disposed) return;
-    if (motionEnabled && !m.down) {
+    if (disposed || contextLost) return;
+    if (motionEnabled && !reduceMotion && !m.down) {
       if (params.isSealed) {
         m.tx = Math.max(-14, Math.min(14, sensorX * 0.45));
         m.ty = m.base + Math.max(-18, Math.min(18, sensorY * 0.45));
@@ -1664,7 +1722,12 @@ export async function mountTcgHoloCard(
     async updateLayerTexture(kind, src) {
       if (disposed) return;
       if (kind === 'back') {
-        backImg.src = src || '/back.png';
+        if (src) {
+          backImg.src = src;
+          backImg.style.display = 'block';
+        } else {
+          backImg.style.display = 'none';
+        }
         return;
       }
       const idxMap: Record<'character' | 'background' | 'ui' | 'structure', number> = {
@@ -1718,6 +1781,7 @@ export async function mountTcgHoloCard(
       flip();
     },
     flipToFront(durationMs = 850, onComplete?: () => void) {
+      const effectiveDuration = reduceMotion ? Math.min(durationMs, 120) : durationMs;
       const startY = m.y;
       const targetY = 0;
       const startTime = performance.now();
@@ -1729,7 +1793,7 @@ export async function mountTcgHoloCard(
       function step(now: number) {
         if (isDone || disposed) return;
         const elapsed = now - startTime;
-        const progress = Math.min(1.0, elapsed / durationMs);
+        const progress = Math.min(1.0, elapsed / Math.max(16, effectiveDuration));
         const t = progress;
         const eased = 1 - Math.pow(1 - t, 3);
         m.y = startY + (targetY - startY) * eased;
@@ -1824,6 +1888,8 @@ export async function mountTcgHoloCard(
       cancelAnimationFrame(raf);
       cancelAnimationFrame(pressAnimId);
       clearTimeout(hintTimeoutId);
+      canvas.removeEventListener('webglcontextlost', onWebglContextLost, false);
+      canvas.removeEventListener('webglcontextrestored', onWebglContextRestored, false);
       window.removeEventListener('deviceorientation', onOrientation);
       window.removeEventListener('devicemotion', onMotion);
       card.removeEventListener('keydown', onKeyDown);

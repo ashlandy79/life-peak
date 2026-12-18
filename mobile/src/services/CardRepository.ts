@@ -1,9 +1,35 @@
 import { CardDefinition } from '../types/card';
+import { V1_50_FEATURED_CARDS } from '../data/featured50Cards';
 import { MOCK_CARDS } from '../data/mockCards';
 import { getApiBaseUrl, resolveAssetUrl } from '../config/api';
 
+function buildInitialLocalCatalog(): CardDefinition[] {
+  const seenIds = new Set<string>();
+  const seenCodes = new Set<string>();
+  const result: CardDefinition[] = [];
+
+  for (const card of V1_50_FEATURED_CARDS) {
+    seenIds.add(card.id);
+    seenCodes.add(card.cardCode.toUpperCase());
+    result.push({ ...card });
+  }
+  for (const legacy of MOCK_CARDS) {
+    const codeUpper = (legacy.cardCode || '').toUpperCase();
+    if (!seenIds.has(legacy.id) && !seenCodes.has(codeUpper)) {
+      seenIds.add(legacy.id);
+      if (codeUpper) seenCodes.add(codeUpper);
+      result.push({
+        ...legacy,
+        assetVersion: legacy.assetVersion ?? 1,
+        editorialStatus: legacy.editorialStatus ?? 'approved',
+      });
+    }
+  }
+  return result;
+}
+
 class CardRepositoryImpl {
-  private cards: CardDefinition[] = [...MOCK_CARDS];
+  private cards: CardDefinition[] = buildInitialLocalCatalog();
   private hasFetchedRemote = false;
 
   async initFromRemote(): Promise<CardDefinition[]> {
@@ -89,6 +115,21 @@ class CardRepositoryImpl {
               taskDescription: rc.task?.description || rc.taskDescription || rc.description || '放慢脚步，感知世界。',
               taskDurationMinutes: Number(rc.task?.estimatedMinutes || rc.taskDurationMinutes) || 15,
               recordPrompt: rc.task?.recordPrompt || rc.recordPrompt || undefined,
+              fallbackPlan: rc.task?.fallbackPlan || rc.fallbackPlan || undefined,
+              safetyNotes: rc.task?.safetyNotes || rc.safetyNotes || undefined,
+              alternatives: Array.isArray(rc.alternatives)
+                ? rc.alternatives.filter(Boolean)
+                : Array.isArray(rc.task?.alternatives)
+                ? rc.task.alternatives.filter(Boolean)
+                : undefined,
+              budgetLevel: rc.budgetLevel || undefined,
+              indoorOutdoor: rc.indoorOutdoor || undefined,
+              socialIntensity: rc.socialIntensity || undefined,
+              energyLevel: rc.energyLevel || undefined,
+              isCharacterFree: typeof rc.isCharacterFree === 'boolean' ? rc.isCharacterFree : undefined,
+              assetVersion: Number(rc.assetVersion) || 1,
+              manifestUrl: typeof rc.manifestUrl === 'string' ? rc.manifestUrl : undefined,
+              editorialStatus: rc.editorialStatus || 'approved',
               resonanceHook: rc.contextMatch?.hotTopicSource || rc.task?.blessingTexts?.[0] || undefined,
               requiresPurchase: Boolean(rc.task?.requiresPurchase),
               requiresStrangerInteraction: Boolean(rc.task?.requiresStrangerInteraction),
@@ -100,6 +141,7 @@ class CardRepositoryImpl {
               dimensionScores: rc.dimensionScores,
               previewImage: prevUrl ? { uri: prevUrl } : bgUrl ? { uri: bgUrl } : require('../../assets/cards/link_subject.png'),
               backgroundImage: bgUrl ? { uri: bgUrl } : require('../../assets/cards/forest_bg.jpg'),
+              midgroundImage: renderCfg.midgroundUrl ? { uri: resolveAssetUrl(renderCfg.midgroundUrl) } : undefined,
               subjectImage: subUrl ? { uri: subUrl } : require('../../assets/cards/link_subject.png'),
               structureImage: structUrl ? { uri: structUrl } : undefined,
               hasLayeredArt: Boolean(bgUrl && subUrl),
@@ -110,15 +152,15 @@ class CardRepositoryImpl {
             };
           });
 
-          // 严格去重与安全合并：双重校验 id 与 cardCode，避免卡册与详情展示重复或错乱
+          // 严格去重与安全合并：远端 > V1 50 精选卡 > 历史兼容演示卡
           const existingIds = new Set(mappedCards.map((c) => c.id));
-          const existingCodes = new Set(mappedCards.map((c) => c.cardCode));
+          const existingCodes = new Set(mappedCards.map((c) => c.cardCode.toUpperCase()));
 
-          const uniqueMocks = MOCK_CARDS.filter(
-            (m) => !existingIds.has(m.id) && !existingCodes.has(m.cardCode)
+          const localFallback = buildInitialLocalCatalog().filter(
+            (m) => !existingIds.has(m.id) && !existingCodes.has(m.cardCode.toUpperCase())
           );
 
-          this.cards = [...mappedCards, ...uniqueMocks];
+          this.cards = [...mappedCards, ...localFallback];
           this.hasFetchedRemote = true;
           return [...this.cards];
         }
@@ -138,6 +180,18 @@ class CardRepositoryImpl {
     return [...this.cards];
   }
 
+  /**
+   * 仅返回允许在卡包中新抽出的正式发布卡片（排除 deprecated/draft/review），
+   * 下架卡片仍保留在 getAllCards / getCardById 中以保障已收藏用户持续可读。
+   */
+  async getDrawableCards(): Promise<CardDefinition[]> {
+    const list = await this.getAllCards();
+    const drawable = list.filter(
+      (c) => !c.editorialStatus || c.editorialStatus === 'approved'
+    );
+    return drawable.length > 0 ? drawable : list;
+  }
+
   async getCardById(id: string): Promise<CardDefinition | undefined> {
     const list = await this.getAllCards();
     return list.find((c) => c.id === id);
@@ -145,7 +199,24 @@ class CardRepositoryImpl {
 
   async getCardByCode(code: string): Promise<CardDefinition | undefined> {
     const list = await this.getAllCards();
-    return list.find((c) => c.cardCode === code);
+    const upper = code.toUpperCase();
+    return list.find((c) => c.cardCode.toUpperCase() === upper);
+  }
+
+  /**
+   * 变更某张卡的审核/上下架状态（如设为 deprecated 下架），已收藏实例仍可通过 getCardById 正常读取
+   */
+  async setCardEditorialStatus(
+    cardId: string,
+    editorialStatus: CardDefinition['editorialStatus']
+  ): Promise<CardDefinition | undefined> {
+    await this.getAllCards();
+    const target = this.cards.find((c) => c.id === cardId);
+    if (target) {
+      target.editorialStatus = editorialStatus;
+      return { ...target };
+    }
+    return undefined;
   }
 }
 

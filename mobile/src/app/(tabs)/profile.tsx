@@ -18,6 +18,7 @@ import { SettingsRepository, DEFAULT_USER_SETTINGS } from '../../services/Settin
 import { CollectionRepository } from '../../services/CollectionRepository';
 import { CardRepository } from '../../services/CardRepository';
 import { TaskRepository } from '../../services/TaskRepository';
+import { MemoryRepository } from '../../services/MemoryRepository';
 import {
   AchievementService,
   type AchievementSnapshot,
@@ -92,15 +93,16 @@ export default function ProfileScreen() {
   // 页面聚焦时刷新真实收集、任务统计与探险成就档案
   const refreshStats = useCallback(async () => {
     try {
-      const [instances, tasks, cards] = await Promise.all([
+      const [instances, tasks, cards, memories] = await Promise.all([
         CollectionRepository.getUserCardInstances(),
         TaskRepository.getDailyTasks(),
         CardRepository.getAllCards(),
+        MemoryRepository.getAllMemories(),
       ]);
 
       const realCollected = instances.filter((i) => i && i.status === 'COLLECTED').length;
       const realTasks = tasks.filter((t) => t && t.status === 'COMPLETED').length;
-      const realMemories = instances.filter((i) => i && (i.memoryText || i.memoryPhotoUri)).length;
+      const realMemories = memories.length;
 
       setCollectedCount(realCollected);
       setCompletedTaskCount(realTasks);
@@ -357,30 +359,43 @@ export default function ProfileScreen() {
                   <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>白天手账清新风 / 黑夜深邃星空风</Text>
                 </View>
                 <View style={styles.themeToggleRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.themeTabBtn,
-                      themeMode === 'day' && [styles.themeTabBtnActive, { backgroundColor: colors.brand, borderColor: colors.gold }],
-                    ]}
-                    onPress={() => setThemeMode('day')}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.themeTabText, themeMode === 'day' ? { color: '#FFFFFF' } : { color: colors.textSecondary }]}>
-                      ☀️ 白天
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.themeTabBtn,
-                      themeMode === 'night' && [styles.themeTabBtnActive, { backgroundColor: colors.brand, borderColor: colors.holoBlue }],
-                    ]}
-                    onPress={() => setThemeMode('night')}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.themeTabText, themeMode === 'night' ? { color: '#F4F1E9' } : { color: colors.textSecondary }]}>
-                      🌙 黑夜
-                    </Text>
-                  </TouchableOpacity>
+                  {(
+                    [
+                      { key: 'day', label: '浅色' },
+                      { key: 'night', label: '暗色' },
+                      { key: 'system', label: '系统' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = themeMode === opt.key;
+                    return (
+                      <TouchableOpacity
+                        key={opt.key}
+                        style={[
+                          styles.themeTabBtn,
+                          active && [
+                            styles.themeTabBtnActive,
+                            {
+                              backgroundColor: colors.textPrimary,
+                              borderColor: colors.textPrimary,
+                            },
+                          ],
+                        ]}
+                        onPress={() => setThemeMode(opt.key)}
+                        activeOpacity={0.75}
+                      >
+                        <Text
+                          style={[
+                            styles.themeTabText,
+                            active
+                              ? { color: colors.surface }
+                              : { color: colors.textSecondary },
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -428,6 +443,24 @@ export default function ProfileScreen() {
                   thumbColor="#FFFFFF"
                 />
               </View>
+
+              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
+
+              <TouchableOpacity
+                style={styles.settingItem}
+                activeOpacity={0.75}
+                onPress={() => router.push('/settings' as any)}
+              >
+                <View>
+                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>
+                    完整设置、画质降级与隐私说明
+                  </Text>
+                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+                    渲染档位、每日小事开关与个人记忆隐私承诺
+                  </Text>
+                </View>
+                <Text style={{ color: colors.textSecondary, fontSize: 18, fontWeight: '700' }}>›</Text>
+              </TouchableOpacity>
             </View>
           </>
         );

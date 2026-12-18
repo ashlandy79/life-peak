@@ -14,12 +14,14 @@ import Animated, {
   withRepeat,
   withTiming,
   withSequence,
+  cancelAnimation,
   Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { CardDefinition } from '../types/card';
 import { StaticCardView } from './StaticCardView';
 import { SettingsRepository } from '../services/SettingsRepository';
+import { useMotionAndRender } from '../hooks/useMotionAndRender';
 import { useTheme } from '../theme/ThemeContext';
 import { componentSizes } from '../theme/tokens';
 import { TactilePress } from './motion/MotionPrimitives';
@@ -55,46 +57,51 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
   const effectiveState: VitrineShowcaseState =
     showcaseState || (isSealedCard ? 'SEALED' : 'PACK');
   const showingCard = (effectiveState === 'SEALED' || effectiveState === 'COLLECTED') && Boolean(sealedCard);
-  const { width: windowWidth } = useRNWindowDimensions();
-  const effectiveWidth = windowWidth >= 960 ? 440 : windowWidth;
+  const { width: windowWidth, height: windowHeight } = useRNWindowDimensions();
+  const isCompactMobile = windowWidth < 960;
+  const effectiveWidth = isCompactMobile ? windowWidth : 440;
   const cardWidth = Math.min(Math.max(effectiveWidth - 36, 260), 380);
-  const packWidth = Math.round(cardWidth * 0.65);
-  const packHeight = Math.round(packWidth * (924 / 565));
+  const maxPackH = isCompactMobile ? Math.max(250, Math.round(windowHeight * 0.37)) : 370;
+  const basePackW = Math.round(cardWidth * 0.62);
+  const packHeight = Math.min(Math.round(basePackW * (924 / 565)), maxPackH);
+  const packWidth = Math.round(packHeight * (565 / 924));
   const { colors, isDark } = useTheme();
+  const { reduceMotion, renderConfig } = useMotionAndRender();
+  const allowIdleFloat = !reduceMotion && renderConfig.enableFloatingIdle;
   const translateY = useSharedValue(0);
   const tiltDeg = useSharedValue(0);
 
   useEffect(() => {
-    let mounted = true;
-    SettingsRepository.getSettings().then((settings) => {
-      if (!mounted) return;
-      if (settings.reduceMotion) {
-        translateY.value = 0;
-        tiltDeg.value = 0;
-      } else {
-        translateY.value = withRepeat(
-          withSequence(
-            withTiming(-6, { duration: 2400, easing: Easing.inOut(Easing.quad) }),
-            withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.quad) })
-          ),
-          -1,
-          true
-        );
-        tiltDeg.value = withRepeat(
-          withSequence(
-            withTiming(0.8, { duration: 3200, easing: Easing.inOut(Easing.quad) }),
-            withTiming(-0.8, { duration: 3200, easing: Easing.inOut(Easing.quad) })
-          ),
-          -1,
-          true
-        );
-      }
-    });
+    if (!allowIdleFloat) {
+      cancelAnimation(translateY);
+      cancelAnimation(tiltDeg);
+      translateY.value = 0;
+      tiltDeg.value = 0;
+      return;
+    }
+
+    translateY.value = withRepeat(
+      withSequence(
+        withTiming(-5, { duration: 2400, easing: Easing.inOut(Easing.quad) }),
+        withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.quad) })
+      ),
+      -1,
+      true
+    );
+    tiltDeg.value = withRepeat(
+      withSequence(
+        withTiming(0.7, { duration: 3200, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-0.7, { duration: 3200, easing: Easing.inOut(Easing.quad) })
+      ),
+      -1,
+      true
+    );
 
     return () => {
-      mounted = false;
+      cancelAnimation(translateY);
+      cancelAnimation(tiltDeg);
     };
-  }, []);
+  }, [allowIdleFloat]);
 
   const animatedPackStyle = useAnimatedStyle(() => {
     return {
@@ -240,24 +247,24 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
           </Text>
           <Text style={[styles.ctaButtonText, { color: btnTextColor }]}>
             {effectiveState === 'SEALED'
-              ? '前往长按破封'
+              ? '继续这次奇遇'
               : effectiveState === 'COLLECTED'
-              ? '鉴赏今日 2.5D 藏卡'
-              : '拆开盲袋'}
+              ? '鉴赏今日藏卡'
+              : '拆开看看'}
           </Text>
           <Text style={[styles.ctaArrow, { color: accentColor }]}>→</Text>
         </TactilePress>
       </MagneticPress>
 
-      {/* 当今日已拆包时，提供清晰的次级加抽小入口，彻底杜绝主展柜莫名变回未拆卡包 */}
-      {showingCard && onExtraOpenPack && (
+      {/* V1.0 §2.1：仅在今日卡片已正式入册后才提供温和的额外体验入口，待处理期间绝不出现第二个抽卡主按钮 */}
+      {effectiveState === 'COLLECTED' && onExtraOpenPack && (
         <TouchableOpacity
           onPress={onExtraOpenPack}
           activeOpacity={0.75}
           style={styles.extraPackLink}
         >
           <Text style={[styles.extraPackLinkText, { color: colors.textSecondary }]}>
-            + 想再体验一次撕包？开启额外盲袋
+            + 想再拆一包看看？
           </Text>
         </TouchableOpacity>
       )}
@@ -302,8 +309,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     backgroundColor: 'transparent',
-    paddingTop: 2,
-    paddingBottom: 18,
+    paddingTop: 0,
+    paddingBottom: 12,
     paddingHorizontal: 20,
     position: 'relative',
   },
@@ -312,7 +319,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 6,
     paddingHorizontal: 2,
   },
   vitrineMetaText: {
@@ -329,7 +336,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    paddingVertical: 10,
     borderRadius: 20,
     borderWidth: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.02)',

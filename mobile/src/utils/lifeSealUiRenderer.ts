@@ -729,10 +729,44 @@ export async function renderLifeSealUiLayer(
   }
 
   // ============================================================================
-  // 5. 中下部偏左：任务信息 (今日奇遇 + 任务主文案 + 网感补刀)
+  // 5. 中下部偏左：任务信息 (今日奇遇 + 任务主文案 + 补刀短句，带安全宽度折行防裁切)
   // ============================================================================
   const textLeftX = 88 * sx;
-  let cursorY = 735 * sy;
+  const maxTextW = (1080 - 88 * 2) * sx;
+  let cursorY = 720 * sy;
+
+  const wrapCanvasLines = (raw: string, maxLines: number): string[] => {
+    const out: string[] = [];
+    const paragraphs = String(raw || '').split('\n');
+    for (const para of paragraphs) {
+      let cur = '';
+      for (const ch of Array.from(para)) {
+        const test = cur + ch;
+        if (ctx.measureText(test).width > maxTextW && cur.length > 0) {
+          out.push(cur);
+          cur = ch;
+          if (out.length >= maxLines) break;
+        } else {
+          cur = test;
+        }
+      }
+      if (out.length >= maxLines) break;
+      if (cur) out.push(cur);
+      if (out.length >= maxLines) break;
+    }
+    if (out.length === maxLines) {
+      const joinedOriginal = String(raw || '').replace(/\n/g, '');
+      const joinedOut = out.join('');
+      if (joinedOut.length < joinedOriginal.length) {
+        let last = out[maxLines - 1];
+        while (last.length > 1 && ctx.measureText(`${last}…`).width > maxTextW) {
+          last = last.slice(0, -1);
+        }
+        out[maxLines - 1] = `${last}…`;
+      }
+    }
+    return out;
+  };
 
   ctx.save();
   ctx.textAlign = 'left';
@@ -740,31 +774,38 @@ export async function renderLifeSealUiLayer(
   ctx.shadowBlur = 16 * s;
   ctx.shadowOffsetY = 3 * s;
 
-  // 5.1 今日奇遇小标题
+  // 5.1 今日奇遇小标题（安全 1~2 行折行）
   if (meta.taskHeader) {
-    ctx.font = `600 ${Math.round(35 * s)}px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif`;
+    ctx.font = `600 ${Math.round(33 * s)}px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
-    ctx.fillText(meta.taskHeader, textLeftX, cursorY);
-    cursorY += 66 * sy;
+    const headerLines = wrapCanvasLines(meta.taskHeader, 2);
+    for (const hl of headerLines) {
+      ctx.fillText(hl, textLeftX, cursorY);
+      cursorY += 48 * sy;
+    }
+    cursorY += 12 * sy;
   }
 
-  // 5.2 主任务内容 (支持多行)
+  // 5.2 主任务内容 (安全多行折行，绝不超出右边框)
   if (meta.taskMainText) {
-    ctx.font = `700 ${Math.round(52 * s)}px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif`;
+    ctx.font = `700 ${Math.round(50 * s)}px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.fillStyle = '#ffffff';
-    const lines = meta.taskMainText.split('\n');
-    for (const line of lines) {
+    const mainLines = wrapCanvasLines(meta.taskMainText, 2);
+    for (const line of mainLines) {
       ctx.fillText(line, textLeftX, cursorY);
-      cursorY += 72 * sy;
+      cursorY += 64 * sy;
     }
   }
 
-  // 5.3 网感补刀副文案
-  if (meta.taskSubText) {
-    cursorY += 10 * sy;
-    ctx.font = `500 ${Math.round(32 * s)}px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  // 5.3 网感补刀副文案（安全单行省略，不侵入底部胶囊）
+  if (meta.taskSubText && cursorY < 945 * sy) {
+    cursorY += 6 * sy;
+    ctx.font = `500 ${Math.round(30 * s)}px "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
-    ctx.fillText(meta.taskSubText, textLeftX, cursorY);
+    const subLines = wrapCanvasLines(meta.taskSubText, 1);
+    if (subLines[0]) {
+      ctx.fillText(subLines[0], textLeftX, cursorY);
+    }
   }
   ctx.restore();
 

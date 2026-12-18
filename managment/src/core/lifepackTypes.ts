@@ -14,6 +14,8 @@ export type ProductionStatus =
   | 'READY_FOR_EXPORT'
   | 'ARCHIVED';
 
+export type EditorialStatus = 'draft' | 'review' | 'approved' | 'deprecated';
+
 export type AssetType =
   | 'SOURCE_IMAGE'
   | 'BACKGROUND'
@@ -69,6 +71,8 @@ export interface TaskContent {
   budgetLevel: BudgetLevel;
   socialIntensity: SocialIntensity;
   safetyNotes?: string;
+  alternatives?: string[];
+  fallbackPlan?: string;
   completionTitle: string;
   completionMessage: string;
   blessingTexts?: string[];
@@ -196,6 +200,8 @@ export interface CardDefinition {
   /** CSV 企划与生图/建模制作规范（用于详情勾选与批量生产追踪） */
   productionSpec?: CardProductionSpec;
   status: ProductionStatus;
+  editorialStatus?: EditorialStatus;
+  assetVersion?: number;
   version: number;
   contextMatch?: CardContextMatch;
   task: TaskContent;

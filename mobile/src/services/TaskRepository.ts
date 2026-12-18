@@ -80,16 +80,67 @@ class TaskRepositoryImpl {
 
   async getPuzzleState(): Promise<PuzzleState> {
     await this.init();
-    return { ...this.puzzle };
+    return {
+      ...this.puzzle,
+      collectedPieceIndices: [...(this.puzzle.collectedPieceIndices || [])],
+    };
+  }
+
+  /**
+   * 卡片奇遇完成并收进卡册时，自动补发下一块未点亮的拼图碎片（V1.0 §2.8 & C4）
+   * 严格幂等：不会越界也不会重复插入同一索引。
+   */
+  async awardNextPuzzlePiece(): Promise<{
+    awarded: boolean;
+    pieceIndex?: number;
+    puzzle: PuzzleState;
+  }> {
+    await this.init();
+    const total = Math.max(1, this.puzzle.totalPieces || 5);
+    const collected = new Set<number>(this.puzzle.collectedPieceIndices || []);
+    for (let idx = 0; idx < total; idx++) {
+      if (!collected.has(idx)) {
+        collected.add(idx);
+        this.puzzle = {
+          ...this.puzzle,
+          collectedPieceIndices: Array.from(collected).sort((a, b) => a - b),
+        };
+        await this.persist();
+        return {
+          awarded: true,
+          pieceIndex: idx,
+          puzzle: {
+            ...this.puzzle,
+            collectedPieceIndices: [...this.puzzle.collectedPieceIndices],
+          },
+        };
+      }
+    }
+    return {
+      awarded: false,
+      puzzle: {
+        ...this.puzzle,
+        collectedPieceIndices: [...(this.puzzle.collectedPieceIndices || [])],
+      },
+    };
   }
 
   /**
    * 安全重置任务与拼图状态（绝不抹除用户配置）
    */
   async resetProgression(): Promise<void> {
-    this.tasks = [...MOCK_DAILY_TASKS];
-    this.puzzle = { ...MOCK_PUZZLE_STATE };
+    this.tasks = MOCK_DAILY_TASKS.map((t) => ({ ...t }));
+    this.puzzle = {
+      ...MOCK_PUZZLE_STATE,
+      collectedPieceIndices: [...MOCK_PUZZLE_STATE.collectedPieceIndices],
+    };
+    this.initialized = true;
     await this.persist();
+  }
+
+  async reloadFromStorage(): Promise<void> {
+    this.initialized = false;
+    await this.init();
   }
 
   private async persist() {

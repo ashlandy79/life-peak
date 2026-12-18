@@ -26,7 +26,10 @@ import { DAILY_PACK_ID } from '../../data/mockPacks';
 import { DoodleSparkle, DoodleCat } from '../../components/DoodleDeco';
 import { TcgHoloCard, TcgHoloCardRef } from '../../components/TcgHoloCard';
 import { StaticCardView } from '../../components/StaticCardView';
-import { HoloPackTearStage } from '../../components/HoloPackTearStage';
+import {
+  HoloPackTearStage,
+  type HoloPackTearStageRef,
+} from '../../components/HoloPackTearStage';
 import { resolveMobilePackRarity } from '../../utils/mobilePackStageHtml';
 import { CosmicParticles } from '../../components/cosmic/CosmicParticles';
 import { CosmicBackdropOverlay } from '../../components/cosmic/CosmicBackdropOverlay';
@@ -34,6 +37,7 @@ import { PrismBeam } from '../../components/cosmic/PrismBeam';
 import { GroundEnergyRing } from '../../components/cosmic/GroundEnergyRing';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { useTheme } from '../../theme/ThemeContext';
+import { useMotionAndRender } from '../../hooks/useMotionAndRender';
 import { componentSizes } from '../../theme/tokens';
 import { CardSwapDeck, type CardSwapDeckRef } from '../../components/motion/CardSwapDeck';
 import { ArcFocusSlot } from '../../components/motion/ArcFocusSlot';
@@ -45,15 +49,16 @@ type PackStage = 'SEALED' | 'CARD_BACK' | 'REVEALED' | 'DRAFT_PICK';
 export default function PackOpeningScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: winWidth } = useWindowDimensions();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isDesktop = winWidth >= 768;
   const { colors, isDark } = useTheme();
+  const { reduceMotion } = useMotionAndRender();
   const params = useLocalSearchParams<{ packId?: string }>();
   const targetPackId = params.packId || DAILY_PACK_ID;
 
-  const packWidth = Math.min(winWidth * 0.78, 300);
+  const packWidth = Math.min(winWidth * 0.72, Math.round(winHeight * 0.29), 286);
   const packHeight = Math.round(packWidth * (924 / 565));
-  const cardWidth = Math.min(winWidth * 0.8, 330);
+  const cardWidth = Math.min(winWidth * 0.74, Math.round(winHeight * 0.34), 312);
   const cardHeight = Math.round(cardWidth * 1.4);
   const draftCardWidthPc = Math.min(Math.floor((winWidth - 140) / 3), 240);
   const draftCardHeightPc = Math.round(draftCardWidthPc * 1.4);
@@ -69,6 +74,8 @@ export default function PackOpeningScreen() {
   const [drawResult, setDrawResult] = useState<DrawResult | null>(null);
   const drawResultRef = useRef<DrawResult | null>(null);
   const hasCommittedRef = useRef<boolean>(false);
+  const hasTornRef = useRef<boolean>(false);
+  const [skipFlipImmediate, setSkipFlipImmediate] = useState<boolean>(false);
 
   // Draft 3-pick-1 state (held in memory until user confirms 1 card)
   const [draftCandidates, setDraftCandidates] = useState<DrawResult[]>([]);
@@ -77,6 +84,7 @@ export default function PackOpeningScreen() {
   const [isCommittingDraft, setIsCommittingDraft] = useState<boolean>(false);
 
   const lastReportedProgressRef = useRef<number>(0);
+  const packStageRef = useRef<HoloPackTearStageRef | null>(null);
   const tcgCardRef = useRef<TcgHoloCardRef | null>(null);
   const draftDeckRef = useRef<CardSwapDeckRef | null>(null);
   const flipStartedRef = useRef<boolean>(false);
@@ -129,6 +137,8 @@ export default function PackOpeningScreen() {
       if (!mounted) return;
       setIsDraftMode(draftMode);
       hasCommittedRef.current = false;
+      hasTornRef.current = false;
+      setSkipFlipImmediate(false);
 
       if (draftMode) {
         const candidates = await DrawService.drawDraftCandidates(targetPackId, 3);
@@ -186,10 +196,14 @@ export default function PackOpeningScreen() {
     if (!target) return null;
     if (!hasCommittedRef.current) {
       hasCommittedRef.current = true;
-      await DrawService.commitDraw(target.pack.id, {
-        ...target.instance,
-        status: 'SEALED',
-      });
+      await DrawService.commitDraw(
+        target.pack.id,
+        {
+          ...target.instance,
+          status: 'SEALED',
+        },
+        target.idempotencyKey
+      );
     }
     return target.instance;
   }, []);
@@ -225,7 +239,9 @@ export default function PackOpeningScreen() {
     void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     await ensureCurrentDrawCommitted();
     hasCommittedRef.current = false;
+    hasTornRef.current = false;
     flipStartedRef.current = false;
+    setSkipFlipImmediate(false);
     const newRes = await DrawService.drawFromPack(targetPackId);
     drawResultRef.current = newRes;
     setDrawResult(newRes);
@@ -240,6 +256,44 @@ export default function PackOpeningScreen() {
     setPackSessionKey((prev) => prev + 1);
     setStage('SEALED');
   };
+
+  // 无障碍/低性能显式跳过动画：仍严格执行幂等落盘，绝不丢失抽卡数据
+  const handleSkipOpeningAnimation = useCallback(() => {
+    if (stage === 'REVEALED' || stage === 'DRAFT_PICK') return;
+    if (flipFinishTimerRef.current) {
+      clearTimeout(flipFinishTimerRef.current);
+      flipFinishTimerRef.current = null;
+    }
+    hasTornRef.current = true;
+    flipStartedRef.current = true;
+    setIsFlipping(false);
+    setTearProgress(1);
+    MicroSound.tick();
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+
+    if (isDraftMode) {
+      setStage('DRAFT_PICK');
+      stardustOpacity.value = 1;
+      cardOpacity.value = 1;
+      cardScale.value = 1;
+      cardTranslateY.value = 0;
+      controlsOpacity.value = 1;
+      controlsTranslateY.value = 0;
+      return;
+    }
+
+    void ensureCurrentDrawCommitted();
+    setSkipFlipImmediate(true);
+    if (stage === 'CARD_BACK') {
+      tcgCardRef.current?.flipToFront(60);
+    }
+    cardOpacity.value = 1;
+    cardScale.value = 1;
+    cardTranslateY.value = 0;
+    controlsOpacity.value = 1;
+    controlsTranslateY.value = 0;
+    setStage('REVEALED');
+  }, [stage, isDraftMode, ensureCurrentDrawCommitted]);
 
   // Called when the single TcgHoloCard mounts after pack tear completes
   const handleSingleCardReady = useCallback(() => {
@@ -266,7 +320,7 @@ export default function PackOpeningScreen() {
       };
 
       const settings = await SettingsRepository.getSettings();
-      const flipDuration = settings.reduceMotion ? 150 : 820;
+      const flipDuration = settings.reduceMotion || reduceMotion ? 120 : 820;
 
       if (tcgCardRef.current?.flipToFront) {
         tcgCardRef.current.flipToFront(flipDuration, finishReveal);
@@ -276,8 +330,18 @@ export default function PackOpeningScreen() {
     }, 120);
   }, [stage]);
 
-  // Tear completion: immediately unmount HoloPackTearStage BEFORE mounting TcgHoloCard (strict 1 WebGL context)
+  // 撕开爆发瞬间立即幂等落盘，同时保留舞台完整播放彩带/光束爆裂动画
+  const handleTearCelebrateStart = useCallback(() => {
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+    if (!isDraftMode) {
+      void ensureCurrentDrawCommitted();
+    }
+  }, [isDraftMode, ensureCurrentDrawCommitted]);
+
+  // Tear completion: unmount HoloPackTearStage AFTER confetti/ribbon celebration finishes
   const handleThreeTearComplete = useCallback(() => {
+    if (hasTornRef.current) return;
+    hasTornRef.current = true;
     void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
 
     if (isDraftMode) {
@@ -299,6 +363,16 @@ export default function PackOpeningScreen() {
     cardScale.value = withSpring(1.0, { damping: 14, stiffness: 86 });
     cardTranslateY.value = withSpring(0, { damping: 15, stiffness: 85 });
   }, [isDraftMode, ensureCurrentDrawCommitted]);
+
+  // 点击底部无障碍按钮触发完整撕包 + 彩带演出
+  const handleTapTriggerAutoTear = useCallback(() => {
+    if (hasTornRef.current || tearProgress >= 1) return;
+    if (packStageRef.current) {
+      packStageRef.current.triggerAutoTear();
+    } else {
+      handleThreeTearComplete();
+    }
+  }, [tearProgress, handleThreeTearComplete]);
 
   // Draft 3-pick-1 navigation
   const switchDraftCard = useCallback(
@@ -426,6 +500,23 @@ export default function PackOpeningScreen() {
             >
               <Text style={[styles.closeText, { color: colors.textPrimary }]}>✕</Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.skipAnimPill,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.72)' : 'rgba(255, 253, 247, 0.9)',
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={handleSkipOpeningAnimation}
+              activeOpacity={0.75}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={[styles.skipAnimText, { color: colors.textSecondary }]}>
+                跳过动画
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <View style={styles.revealTopBar}>
@@ -504,6 +595,7 @@ export default function PackOpeningScreen() {
           >
             <View style={[styles.threeStageWrapper, { width: packWidth, height: packHeight }]}>
               <HoloPackTearStage
+                ref={packStageRef}
                 key={packSessionKey}
                 width={packWidth}
                 height={packHeight}
@@ -512,6 +604,7 @@ export default function PackOpeningScreen() {
                 soundEnabled={soundEnabled}
                 hapticsEnabled={hapticsEnabled}
                 onTearProgress={handleTearProgress}
+                onTearCelebrateStart={handleTearCelebrateStart}
                 onTearComplete={handleThreeTearComplete}
               />
             </View>
@@ -530,12 +623,14 @@ export default function PackOpeningScreen() {
                 ref={tcgCardRef}
                 card={drawResult.card}
                 isSealed={true}
-                initialRotationY={180}
+                initialRotationY={skipFlipImmediate ? 0 : 180}
                 tier={drawResult.card.tier || 'rare'}
                 cardWidth={cardWidth}
-                onCardReady={handleSingleCardReady}
+                onCardReady={skipFlipImmediate ? undefined : handleSingleCardReady}
               />
-              {Platform.OS === 'web' && isFlipping && <div className="card-flip-sheen" />}
+              {Platform.OS === 'web' && isFlipping && !reduceMotion && (
+                <div className="card-flip-sheen" />
+              )}
             </View>
 
             {stage === 'REVEALED' && (
@@ -701,18 +796,27 @@ export default function PackOpeningScreen() {
       >
         {stage === 'SEALED' || stage === 'CARD_BACK' ? (
           <View style={styles.preRevealContent}>
+            {stage === 'SEALED' && (
+              <TouchableOpacity
+                style={[
+                  styles.tapOpenFallbackBtn,
+                  {
+                    backgroundColor: colors.textPrimary,
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={handleTapTriggerAutoTear}
+                activeOpacity={0.85}
+                disabled={tearProgress >= 1}
+              >
+                <Text style={[styles.tapOpenFallbackText, { color: colors.surface }]}>
+                  点击直接拆开卡包
+                </Text>
+              </TouchableOpacity>
+            )}
             <Text style={[styles.preRevealQuoteLine1, { color: colors.textPrimary }]}>
-              每一次撕开，
+              每一次撕开，都是新的生活邀请。
             </Text>
-            <View style={styles.preRevealQuoteRow}>
-              <Text style={[styles.preRevealQuoteLine2, { color: colors.textPrimary }]}>
-                都是新的故事。
-              </Text>
-              <Text style={[styles.quoteSparkle, { color: colors.gold }]}>✧</Text>
-            </View>
-            <View style={styles.preRevealCatCorner}>
-              <DoodleCat size={32} color={colors.textSecondary} />
-            </View>
           </View>
         ) : stage === 'DRAFT_PICK' && activeDraft ? (
           <Animated.View style={[styles.bottomRevealArea, animatedControlsStyle]}>
@@ -847,8 +951,34 @@ const styles = StyleSheet.create({
   tearTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
+    justifyContent: 'space-between',
     height: 56,
+  },
+  skipAnimPill: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipAnimText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  tapOpenFallbackBtn: {
+    minHeight: componentSizes.minTouchTarget,
+    paddingHorizontal: 24,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  tapOpenFallbackText: {
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   revealTopBar: {
     flexDirection: 'row',
@@ -974,14 +1104,12 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   holoHintRow: {
-    position: 'absolute',
-    bottom: -32,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    marginTop: 12,
+    paddingHorizontal: 18,
     zIndex: 20,
   },
   holoHintSparkle: {

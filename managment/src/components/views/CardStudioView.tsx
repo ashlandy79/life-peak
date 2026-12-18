@@ -1277,6 +1277,162 @@ export const CardStudioView: React.FC<CardStudioViewProps> = ({
                     </div>
 
                     <div className="border-t border-neutral-800 pt-3 space-y-3">
+                      <div className="text-xs font-bold text-amber-300">
+                        V1.0 内容审核、安全边界与零压力平替
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="text-[11px] text-neutral-400 block mb-1">
+                            内容发布状态 (editorialStatus)
+                          </label>
+                          <select
+                            value={cardDef.editorialStatus || 'approved'}
+                            onChange={(e) =>
+                              setCardDef({
+                                ...cardDef,
+                                editorialStatus: e.target.value as any,
+                              })
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-100"
+                          >
+                            <option value="draft">草稿 (draft)</option>
+                            <option value="review">审核中 (review)</option>
+                            <option value="approved">已发布可抽取 (approved)</option>
+                            <option value="deprecated">已下架（历史收藏可见 · deprecated）</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] text-neutral-400 block mb-1">
+                            资产版本号 (assetVersion)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={cardDef.assetVersion || cardDef.version || 1}
+                            onChange={(e) =>
+                              setCardDef({
+                                ...cardDef,
+                                assetVersion: Math.max(1, Number(e.target.value) || 1),
+                              })
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-100"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] text-neutral-400 block mb-1">室内外场景</label>
+                          <select
+                            value={cardDef.task.locationType || 'ANY'}
+                            onChange={(e) =>
+                              setCardDef({
+                                ...cardDef,
+                                task: { ...cardDef.task, locationType: e.target.value as any },
+                              })
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-100"
+                          >
+                            <option value="ANY">室内外皆可</option>
+                            <option value="INDOOR">仅室内</option>
+                            <option value="OUTDOOR">适合户外</option>
+                            <option value="ONLINE">线上即可</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-neutral-400 block mb-1">预算级别</label>
+                          <select
+                            value={cardDef.task.budgetLevel || 'FREE'}
+                            onChange={(e) =>
+                              setCardDef({
+                                ...cardDef,
+                                task: {
+                                  ...cardDef.task,
+                                  budgetLevel: e.target.value as any,
+                                  requiresPurchase: e.target.value !== 'FREE',
+                                },
+                              })
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-100"
+                          >
+                            <option value="FREE">零预算</option>
+                            <option value="LOW">可选轻消费</option>
+                            <option value="MEDIUM">中预算</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-neutral-400 block mb-1">社交强度</label>
+                          <select
+                            value={cardDef.task.socialIntensity || 'NONE'}
+                            onChange={(e) =>
+                              setCardDef({
+                                ...cardDef,
+                                task: {
+                                  ...cardDef.task,
+                                  socialIntensity: e.target.value as any,
+                                  requiresStrangerInteraction: e.target.value === 'BOLD',
+                                },
+                              })
+                            }
+                            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-100"
+                          >
+                            <option value="NONE">独处</option>
+                            <option value="LIGHT">轻社交</option>
+                            <option value="BOLD">含陌生人互动</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] text-neutral-400 block mb-1">
+                          安全边界提醒 (safetyNotes)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={cardDef.task.safetyNotes || ''}
+                          onChange={(e) =>
+                            setCardDef({
+                              ...cardDef,
+                              task: { ...cardDef.task, safetyNotes: e.target.value },
+                            })
+                          }
+                          placeholder="户外/夜间/饮食/社交任务的温柔安全提示，例如：如不想与陌生人交流，可直接采用独处平替。"
+                          className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-2.5 text-xs text-neutral-100"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] text-neutral-400 block mb-1">
+                          免费 / 室内 / 独处平替方案 (alternatives，每行一条)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={(cardDef.task.alternatives || []).join('\n')}
+                          onChange={(e) => {
+                            const lines = e.target.value
+                              .split('\n')
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            setCardDef({
+                              ...cardDef,
+                              task: {
+                                ...cardDef.task,
+                                alternatives: lines,
+                                fallbackPlan: lines[0] || cardDef.task.fallbackPlan,
+                              },
+                            });
+                          }}
+                          placeholder={'如不想出门，可在窗边看云 10 秒代替\n如无预算，可改用家中现有食材'}
+                          className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-2.5 text-xs text-neutral-100"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="border-t border-neutral-800 pt-3 space-y-3">
                       <div className="text-xs font-bold text-neutral-200">解封达成奖励与祝词</div>
                       <div>
                         <label className="text-[11px] text-neutral-400 block mb-1">达成祝词标题</label>

@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
+import { useMotionAndRender } from '../../hooks/useMotionAndRender';
 
 export const PrismBeam: React.FC<{ style?: any }> = ({ style }) => {
-  if (Platform.OS !== 'web') return null;
+  const { renderConfig, reduceMotion } = useMotionAndRender();
+  if (Platform.OS !== 'web' || reduceMotion || !renderConfig.enablePrismBeam) return null;
 
   return (
     <View style={[styles.container, style]} pointerEvents="none">

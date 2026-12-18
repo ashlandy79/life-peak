@@ -13,6 +13,8 @@ export const MOCK_USER: UserProfile = {
     reduceMotion: false,
     soundEnabled: true,
     hapticsEnabled: true,
-    themeMode: 'night',
+    themeMode: 'day',
+    renderQuality: 'auto',
+    showDailyMicroTasks: false,
   },
 };

@@ -11,7 +11,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { PackRepository } from '../../services/PackRepository';
 import { PackDefinition } from '../../types/pack';
-import { colors } from '../../theme/colors';
 import { useTheme } from '../../theme/ThemeContext';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { DoodleSparkle } from '../../components/DoodleDeco';
@@ -110,7 +109,6 @@ export default function PackDetailScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.paper,
     justifyContent: 'space-between',
   },
   center: {
@@ -119,7 +117,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14,
-    color: colors.inkMuted,
   },
   topBar: {
     paddingHorizontal: 20,
@@ -131,7 +128,6 @@ const styles = StyleSheet.create({
   backButtonText: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.ink,
   },
   content: {
     alignItems: 'center',
@@ -162,17 +158,14 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '800',
-    color: colors.ink,
   },
   subtitle: {
     fontSize: 14,
-    color: colors.moss,
     fontWeight: '600',
     marginTop: 4,
   },
   desc: {
     fontSize: 13,
-    color: colors.inkMuted,
     textAlign: 'center',
     lineHeight: 18,
     marginTop: 10,
@@ -184,36 +177,31 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   statPill: {
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#ECE5D8',
     alignItems: 'center',
   },
   statLabel: {
     fontSize: 10,
-    color: colors.inkMuted,
   },
   statValue: {
     fontSize: 13,
     fontWeight: '700',
-    color: colors.ink,
     marginTop: 2,
   },
   actionContainer: {
     paddingHorizontal: 24,
   },
   openButton: {
-    backgroundColor: colors.moss,
     paddingVertical: 15,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.moss,
+    shadowColor: '#1F1B18',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 3,
   },

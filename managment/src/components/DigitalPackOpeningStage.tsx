@@ -84,13 +84,19 @@ const pose = (
 };
 
 const TEAR = 10.5;
-const N = 96;
-const K = 12;
+const N = 48;
+const K = 8;
 const Y_MIN = 8;
 const Y_MAX = 19.5;
+const NR = 18;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const hexAlpha = (hex: string, a: number) => {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`;
+};
 
 const SKINS: [string, string][] = [
   ['Holo Silver', '#d7dce8'],
@@ -101,20 +107,6 @@ const SKINS: [string, string][] = [
   ['Night', '#23273d'],
   ['Bubblegum', '#ec4f9a'],
 ];
-
-const BANDS = [
-  '#ff3d6e',
-  '#ff8a3d',
-  '#ffd34d',
-  '#4fd9a0',
-  '#4fb2ff',
-  '#8b6cff',
-  '#ff5cc8',
-];
-const NR = 35;
-const CY = 107.5;
-const SPAN = 1500;
-const TIP = 36;
 
 const poly = (a: number[][]) =>
   `polygon(${a
@@ -295,8 +287,7 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
   const flapRef = useRef<HTMLDivElement | null>(null);
   const hitRef = useRef<HTMLButtonElement | null>(null);
   const groundRef = useRef<HTMLElement | null>(null);
-  const flowRef = useRef<HTMLDivElement | null>(null);
-  const raysRef = useRef<SVGSVGElement | null>(null);
+  const fxBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cardContainerRef = useRef<HTMLDivElement | null>(null);
   const stageElRef = useRef<HTMLElement | null>(null);
@@ -314,6 +305,16 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     nudgeAt: 5,
     PW: 300,
     PH: 435,
+    stageW: 960,
+    stageH: 640,
+    winW: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    winH: typeof window !== 'undefined' ? window.innerHeight : 800,
+    dpr: 1,
+    lastClipP: -1,
+    cardVisible: false,
+    stageShaking: false,
+    raysCleared: true,
+    isHoloSilver: true,
     settleTimeout: null as any,
     wasDrag: false,
     viaKey: false,
@@ -331,14 +332,17 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     } | null,
     pointer: { x: 0, y: 0, in: false },
     bits: [] as any[],
+    streamers: [] as any[],
     jag: [] as number[][],
-    lines: [] as any[],
-    ribbons: [] as any[],
-    stops: [] as SVGStopElement[],
-    reach: 0,
-    drained: false,
-    Y0: 62.5,
-    R0: 45,
+    rays: [] as {
+      pctX: number;
+      angle: number;
+      width: number;
+      color: string;
+      lenFactor: number;
+      g: Spring;
+      on: boolean;
+    }[],
     P: pose({ x: 0, y: 0, rx: 0, ry: 0, rz: 0 }, 0.7, 0.28),
     eye: pose({ x: 0, y: 0 }, 0.18, 0.3),
     tear: {
@@ -437,131 +441,32 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     );
   }, []);
 
-  // 彩虹喷射粒子系统
-  const sprout = useCallback(() => {
+  // Canvas 2D 柔和羽化体积光束系统（零 SVG DOM / 零 3D mask 合成开销）
+  const initRays = useCallback(() => {
     const s = stateVal.current;
-    if (!raysRef.current) return;
-    const k0 = Math.floor(rand(0, 7));
-    const u = s.PW / 100;
-    s.Y0 = 62.5 + (((Y_MAX - TEAR) / 100) * s.PH) / u;
-    s.R0 = CY - s.Y0;
-    s.lines = Array.from({ length: NR + 1 }, (_, j) => {
-      const ox = 3 + (94 * j) / NR;
-      const x = 50 + ((ox - 50) * s.R0) / 45;
-      const a = Math.atan2(x - 50, s.R0) + rand(-0.012, 0.012);
+    const palette = raritySpecRef.current.bands;
+    const k0 = Math.floor(rand(0, palette.length));
+    s.rays = Array.from({ length: NR }, (_, j) => {
+      const t = (j + 0.5) / NR;
+      const spread = (t - 0.5) * 1.15 + rand(-0.025, 0.025);
       return {
-        ox,
-        x,
-        ux: Math.sin(a),
-        uy: -Math.cos(a),
-        ph: j * 0.35 + rand(-0.1, 0.1),
-        r: Math.hypot(x - 50, s.R0),
-      };
-    });
-    s.ribbons = Array.from({ length: NR }, (_, j) => {
-      const r = (s.lines[j].r + s.lines[j + 1].r) / 2;
-      const palette = raritySpecRef.current.bands;
-      return {
-        mx: (s.lines[j].ox + s.lines[j + 1].ox) / 2,
-        gx: (s.lines[j].x + s.lines[j + 1].x) / 2,
-        r,
-        L: 0,
-        c: palette[(j + k0) % palette.length],
+        pctX: 8 + t * 84,
+        angle: spread,
+        width: rand(16, 30),
+        color: palette[(j + k0) % palette.length],
+        lenFactor: rand(0.78, 1.28),
+        g: new Spring(0, 0.38, 0.25),
         on: false,
-        len: 0,
-        g: new Spring(0, 0.4, 0.3),
       };
     });
-
-    const raysEl = raysRef.current;
-    raysEl.innerHTML = `<defs><radialGradient id="mote"><stop offset=".2" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-      ${s.ribbons
-        .map(
-          (b, j) =>
-            `<linearGradient id="b${j}" gradientUnits="userSpaceOnUse" x1="${b.gx.toFixed(
-              2
-            )}" y1="${s.Y0.toFixed(2)}" x2="${(
-              b.gx -
-              (s.lines[j].ux + s.lines[j + 1].ux) * 20
-            ).toFixed(2)}" y2="${(
-              s.Y0 -
-              (s.lines[j].uy + s.lines[j + 1].uy) * 20
-            ).toFixed(2)}"><stop stop-color="#fff"/><stop offset="1" stop-color="${
-              b.c
-            }"/></linearGradient>`
-        )
-        .join('')}
-      <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="${
-        s.Y0
-      }" x2="0" y2="${s.Y0 - SPAN}"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <mask id="fade-g"><rect x="-200" y="${
-        s.Y0 - SPAN
-      }" width="500" height="${SPAN}" fill="url(#fade)"/></mask>
-      </defs><g mask="url(#fade-g)">${s.ribbons
-        .map((_, j) => `<path fill="url(#b${j})"/>`)
-        .join('')}</g>`;
-
-    s.stops = Array.from(raysEl.querySelectorAll('#fade stop'));
-    s.drained = false;
   }, []);
 
-  const pour = useCallback(
-    (dt: number) => {
-      const s = stateVal.current;
-      const ft = s.t;
-      const xt =
-        s.tear.dir > 0 ? s.tear.p.x * 100 : 100 - s.tear.p.x * 100;
-      const sway = Math.sin(ft * 0.9) * 1.5;
-      const go = stateRef.current === 'open' || stateRef.current === 'spread';
-      const el = s.t - s.openedAt;
-      const u = s.PW / 100;
-      const a = (s.P.rz.x * Math.PI) / 180;
-      const roof =
-        60 +
-        ((-window.innerHeight / 2 - s.P.y.x) / Math.cos(a) +
-          s.PH * (0.5 - TEAR / 100)) /
-          u;
-      const soft = TIP;
-      const full =
-        ((s.Y0 + s.R0 - roof) * (s.ribbons[0]?.r || 45)) / s.R0 + soft + 20;
-      const far = go
-        ? s.reach +
-          (full - s.reach) * (1 - (1 - Math.min(1, el / 0.5)) ** 2)
-        : s.reach;
-      const tail =
-        s.R0 -
-        5 +
-        (go ? (full + 21 - s.R0) * clamp((el - 0.35) / 0.55, 0, 1) ** 2 : 0);
-      const carry = go ? (45 * el * el) / (el + 0.25) : 0;
-
-      for (const b of s.ribbons) {
-        if (
-          stateRef.current === 'idle' &&
-          s.tear.p.x > 0 &&
-          (s.tear.dir > 0 ? b.mx < xt : b.mx > xt)
-        ) {
-          b.on = true;
-        }
-        b.g.to = b.on ? 1 : 0;
-        b.len = b.L * Math.max(0, b.g.x) + far - s.reach;
-      }
-      if (s.stops.length >= 4) {
-        [tail - 16, tail, far - soft, far].forEach((o, i) =>
-          s.stops[i]?.setAttribute(
-            'offset',
-            clamp(Math.min(o, far) / SPAN, 0, 1).toFixed(4)
-          )
-        );
-      }
-    },
-    []
-  );
-
-  // 纸花碎屑物理系统
+  // 纸花碎屑 + 飘逸彩带流苏双粒子系统
   const loadBits = useCallback(() => {
     const s = stateVal.current;
     const spec = raritySpecRef.current;
-    const count = Math.max(40, Math.round(220 * spec.particleRatio));
+    const count = Math.max(48, Math.round(180 * spec.particleRatio));
+    const streamerCount = Math.max(14, Math.round(34 * spec.particleRatio));
     s.bits = [];
     for (let i = 0; i < count; i++) {
       s.bits.push({
@@ -569,10 +474,20 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         fill: [...spec.bands, '#fff'][i % (spec.bands.length + 1)],
       });
     }
+    s.streamers = [];
+    for (let i = 0; i < streamerCount; i++) {
+      s.streamers.push({
+        color: spec.bands[i % spec.bands.length],
+      });
+    }
   }, []);
 
   const burstBits = useCallback(() => {
     const s = stateVal.current;
+    const cx = s.stageW / 2;
+    const originY = s.stageH / 2 - s.PH * 0.38;
+    const spreadClamp = clamp(s.winW / 1000, 0.5, 1);
+
     s.bits.forEach((b, i) => {
       const lx = rand(6, 94);
       const vt = 260 + 400 * Math.random() ** 1.5;
@@ -582,16 +497,16 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         ly: yAt(lx) + rand(1, 16),
         lz: rand(4.6, 7),
         up: rand(900, 2600),
-        a: ((lx - 50) / 50 + rand(-0.5, 0.5)) * clamp(window.innerWidth / 1000, 0.5, 1),
-        sp: rand(500, 2700),
+        a: ((lx - 50) / 50 + rand(-0.5, 0.5)) * spreadClamp,
+        sp: rand(500, 2500),
         r: rand(0, 360),
         spin: rand(-700, 700),
         c: 2600 / vt / vt,
         slip: rand(900, 2600),
         glide: Math.sign(lx - 50) * rand(-200, 900),
-        sc: rand(0.9, 1.9),
+        sc: rand(0.9, 1.85),
         ph: rand(0, 6.28),
-        age: i < 50 ? 0 : -rand(0, 0.22),
+        age: i < 50 ? 0 : -rand(0, 0.2),
         x: 0,
         y: 0,
         z: 0,
@@ -599,6 +514,24 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         vy: 0,
         vz: 0,
         r0: 0,
+      });
+    });
+
+    s.streamers.forEach((st, i) => {
+      const lx = rand(10, 90);
+      const spread = ((lx - 50) / 50 + rand(-0.35, 0.35)) * 0.85;
+      const speed = rand(540, 1280);
+      Object.assign(st, {
+        x: cx + ((lx - 50) / 100) * s.PW * 0.88,
+        y: originY + rand(-4, 16),
+        vx: Math.sin(spread) * speed,
+        vy: -Math.cos(spread) * speed - rand(150, 360),
+        len: rand(24, 48),
+        width: rand(3.2, 5.4),
+        waveFreq: rand(7, 12),
+        waveAmp: rand(4, 9),
+        ph: rand(0, 6.28),
+        age: i < 12 ? 0 : -rand(0, 0.14),
       });
     });
   }, [yAt]);
@@ -649,10 +582,12 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
           band(d > 0 ? [...torn, tip] : [tip, ...torn], 1)
         );
 
-      for (const r of s.rimsData) {
-        const side = r.s > 0 ? 100 : 0;
-        if (d > 0 ? side <= xt : side >= xt) {
-          r.el.style.top = `${Math.max(r.top, yAt(side) + 1.4).toFixed(2)}%`;
+      if (!s.isHoloSilver) {
+        for (const r of s.rimsData) {
+          const side = r.s > 0 ? 100 : 0;
+          if (d > 0 ? side <= xt : side >= xt) {
+            r.el.style.top = `${Math.max(r.top, yAt(side) + 1.4).toFixed(2)}%`;
+          }
         }
       }
 
@@ -753,13 +688,14 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     s.openedAt = s.t;
     s.drag = null;
     s.tear.p.x = s.tear.p.to = 1;
+    s.lastClipP = 1;
     clips(1);
 
-    // 卡片从裂口深处开始出场，初始状态与卡包姿态对齐（史诗/隐藏附加旋入初相）
+    // 卡片从裂口前方平稳浮现（初始 Z=22 避免与下坠卡包正面发生 3D 斜交裁切）
     const spec = raritySpecRef.current;
     s.cardPose.x.x = s.cardPose.x.to = 0;
-    s.cardPose.y.x = s.cardPose.y.to = 20;
-    s.cardPose.z.x = s.cardPose.z.to = 2;
+    s.cardPose.y.x = s.cardPose.y.to = 12;
+    s.cardPose.z.x = s.cardPose.z.to = 22;
     s.cardPose.rx.x = s.cardPose.rx.to = 0;
     s.cardPose.ry.x = s.cardPose.ry.to = -spec.spinRevealDeg;
     s.cardPose.rz.x = s.cardPose.rz.to = 0;
@@ -768,24 +704,22 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
 
     if (hitRef.current) hitRef.current.disabled = true;
 
-    // 品质级爆发闪烁与星环扩散
-    if (burstFlashRef.current) {
-      burstFlashRef.current.classList.remove('active');
-      if (spec.burstFlashColor) {
-        burstFlashRef.current.style.background = `radial-gradient(circle at 50% 44%, ${spec.burstFlashColor}, transparent 72%)`;
-        void burstFlashRef.current.offsetWidth;
-        burstFlashRef.current.classList.add('active');
+    // 品质级爆发闪烁与星环扩散（使用嵌套 rAF 替代 offsetWidth 强制同步重排）
+    const flashEl = burstFlashRef.current;
+    const ringEl = burstRingRef.current;
+    if (flashEl) flashEl.classList.remove('active');
+    if (ringEl) ringEl.classList.remove('active');
+    requestAnimationFrame(() => {
+      if (flashEl && spec.burstFlashColor) {
+        flashEl.style.background = `radial-gradient(circle at 50% 44%, ${spec.burstFlashColor}, transparent 72%)`;
+        requestAnimationFrame(() => flashEl.classList.add('active'));
       }
-    }
-    if (burstRingRef.current) {
-      burstRingRef.current.classList.remove('active');
-      if (spec.burstRingColor) {
-        burstRingRef.current.style.borderColor = spec.burstRingColor;
-        burstRingRef.current.style.boxShadow = `0 0 28px ${spec.burstRingColor}`;
-        void burstRingRef.current.offsetWidth;
-        burstRingRef.current.classList.add('active');
+      if (ringEl && spec.burstRingColor) {
+        ringEl.style.borderColor = spec.burstRingColor;
+        ringEl.style.boxShadow = `0 0 28px ${spec.burstRingColor}`;
+        requestAnimationFrame(() => ringEl.classList.add('active'));
       }
-    }
+    });
     if (spotlightDimRef.current) {
       spotlightDimRef.current.style.opacity =
         spec.id === 'secret' ? '0.55' : spec.id === 'epic' ? '0.25' : '0';
@@ -823,6 +757,11 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     // 1.0 系列统一使用“银箔 + 黑色手绘”卡包，重置时不再随机换色。
     const skinPair = SKINS[0];
     setCurrentSkinName(skinPair[0]);
+    s.isHoloSilver = skinPair[0] === 'Holo Silver';
+    s.lastClipP = -1;
+    s.cardVisible = false;
+    s.stageShaking = false;
+    s.raysCleared = true;
 
     if (packRef.current) {
       const st = packRef.current.style;
@@ -831,7 +770,6 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       packRef.current.style.visibility = '';
       packRef.current.classList.remove('held', 'hurt', 'tug');
     }
-    if (flowRef.current) flowRef.current.style.visibility = '';
     if (groundRef.current) groundRef.current.style.opacity = '';
 
     path();
@@ -851,7 +789,20 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       flapRef.current.className = 'flap';
       flapRef.current.style.transform = '';
     }
-    if (raysRef.current) raysRef.current.style.cssText = '';
+    if (fxBackCanvasRef.current) {
+      const fxb = fxBackCanvasRef.current.getContext('2d');
+      if (fxb) {
+        fxb.setTransform(1, 0, 0, 1, 0, 0);
+        fxb.clearRect(0, 0, fxBackCanvasRef.current.width, fxBackCanvasRef.current.height);
+      }
+    }
+    if (fxCanvasRef.current) {
+      const fxc = fxCanvasRef.current.getContext('2d');
+      if (fxc) {
+        fxc.setTransform(1, 0, 0, 1, 0, 0);
+        fxc.clearRect(0, 0, fxCanvasRef.current.width, fxCanvasRef.current.height);
+      }
+    }
     if (sceneRef.current) sceneRef.current.classList.remove('flat');
     if (hitRef.current) hitRef.current.disabled = false;
     if (cardContainerRef.current) {
@@ -865,7 +816,7 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     if (stageElRef.current) stageElRef.current.style.transform = '';
     (s as any).anticipationPlayed = false;
 
-    sprout();
+    initRays();
     loadBits();
     audioRef.current?.arrive();
 
@@ -900,7 +851,7 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
     s.settleTimeout = setTimeout(() => {
       stateRef.current = 'idle';
     }, 950);
-  }, [loadBits, path, sprout]);
+  }, [initRays, loadBits, path]);
 
   // 手势交互处理
   const letGo = useCallback(
@@ -1138,31 +1089,52 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       };
     });
 
-    // 测量视口与卡包尺寸
+    // 测量视口与卡包尺寸并缓存到 stateVal（彻底杜绝 frame() 循环中的同步布局读取）
     const measure = () => {
       s.PW = packEl.offsetWidth || 300;
       s.PH = packEl.offsetHeight || 435;
-      if (fxCanvasRef.current && stageRootRef.current) {
-        const d = Math.min(2, window.devicePixelRatio || 1);
+      s.winW = window.innerWidth || 1280;
+      s.winH = window.innerHeight || 800;
+      if (stageRootRef.current) {
+        const d = Math.min(1.5, window.devicePixelRatio || 1);
         const rect = stageRootRef.current.getBoundingClientRect();
-        fxCanvasRef.current.width = rect.width * d;
-        fxCanvasRef.current.height = rect.height * d;
+        s.stageW = Math.max(1, rect.width);
+        s.stageH = Math.max(1, rect.height);
+        s.dpr = d;
+        const cw = Math.max(1, Math.round(s.stageW * d));
+        const ch = Math.max(1, Math.round(s.stageH * d));
+        if (fxBackCanvasRef.current) {
+          fxBackCanvasRef.current.width = cw;
+          fxBackCanvasRef.current.height = ch;
+        }
+        if (fxCanvasRef.current) {
+          fxCanvasRef.current.width = cw;
+          fxCanvasRef.current.height = ch;
+        }
       }
     };
     measure();
     window.addEventListener('resize', measure);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && stageRootRef.current) {
+      ro = new ResizeObserver(measure);
+      ro.observe(stageRootRef.current);
+    }
 
     enter();
 
     return () => {
       window.removeEventListener('resize', measure);
+      ro?.disconnect();
       clearTimeout(s.settleTimeout);
     };
   }, [enter]);
 
-  // 主物理与渲染循环 (60FPS requestAnimationFrame)
+  // 主物理与渲染循环 (60FPS requestAnimationFrame — 零同步重排 / 零 SVG mask)
   useEffect(() => {
     const s = stateVal.current;
+    const fxBackCanvas = fxBackCanvasRef.current;
+    const fxb = fxBackCanvas?.getContext('2d');
     const fxCanvas = fxCanvasRef.current;
     const fxc = fxCanvas?.getContext('2d');
 
@@ -1174,6 +1146,87 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       'M0-6 1.3-1.3 6 0 1.3 1.3 0 6-1.3 1.3-6 0-1.3-1.3Z'
     );
     const BIT_PATHS = [bitPath0, bitPath1, bitPath2];
+
+    const drawVolumetricRays = (fy: number) => {
+      if (!fxBackCanvas || !fxb) return;
+      const isOpen = stateRef.current === 'open' || stateRef.current === 'spread';
+      const el = isOpen ? Math.max(0, s.t - s.openedAt) : 0;
+      const fadeOut = isOpen ? clamp(1 - Math.max(0, el - 0.5) / 0.6, 0, 1) : 1;
+
+      if (s.glow.x <= 0.008 || fadeOut <= 0.01) {
+        if (!s.raysCleared) {
+          fxb.setTransform(1, 0, 0, 1, 0, 0);
+          fxb.clearRect(0, 0, fxBackCanvas.width, fxBackCanvas.height);
+          s.raysCleared = true;
+        }
+        return;
+      }
+
+      s.raysCleared = false;
+      const d = s.dpr;
+      fxb.setTransform(1, 0, 0, 1, 0, 0);
+      fxb.clearRect(0, 0, fxBackCanvas.width, fxBackCanvas.height);
+
+      const cx = s.stageW / 2 + s.P.x.x;
+      const cy = s.stageH / 2 + s.P.y.x + fy * 0.42;
+      const packLeft = cx - s.PW / 2;
+      const tearTopY = cy - s.PH / 2 + (TEAR / 100) * s.PH;
+
+      fxb.save();
+      fxb.scale(d, d);
+      fxb.globalCompositeOperation = 'lighter';
+
+      const glowR = s.PW * (isOpen ? 1.05 : 0.68);
+      const glowGrad = fxb.createRadialGradient(cx, tearTopY + 6, 4, cx, tearTopY - 12, glowR);
+      glowGrad.addColorStop(0, `rgba(255,255,255,${(0.38 * s.glow.x * fadeOut).toFixed(3)})`);
+      glowGrad.addColorStop(0.42, `rgba(186,230,253,${(0.18 * s.glow.x * fadeOut).toFixed(3)})`);
+      glowGrad.addColorStop(1, 'rgba(186,230,253,0)');
+      fxb.fillStyle = glowGrad;
+      fxb.beginPath();
+      fxb.arc(cx, tearTopY - 10, glowR, 0, Math.PI * 2);
+      fxb.fill();
+
+      for (let j = 0; j < s.rays.length; j++) {
+        const r = s.rays[j];
+        if (stateRef.current === 'idle' && s.tear.p.x > 0) {
+          const xt = s.tear.dir > 0 ? s.tear.p.x * 100 : 100 - s.tear.p.x * 100;
+          if (s.tear.dir > 0 ? r.pctX <= xt : r.pctX >= xt) r.on = true;
+        } else if (isOpen) {
+          r.on = true;
+        }
+        r.g.to = r.on ? 1 : 0;
+        const alpha = s.glow.x * clamp(r.g.x, 0, 1) * fadeOut;
+        if (alpha <= 0.01) continue;
+
+        const ox = packLeft + (r.pctX / 100) * s.PW;
+        const oy = tearTopY + 4;
+        const len = (s.PW * 0.46 * r.g.x + (isOpen ? Math.min(300, el * 500) : 0)) * r.lenFactor;
+        const dx = Math.sin(r.angle);
+        const dy = -Math.cos(r.angle);
+        const ex = ox + dx * len;
+        const ey = oy + dy * len;
+        const perpX = -dy;
+        const perpY = dx;
+        const w0 = r.width * 0.24;
+        const w1 = r.width * (isOpen ? 1.2 : 0.78);
+
+        const grad = fxb.createLinearGradient(ox, oy, ex, ey);
+        grad.addColorStop(0, `rgba(255,255,255,${(0.36 * alpha).toFixed(3)})`);
+        grad.addColorStop(0.3, hexAlpha(r.color, 0.42 * alpha));
+        grad.addColorStop(0.72, hexAlpha(r.color, 0.16 * alpha));
+        grad.addColorStop(1, hexAlpha(r.color, 0));
+
+        fxb.fillStyle = grad;
+        fxb.beginPath();
+        fxb.moveTo(ox - perpX * w0, oy - perpY * w0);
+        fxb.lineTo(ox + perpX * w0, oy + perpY * w0);
+        fxb.lineTo(ex + perpX * w1, ey + perpY * w1);
+        fxb.lineTo(ex - perpX * w1, ey - perpY * w1);
+        fxb.closePath();
+        fxb.fill();
+      }
+      fxb.restore();
+    };
 
     const frame = (now: number) => {
       (window as any).__STAGE_FRAME_COUNT = ((window as any).__STAGE_FRAME_COUNT || 0) + 1;
@@ -1200,11 +1253,11 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         ? 1
         : 0;
 
-      // 待机与手势跟随
+      // 待机与手势跟随（使用缓存 winW / winH，绝不在帧内读取布局属性）
       if (stateRef.current === 'enter' || stateRef.current === 'idle') {
         const hold = s.drag?.moved ? 0.25 : 1;
-        const nx = s.pointer.in ? clamp(s.pointer.x / window.innerWidth * 2 - 1, -1, 1) : 0;
-        const ny = s.pointer.in ? clamp(s.pointer.y / window.innerHeight * 2 - 1, -1, 1) : 0;
+        const nx = s.pointer.in ? clamp((s.pointer.x / s.winW) * 2 - 1, -1, 1) : 0;
+        const ny = s.pointer.in ? clamp((s.pointer.y / s.winH) * 2 - 1, -1, 1) : 0;
         s.P.y.to = Math.sin(s.t * 1.4) * 7 + tug;
         const tiltFactor =
           configRef.current?.tiltSensitivity != null
@@ -1228,10 +1281,10 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         }
       }
 
-      // 眼球眨动与光标注视
-      if (s.t > s.blinkAt) {
+      // 仅非银箔皮肤才执行吉祥物眨眼（Holo Silver 隐藏了 .orb，跳过 DOM 查询）
+      if (!s.isHoloSilver && s.t > s.blinkAt) {
         s.blinkAt = s.t + rand(2.2, 5.5);
-        if (!packRef.current?.classList.contains('held')) {
+        if (!held) {
           const eyes = packRef.current?.querySelectorAll('.eye');
           if (eyes) {
             for (const eyeEl of Array.from(eyes)) {
@@ -1248,25 +1301,23 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         }
       }
 
-      // 物理弹簧步进
-      const springs = [
-        ...Object.values(s.P),
-        ...Object.values(s.eye),
-        s.tear.p,
-        s.tear.th,
-        s.tear.ph,
-        s.squeeze,
-        s.glow,
-        ...s.ribbons.map((b) => b.g),
-        ...Object.values(s.cardPose),
-      ];
-      const n = Math.max(1, Math.ceil(dt * 240));
+      // 物理弹簧步进（180Hz 零临时数组分配）
+      const n = Math.max(1, Math.ceil(dt * 180));
       const h = dt / n;
+      const isCardActive = stateRef.current === 'open' || stateRef.current === 'spread';
       for (let i = 0; i < n; i++) {
-        for (const sp of springs) sp.step(h);
+        s.P.x.step(h); s.P.y.step(h); s.P.rx.step(h); s.P.ry.step(h); s.P.rz.step(h);
+        s.tear.p.step(h); s.tear.th.step(h); s.tear.ph.step(h);
+        s.squeeze.step(h); s.glow.step(h);
+        for (let j = 0; j < s.rays.length; j++) s.rays[j].g.step(h);
+        if (isCardActive) {
+          s.cardPose.x.step(h); s.cardPose.y.step(h); s.cardPose.z.step(h);
+          s.cardPose.rx.step(h); s.cardPose.ry.step(h); s.cardPose.rz.step(h);
+          s.cardPose.s.step(h);
+        }
       }
 
-      // 撕裂推进中
+      // 撕裂推进中（节流 clips(p) 避免亚像素级重复重建多边形 clip-path）
       if (stateRef.current === 'idle' && s.tear.p.x > 0) {
         const p = Math.min(1, s.tear.p.x);
         const dp = p - s.tear.last;
@@ -1296,18 +1347,22 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
           ).toFixed(3);
         }
 
-        if (dp > 0 || Math.abs(s.tear.p.v) > 0.001) clips(p);
+        if (Math.abs(p - s.lastClipP) >= 0.008 || p >= 0.98) {
+          s.lastClipP = p;
+          clips(p);
+        }
 
         const draft = s.drag
           ? 0
           : Math.sin(s.t * 5.3) + Math.sin(s.t * 8.7) * 0.5;
         if (flapRef.current) {
-          flapRef.current.style.transform = `rotateZ(${
-            (s.tear.th.x + draft) * s.tear.dir
-          }deg) rotateX(${s.tear.ph.x + draft * 1.5}deg)`;
+          flapRef.current.style.transform = `rotateZ(${(
+            (s.tear.th.x + draft) *
+            s.tear.dir
+          ).toFixed(2)}deg) rotateX(${(s.tear.ph.x + draft * 1.5).toFixed(2)}deg)`;
         }
 
-        if (p > 0.985 && s.tear.p.to >= 1) {
+        if (p > 0.98 && s.tear.p.to >= 1) {
           openPack();
         }
       }
@@ -1320,12 +1375,8 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
         stateRef.current === 'spread'
           ? 1
           : 0;
-      if (raysRef.current && (s.glow.x > 0.003 || s.glow.to)) {
-        raysRef.current.style.opacity = s.glow.x.toFixed(3);
-        pour(dt);
-      }
 
-      // 破袋微震屏反馈（仅史诗/隐藏/稀有破袋后 0.28s 内生效）
+      // 破袋微震屏反馈（仅在震动期间写入样式，结束时单次复位）
       if (stageElRef.current) {
         const shakePx = raritySpecRef.current.screenShakePx;
         if (stateRef.current === 'open' && shakePx > 0) {
@@ -1335,11 +1386,14 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
             const sx = (Math.sin(s.t * 95) * shakePx * decay).toFixed(2);
             const sy = (Math.cos(s.t * 110) * shakePx * 0.7 * decay).toFixed(2);
             stageElRef.current.style.transform = `translate3d(${sx}px,${sy}px,0)`;
-          } else {
+            s.stageShaking = true;
+          } else if (s.stageShaking) {
             stageElRef.current.style.transform = '';
+            s.stageShaking = false;
           }
-        } else {
+        } else if (s.stageShaking) {
           stageElRef.current.style.transform = '';
+          s.stageShaking = false;
         }
       }
 
@@ -1369,18 +1423,18 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       ) {
         s.fall = { y: 0, v: (1500 * s.PH) / 420 };
       }
-      if (s.fall && s.fall.y < window.innerHeight + 220) {
+      if (s.fall && s.fall.y < s.winH + 220) {
         s.fall.v += 2800 * dt;
         s.fall.y += s.fall.v * dt;
         s.P.rz.to = s.tear.dir * 9;
       }
 
+      const fy = s.fall ? s.fall.y : 0;
+
       // 卡包主体矩阵更新（落出视口后自动隐藏，释放 CSS 3D 合成开销）
       if (packRef.current && packRef.current.style.visibility !== 'hidden') {
-        const fy = s.fall ? s.fall.y : 0;
-        if (s.fall && fy >= window.innerHeight + 180) {
+        if (s.fall && fy >= s.winH + 180) {
           packRef.current.style.visibility = 'hidden';
-          if (flowRef.current) flowRef.current.style.visibility = 'hidden';
           if (groundRef.current) groundRef.current.style.opacity = '0';
         } else {
           packRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
@@ -1389,7 +1443,7 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
             2
           )}deg) rotateY(${s.P.ry.x.toFixed(2)}deg) rotateZ(${s.P.rz.x.toFixed(
             2
-          )}deg) scale3d(${1 - s.squeeze.x * 0.02},${1 + s.squeeze.x * 0.03},1)`;
+          )}deg) scale3d(${(1 - s.squeeze.x * 0.02).toFixed(3)},${(1 + s.squeeze.x * 0.03).toFixed(3)},1)`;
 
           if (groundRef.current) {
             const depth = Math.max(0, 1 - fy / 400);
@@ -1400,44 +1454,34 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
             ).toFixed(3)})`;
             groundRef.current.style.opacity = depth.toFixed(3);
           }
-
-          if (flowRef.current) {
-            flowRef.current.style.transform = `translate3d(${s.P.x.x.toFixed(
-              2
-            )}px,${(s.P.y.x + fy * 0.8).toFixed(2)}px,0) rotateX(${s.P.rx.x.toFixed(
-              2
-            )}deg) rotateY(${s.P.ry.x.toFixed(2)}deg) rotateZ(${s.P.rz.x.toFixed(
-              2
-            )}deg)`;
-          }
         }
       }
 
-      // 单张卡片运动物理（破袋丝滑升起并放大至 >= 卡包尺寸）
+      // 后景体积光束 Canvas 绘制
+      drawVolumetricRays(fy);
+
+      // 单张卡片运动物理（未拆封时完全跳过 DOM 变换写入，绝不唤醒隐藏的 WebGL 图层）
       if (cardContainerRef.current) {
         const cardEl = cardContainerRef.current;
-        if (stateRef.current === 'open' || stateRef.current === 'spread') {
+        if (isCardActive) {
           const el = s.t - s.openedAt;
-          const nx = s.pointer.in ? clamp(s.pointer.x / window.innerWidth * 2 - 1, -1, 1) : 0;
-          const ny = s.pointer.in ? clamp(s.pointer.y / window.innerHeight * 2 - 1, -1, 1) : 0;
+          const nx = s.pointer.in ? clamp((s.pointer.x / s.winW) * 2 - 1, -1, 1) : 0;
+          const ny = s.pointer.in ? clamp((s.pointer.y / s.winH) * 2 - 1, -1, 1) : 0;
 
-          // 仅做平滑单段弹起与等比放大，避免中段重复重置弹簧刚度引起视觉顿挫
           const holdSec = Math.min(0.24, raritySpecRef.current.revealHoldSec);
           if (el < holdSec) {
             s.cardPose.x.to = 0;
             s.cardPose.y.to = -s.PH * 0.08;
-            s.cardPose.z.to = 12;
+            s.cardPose.z.to = 28;
             s.cardPose.s.to = 0.9;
             s.cardPose.rx.to = 0;
             s.cardPose.ry.to = 0;
             s.cardPose.rz.to = 0;
           } else {
-            // 卡片最终宽度为 --pw * 1.12（明确略大于卡包，占据主视口焦点），同时留出底部按钮空间
             s.cardPose.s.to = seamlessShowcase ? 1.12 : 1.16;
             s.cardPose.x.to = 0;
             s.cardPose.y.to = seamlessShowcase ? -32 : -10;
             s.cardPose.z.to = 40;
-            // 连贯剧场中让 TcgHoloCard 自身处理精细 3D 倾角，避免双重叠加旋转抖动
             s.cardPose.rx.to = seamlessShowcase ? -ny * 4 : -ny * 14;
             s.cardPose.ry.to = seamlessShowcase ? nx * 5 : nx * 18;
             s.cardPose.rz.to = 0;
@@ -1446,11 +1490,13 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
             }
           }
 
-          cardEl.style.visibility = 'visible';
-          cardEl.style.pointerEvents = 'auto';
-          cardEl.style.opacity = '1';
+          if (!s.cardVisible) {
+            s.cardVisible = true;
+            cardEl.style.visibility = 'visible';
+            cardEl.style.pointerEvents = 'auto';
+            cardEl.style.opacity = '1';
+          }
 
-          // 等卡片弹起平滑趋稳后再通知外层浮现「解封卡片」按钮，杜绝弹起中段被 React 重绘打断
           if (el > holdSec + 0.52 && !presentedNotifiedRef.current) {
             presentedNotifiedRef.current = true;
             onCardPresentedRef.current?.();
@@ -1459,46 +1505,76 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
           if (el > 1.1 && stateRef.current === 'open') {
             stateRef.current = 'spread';
           }
-        } else {
-          // 未拆封 / 待机晃动：彻底隐藏卡片，严防任何 3D 穿模或露底穿帮
+
+          cardEl.style.transform = `translate3d(${s.cardPose.x.x.toFixed(
+            2
+          )}px,${s.cardPose.y.x.toFixed(2)}px,${s.cardPose.z.x.toFixed(
+            2
+          )}px) rotateX(${s.cardPose.rx.x.toFixed(
+            2
+          )}deg) rotateY(${s.cardPose.ry.x.toFixed(
+            2
+          )}deg) rotateZ(${s.cardPose.rz.x.toFixed(
+            2
+          )}deg) scale(${s.cardPose.s.x.toFixed(3)})`;
+        } else if (s.cardVisible) {
+          s.cardVisible = false;
           cardEl.style.visibility = 'hidden';
           cardEl.style.pointerEvents = 'none';
           cardEl.style.opacity = '0';
-          s.cardPose.x.to = s.P.x.x;
-          s.cardPose.y.to = s.P.y.x;
-          s.cardPose.z.to = -30;
-          s.cardPose.rx.to = s.P.rx.x;
-          s.cardPose.ry.to = s.P.ry.x;
-          s.cardPose.rz.to = s.P.rz.x;
-          s.cardPose.s.to = 0.86;
         }
-
-        cardEl.style.transform = `translate3d(${s.cardPose.x.x.toFixed(
-          2
-        )}px,${s.cardPose.y.x.toFixed(2)}px,${s.cardPose.z.x.toFixed(
-          2
-        )}px) rotateX(${s.cardPose.rx.x.toFixed(
-          2
-        )}deg) rotateY(${s.cardPose.ry.x.toFixed(
-          2
-        )}deg) rotateZ(${s.cardPose.rz.x.toFixed(
-          2
-        )}deg) scale(${s.cardPose.s.x.toFixed(3)})`;
       }
 
-      // 纸花全息碎屑粒子 Canvas 渲染（仅存在粒子时绘制，避免每帧 getBoundingClientRect 触发同步重排）
-      if (fxCanvas && fxc) {
+      // 飘逸彩带流苏 + 3D 翻滚纸花 Canvas 渲染（完全使用缓存 stageW/stageH/dpr，零同步重排）
+      if (fxCanvas && fxc && isCardActive && (s.bits.length > 0 || s.streamers.length > 0)) {
+        const w = s.stageW;
+        const h = s.stageH;
+        const d = s.dpr;
+        const ox = w / 2;
+        const oy = h * 0.4;
+        const R = Math.PI / 180;
+        const gravScale = raritySpecRef.current.particleGravityScale;
+
+        fxc.setTransform(1, 0, 0, 1, 0, 0);
+        fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+        // 1. 飘逸彩带流苏
+        if (s.streamers.length > 0) {
+          fxc.save();
+          fxc.scale(d, d);
+          fxc.lineCap = 'round';
+          s.streamers = s.streamers.filter((st) => {
+            if ((st.age += dt) < 0) return true;
+            st.vy += 1750 * gravScale * dt;
+            st.vx *= 1 / (1 + 1.45 * dt);
+            st.vy *= 1 / (1 + 1.15 * dt);
+            st.x += st.vx * dt + Math.sin(st.ph + st.age * st.waveFreq) * 28 * dt;
+            st.y += st.vy * dt;
+            if (st.y > h + 90) return false;
+
+            const dir = Math.atan2(st.vy, st.vx);
+            fxc.save();
+            fxc.translate(st.x, st.y);
+            fxc.rotate(dir - Math.PI / 2);
+            fxc.strokeStyle = st.color;
+            fxc.lineWidth = st.width;
+            fxc.beginPath();
+            for (let k = 0; k <= 4; k++) {
+              const frac = k / 4;
+              const sx = Math.sin(st.ph + st.age * st.waveFreq + frac * 4.5) * st.waveAmp * frac;
+              const sy = -frac * st.len;
+              if (k === 0) fxc.moveTo(sx, sy);
+              else fxc.lineTo(sx, sy);
+            }
+            fxc.stroke();
+            fxc.restore();
+            return true;
+          });
+          fxc.restore();
+        }
+
+        // 2. 3D 立体翻滚纸花碎屑
         if (s.bits.length > 0) {
-          const w = fxCanvas.clientWidth || window.innerWidth;
-          const h = fxCanvas.clientHeight || window.innerHeight;
-          const d = fxCanvas.width / (w || 1);
-          const ox = w / 2;
-          const oy = h * 0.4;
-          const R = Math.PI / 180;
-
-          fxc.setTransform(1, 0, 0, 1, 0, 0);
-          fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-
           s.bits = s.bits.filter((b) => {
             if (b.age === undefined || (b.age += dt) < 0) return true;
             if (b.inside) {
@@ -1514,7 +1590,7 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
               b.vz = rand(0, 160);
             }
             b.z += b.vz * dt;
-            b.vy += 2600 * raritySpecRef.current.particleGravityScale * dt;
+            b.vy += 2600 * gravScale * dt;
             b.vx += (Math.sin(b.ph) * b.slip + b.glide) * dt;
 
             const v = Math.hypot(b.vx, b.vy);
@@ -1552,10 +1628,11 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
             fxc.fill(BIT_PATHS[b.kind]);
             return true;
           });
-          if (s.bits.length === 0) {
-            fxc.setTransform(1, 0, 0, 1, 0, 0);
-            fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-          }
+        }
+
+        if (s.bits.length === 0 && s.streamers.length === 0) {
+          fxc.setTransform(1, 0, 0, 1, 0, 0);
+          fxc.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
         }
       }
 
@@ -1704,16 +1781,12 @@ export const DigitalPackOpeningStage: React.FC<DigitalPackOpeningStageProps> = (
       {/* 3D 舞台 */}
       <main ref={stageElRef} className="stage">
         <div ref={spotlightDimRef} className="stage-spotlight-dim" aria-hidden="true" />
+        <canvas ref={fxBackCanvasRef} className="fx-back" aria-hidden="true" />
         <div ref={burstRingRef} className="stage-burst-ring" aria-hidden="true" />
         <div ref={burstFlashRef} className="stage-burst-flash" aria-hidden="true" />
         <i ref={groundRef} className="ground" />
 
         <div ref={sceneRef} className="scene">
-          {/* 彩虹流光 */}
-          <div ref={flowRef} className="flow" aria-hidden="true">
-            <svg ref={raysRef} className="rays" viewBox="0 0 100 76" />
-          </div>
-
           {/* 3D 卡包外皮结构 */}
           <div ref={packRef} className="pack" id="pack">
             {/* 银箔卡包专用投影：不参与 3D 变换，仅垫在卡包后方 */}

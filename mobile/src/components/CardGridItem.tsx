@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { CardDefinition, UserCardInstance } from '../types/card';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import { DoodleStar } from './DoodleDeco';
 
 interface CardGridItemProps {
@@ -23,14 +23,26 @@ export const CardGridItem: React.FC<CardGridItemProps> = ({
   onPress,
   width = DEFAULT_CARD_WIDTH,
 }) => {
+  const { colors } = useTheme();
   const height = width * (4 / 3);
 
   if (isLocked || !card) {
     return (
-      <View style={[styles.cardContainer, { width, height }, styles.lockedContainer]}>
+      <View
+        style={[
+          styles.cardContainer,
+          {
+            width,
+            height,
+            backgroundColor: colors.surfaceSecondary,
+            borderColor: colors.border,
+          },
+          styles.lockedContainer,
+        ]}
+      >
         <View style={styles.lockedInner}>
-          <Text style={styles.questionMark}>?</Text>
-          <Text style={styles.lockedText}>等待奇遇探索</Text>
+          <Text style={[styles.questionMark, { color: colors.textSecondary }]}>?</Text>
+          <Text style={[styles.lockedText, { color: colors.textSecondary }]}>等待奇遇探索</Text>
         </View>
       </View>
     );
@@ -38,7 +50,15 @@ export const CardGridItem: React.FC<CardGridItemProps> = ({
 
   return (
     <TouchableOpacity
-      style={[styles.cardContainer, { width, height }]}
+      style={[
+        styles.cardContainer,
+        {
+          width,
+          height,
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        },
+      ]}
       onPress={onPress}
       activeOpacity={0.85}
     >
@@ -67,14 +87,22 @@ export const CardGridItem: React.FC<CardGridItemProps> = ({
       )}
 
       {/* Card Overlay Info */}
-      <View style={styles.bottomInfoOverlay}>
+      <View
+        style={[
+          styles.bottomInfoOverlay,
+          {
+            backgroundColor: colors.surfaceOpaque,
+            borderTopColor: colors.border,
+          },
+        ]}
+      >
         <View style={styles.badgeRow}>
-          <Text style={styles.cardCode}>{card.cardCode}</Text>
+          <Text style={[styles.cardCode, { color: colors.accent }]}>{card.cardCode}</Text>
           {instance?.isFavorite && (
-            <DoodleStar size={14} color="#F5A623" style={styles.starIcon} />
+            <DoodleStar size={14} color={colors.gold} style={styles.starIcon} />
           )}
         </View>
-        <Text style={styles.cardTitle} numberOfLines={1}>
+        <Text style={[styles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1}>
           {card.title}
         </Text>
       </View>
@@ -128,7 +156,6 @@ const styles = StyleSheet.create({
   cardCode: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.moss,
     letterSpacing: 0.5,
   },
   starIcon: {
@@ -137,7 +164,6 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: colors.ink,
     marginTop: 2,
   },
   lockedContainer: {

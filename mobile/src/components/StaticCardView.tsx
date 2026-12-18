@@ -19,8 +19,18 @@ export const StaticCardView: React.FC<StaticCardViewProps> = ({
   isSealed = true,
   style,
 }) => {
-  const bgSource = card?.backgroundImage || require('../../assets/cards/forest_bg.jpg');
-  const subjectSource = card?.subjectImage || require('../../assets/cards/link_subject.png');
+  const hasRealLayers = Boolean(
+    card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage
+  );
+  const compositeSource = !hasRealLayers && card?.previewImage ? card.previewImage : null;
+  const bgSource =
+    compositeSource || card?.backgroundImage || require('../../assets/cards/forest_bg.jpg');
+  const midgroundSource = hasRealLayers ? card?.midgroundImage : null;
+  const subjectSource = hasRealLayers
+    ? card?.subjectImage
+    : compositeSource
+    ? null
+    : card?.subjectImage || require('../../assets/cards/link_subject.png');
 
   const cardCode = card?.cardCode || '#027';
   const title = card?.title || '去楼下便利店，\n买一瓶你没喝过的饮料。';
@@ -49,19 +59,30 @@ export const StaticCardView: React.FC<StaticCardViewProps> = ({
 
   return (
     <View style={[styles.cardContainer, { width, height }, style]}>
-      {/* 1. 环境背景层 */}
+      {/* 1. 环境背景层 / 合成原画层 */}
       <Image
         source={bgSource}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
       />
 
-      {/* 2. 透明主体立绘层 */}
-      <Image
-        source={subjectSource}
-        style={StyleSheet.absoluteFill}
-        contentFit="contain"
-      />
+      {/* 1.5 可选中景漂浮层（L2/L3 3层卡支持） */}
+      {midgroundSource ? (
+        <Image
+          source={midgroundSource}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+      ) : null}
+
+      {/* 2. 透明主体立绘层（仅在拆层卡或无 previewImage 时叠加） */}
+      {subjectSource ? (
+        <Image
+          source={subjectSource}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+        />
+      ) : null}
 
       {/* 3. 偏冷霜白磨砂封印遮罩 */}
       {isSealed && (

@@ -581,7 +581,7 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
         continue;
       }
 
-      const catKey = String(raw.category || 'food').toLowerCase().trim();
+      const catKey = String(raw.primaryCategory || raw.category || 'food').toLowerCase().trim();
       const catInfo = CATEGORY_META[catKey] || CATEGORY_META.food;
 
       const tierRaw = String(raw.tier || 'rare').toLowerCase().trim();
@@ -601,8 +601,9 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
             ? 'ADVANCED · LIFE EVENT'
             : 'RARE · LIFE EVENT';
 
-      // 可选落盘批量上传的图层
+      // 可选落盘批量上传的图层（支持 V1 2~3 层拆图：background / midground / subject / structure）
       const bgAsset = persistDataUrlAsset(raw.backgroundDataUrl, 'BACKGROUND', `${cardCode}_background.png`);
+      const midAsset = persistDataUrlAsset(raw.midgroundDataUrl, 'FOREGROUND_ACCENT', `${cardCode}_midground.png`);
       const subjectAsset = persistDataUrlAsset(raw.subjectDataUrl, 'SUBJECT', `${cardCode}_subject.png`);
       const structureAsset = persistDataUrlAsset(raw.structureDataUrl, 'OTHER', `${cardCode}_structure.png`);
       const thumbAsset = persistDataUrlAsset(raw.thumbnailDataUrl, 'PREVIEW', `${cardCode}_preview.png`);
@@ -620,22 +621,50 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
       const criteriaMatch = variantText.match(/完成标志是([^。]+)/);
 
       const mainTaskText = String(
-        raw.taskMainText || raw.task?.title || (coreTaskMatch ? coreTaskMatch[1].trim() : '') || title
+        raw.taskText ||
+          raw.taskMainText ||
+          raw.rawCsvTaskText ||
+          raw.task?.title ||
+          (coreTaskMatch ? coreTaskMatch[1].trim() : '') ||
+          title
       ).replace(/\\n/g, '\n');
-      const subTaskText = String(raw.taskSubText || raw.task?.description || variantText || '');
-      const fallbackPlan = String(raw.fallbackPlan || '').trim();
+      const subTaskText = String(
+        raw.rawCsvFallbackNote || raw.taskSubText || raw.task?.description || variantText || ''
+      );
+      const parsedAlts = splitCsvList(raw.alternatives);
+      const fallbackPlan = String(raw.fallbackPlan || parsedAlts[0] || '').trim();
+      const safetyNotes = String(raw.safetyNotes || '').trim();
       const fullTaskDesc = [subTaskText, fallbackPlan ? `平替方案：${fallbackPlan}` : '']
         .filter(Boolean)
         .join('\n');
 
+      const indoorOutdoorRaw = String(raw.indoorOutdoor || '').toLowerCase().trim();
       const mobility = String(raw.mobility || 'nearby').toLowerCase();
-      const locationEnum = mobility === 'still' ? 'INDOOR' : mobility === 'explore' ? 'OUTDOOR' : 'ANY';
-      const reqPurchase = raw.requiresPurchase === true || String(raw.requiresPurchase).toLowerCase() === 'true';
+      const locationEnum =
+        indoorOutdoorRaw === 'indoor' || mobility === 'still'
+          ? 'INDOOR'
+          : indoorOutdoorRaw === 'outdoor' || mobility === 'explore'
+            ? 'OUTDOOR'
+            : 'ANY';
+
+      const budgetRaw = String(raw.budgetLevel || '').toLowerCase().trim();
+      const reqPurchase =
+        raw.requiresPurchase === true ||
+        String(raw.requiresPurchase).toLowerCase() === 'true' ||
+        budgetRaw === 'low' ||
+        budgetRaw === 'optional' ||
+        budgetRaw === 'medium';
+
+      const socialRaw = String(raw.socialIntensity || '').toLowerCase().trim();
       const reqStranger =
-        raw.requiresStrangerInteraction === true || String(raw.requiresStrangerInteraction).toLowerCase() === 'true';
+        raw.requiresStrangerInteraction === true ||
+        String(raw.requiresStrangerInteraction).toLowerCase() === 'true' ||
+        socialRaw === 'social' ||
+        socialRaw === 'bold';
+      const socialIntensityEnum = reqStranger ? 'BOLD' : socialRaw === 'light' ? 'LIGHT' : 'NONE';
       const estMinutes = Math.max(1, Number(raw.estimatedMinutes) || 15);
 
-      const rawImagePrompt = String(raw.imagePrompt || '').trim();
+      const rawImagePrompt = String(raw.flowGeneratePrompt || raw.imagePrompt || '').trim();
       const imagePromptParts = [raw.subjectDesc, raw.backgroundDesc, raw.lightingPalette]
         .map((x) => (x ? String(x).trim() : ''))
         .filter(Boolean);
@@ -646,11 +675,32 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
       const existingCard = existingIdx !== -1 ? db.cards[existingIdx] : null;
       const nowIso = new Date().toISOString();
 
-      const primaryCharId = String(raw.characterId || '').trim();
-      const secondaryCharIds = splitCsvList(raw.secondaryCharacterIds);
-      const charIds = [primaryCharId, ...secondaryCharIds].filter(Boolean);
+      const CHAR_NAME_MAP: Record<string, string> = {
+        蘑乐: 'molo',
+        云梦: 'yunmeng',
+        蓝莓: 'lanmei',
+        水滴: 'shuidi',
+      };
       const charName = String(raw.characterName || '').trim();
+      const hasCharInArt =
+        raw.hasCharacterInArt === undefined || String(raw.hasCharacterInArt).trim() === ''
+          ? true
+          : String(raw.hasCharacterInArt).toLowerCase() === 'true';
+      const primaryCharId = String(
+        raw.characterId || (hasCharInArt ? CHAR_NAME_MAP[charName] || '' : '')
+      ).trim();
+      const secondaryCharIds = splitCsvList(raw.secondaryCharacterIds);
+      const charIds = hasCharInArt ? [primaryCharId, ...secondaryCharIds].filter(Boolean) : [];
       const charMbti = String(raw.characterMbti || '').trim();
+      const rawEditorial = String(raw.editorialStatus || 'approved').toLowerCase().trim();
+      const editorialStatus: 'draft' | 'review' | 'approved' | 'deprecated' =
+        rawEditorial === 'draft' ||
+        rawEditorial === 'review' ||
+        rawEditorial === 'approved' ||
+        rawEditorial === 'deprecated'
+          ? rawEditorial
+          : 'approved';
+      const assetVersion = Math.max(1, Number(raw.assetVersion) || existingCard?.assetVersion || 1);
       const tierLevel = String(raw.tierLevel || (tier === 'rare' ? 'L3' : tier === 'advanced' ? 'L2' : 'L1')).trim();
       const tierNameZh = String(raw.tierNameZh || (tier === 'rare' ? '稀有' : tier === 'advanced' ? '高级' : '普通')).trim();
 
@@ -724,7 +774,9 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
           imageStatus: String(raw.imageStatus || '').trim() || undefined,
           promptVersion: String(raw.promptVersion || '').trim() || undefined,
         },
-        status: existingCard?.status || 'DRAFT',
+        status: existingCard?.status || (editorialStatus === 'approved' ? 'READY_FOR_EXPORT' : 'DRAFT'),
+        editorialStatus,
+        assetVersion,
         version: existingCard ? (existingCard.version || 1) + 1 : 1,
         contextMatch: {
           weatherSuitability: splitCsvList(raw.weather || 'any') as any,
@@ -747,7 +799,10 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
           difficulty: tier === 'common' ? 'LIGHT' : tier === 'advanced' ? 'NORMAL' : 'BOLD',
           locationType: locationEnum,
           budgetLevel: reqPurchase ? 'LOW' : 'FREE',
-          socialIntensity: reqStranger ? 'BOLD' : 'NONE',
+          socialIntensity: socialIntensityEnum,
+          safetyNotes: safetyNotes || undefined,
+          alternatives: parsedAlts.length > 0 ? parsedAlts : fallbackPlan ? [fallbackPlan] : undefined,
+          fallbackPlan: fallbackPlan || undefined,
           completionTitle: `${title} · 解封完成！`,
           completionMessage: String(raw.quote || '今天的生活多了一枚闪光的切片。'),
           blessingTexts: raw.resonanceHook ? [String(raw.resonanceHook)] : [],
@@ -765,7 +820,7 @@ app.post('/api/cards/batch-import', requireAdminAuth, (req: Request, res: Respon
           aspectRatio: '3:4',
           sourceImageAssetId: existingCard?.visual?.sourceImageAssetId || null,
           backgroundAssetId: bgAsset?.id || raw.backgroundAssetId || existingCard?.visual?.backgroundAssetId || null,
-          midgroundAssetId: existingCard?.visual?.midgroundAssetId || null,
+          midgroundAssetId: midAsset?.id || raw.midgroundAssetId || existingCard?.visual?.midgroundAssetId || null,
           subjectAssetId: subjectAsset?.id || raw.subjectAssetId || existingCard?.visual?.subjectAssetId || null,
           foregroundOccluderAssetId: structureAsset?.id || raw.structureAssetId || existingCard?.visual?.foregroundOccluderAssetId || null,
           foregroundAccentAssetId: existingCard?.visual?.foregroundAccentAssetId || null,

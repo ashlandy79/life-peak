@@ -7,7 +7,9 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   reduceMotion: false,
   soundEnabled: true,
   hapticsEnabled: true,
-  themeMode: 'night',
+  themeMode: 'day', // V1.0 C1：默认暖纸白 Light 主题，可在设置中切换 Dark 或跟随系统
+  renderQuality: 'auto',
+  showDailyMicroTasks: false, // V1.0 C4：每日轻小事默认收起，不与当前卡片奇遇争抢焦点
 };
 
 type SettingsListener = (settings: UserSettings) => void;

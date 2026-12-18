@@ -1,6 +1,6 @@
 import React from 'react';
 import Svg, { Path, Circle, Rect, Polygon, G } from 'react-native-svg';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 
 export type NavigationIconName =
   | 'home'
@@ -62,9 +62,11 @@ export interface AppIconProps {
 export const AppIcon: React.FC<AppIconProps> = ({
   name,
   size = 24,
-  color = colors.textPrimary,
+  color: propColor,
   style,
 }) => {
+  const { colors } = useTheme();
+  const color = propColor ?? colors.textPrimary;
   const strokeW = 1.9;
 
   switch (name) {

@@ -19,12 +19,15 @@ import { DoodleSparkle, DoodleCat } from '../../components/DoodleDeco';
 import { CosmicParticles } from '../../components/cosmic/CosmicParticles';
 import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
 import { useTheme } from '../../theme/ThemeContext';
-import { MOCK_CARDS } from '../../data/mockCards';
+import { V1_50_FEATURED_CARDS } from '../../data/featured50Cards';
 import {
   IP_FILTERS,
+  LIFE_CATEGORY_FILTERS,
   cardMatchesIpFilter,
+  cardMatchesLifeCategory,
   getCardDimensionScores,
   type IpFilterKey,
+  type LifeCategoryKey,
 } from '../../utils/cardDimensions';
 import { ElasticIndicator, type IndicatorLayoutRect } from '../../components/motion/ElasticIndicator';
 import { CardSwapDeck, type CardSwapDeckRef } from '../../components/motion/CardSwapDeck';
@@ -69,12 +72,13 @@ export default function AlbumScreen() {
   const [topTab] = useState<TopNavTab>('album');
   const [viewMode, setViewMode] = useState<'timeline' | 'grid'>('grid');
   const [ipFilter, setIpFilter] = useState<IpFilterKey>('all');
+  const [lifeCategory, setLifeCategory] = useState<LifeCategoryKey>('all');
   const [rankSort, setRankSort] = useState<RankSortMode>('DEFAULT');
   const [categoryDimension, setCategoryDimension] = useState<CategoryDimension>('ALL');
   const [deckIndex, setDeckIndex] = useState(0);
 
   const [filter, setFilter] = useState<FilterType>('ALL');
-  const [allCards, setAllCards] = useState<CardDefinition[]>(MOCK_CARDS);
+  const [allCards, setAllCards] = useState<CardDefinition[]>(V1_50_FEATURED_CARDS);
   const [userInstances, setUserInstances] = useState<UserCardInstance[]>([]);
   const [ipLayouts, setIpLayouts] = useState<Record<string, IndicatorLayoutRect>>({});
   const [filterLayouts, setFilterLayouts] = useState<Record<string, IndicatorLayoutRect>>({});
@@ -141,8 +145,13 @@ export default function AlbumScreen() {
     return set;
   }, [userInstances]);
 
-  // 安全计算真实统计数量（剔除任何伪造兜底数据，严格基于用户本地与远端真实卡片集合）
-  const safeCards = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
+  // 安全计算真实统计数量：下架卡片 (deprecated) 仅对已收藏用户保持可见，不计入未解锁图鉴
+  const safeCards = useMemo(() => {
+    const raw = Array.isArray(allCards) ? allCards.filter(Boolean) : V1_50_FEATURED_CARDS;
+    return raw.filter(
+      (c) => c.editorialStatus !== 'deprecated' || collectedCardIdSet.has(c.id)
+    );
+  }, [allCards, collectedCardIdSet]);
   const totalCount = safeCards.length;
   const collectedCount = safeCards.filter((c) => c && collectedCardIdSet.has(c.id)).length;
   const uncollectedCount = Math.max(0, totalCount - collectedCount);
@@ -206,10 +215,14 @@ export default function AlbumScreen() {
     [rankSort]
   );
 
-  // 响应式筛选 + IP 过滤 + 趣味维度排行
+  // 响应式筛选 + IP 过滤 + 生活类别过滤 + 趣味维度排行
   const filteredCards = useMemo(() => {
-    const base = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
-    const ipMatched = base.filter((c) => c && cardMatchesIpFilter(c, ipFilter));
+    const ipMatched = safeCards.filter(
+      (c) =>
+        c &&
+        cardMatchesIpFilter(c, ipFilter) &&
+        cardMatchesLifeCategory(c, lifeCategory)
+    );
     let list = ipMatched;
     if (topTab === 'favorite') {
       list = ipMatched.filter((c) => c && collectedCardIdSet.has(c.id));
@@ -230,21 +243,21 @@ export default function AlbumScreen() {
       }
     }
     return sortCardsByRank(list);
-  }, [allCards, filter, topTab, ipFilter, collectedCardIdSet, sortCardsByRank]);
+  }, [safeCards, filter, topTab, ipFilter, lifeCategory, collectedCardIdSet, sortCardsByRank]);
 
   // 类别维度 + IP 过滤 + 排行榜排序 (漫游时光模式)
   const timelineCards = useMemo(() => {
-    const list = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
-    const matched = list.filter((c) => {
+    const matched = safeCards.filter((c) => {
       if (!cardMatchesIpFilter(c, ipFilter)) return false;
+      if (!cardMatchesLifeCategory(c, lifeCategory)) return false;
       if (categoryDimension === 'STAR') {
         return c.seriesId === 'starlight' || c.seriesName?.includes('星空') || c.tags?.some((t) => t.includes('星') || t.includes('夜'));
       }
       if (categoryDimension === 'DAILY') {
-        return c.tags?.some((t) => t.includes('日常') || t.includes('独处') || t.includes('治愈') || t.includes('疗愈'));
+        return c.tags?.some((t) => t.includes('日常') || t.includes('独处') || t.includes('治愈') || t.includes('疗愈') || t.includes('自我'));
       }
       if (categoryDimension === 'LIFE') {
-        return c.tags?.some((t) => t.includes('自然') || t.includes('生活') || t.includes('散步') || t.includes('食物') || t.includes('荒谬'));
+        return c.tags?.some((t) => t.includes('自然') || t.includes('生活') || t.includes('散步') || t.includes('食物') || t.includes('出行'));
       }
       if (categoryDimension === 'RARE') {
         return c.rarityTag === 'SSR' || c.rarityTag === 'UR';
@@ -252,7 +265,7 @@ export default function AlbumScreen() {
       return true;
     });
     return sortCardsByRank(matched);
-  }, [allCards, categoryDimension, ipFilter, sortCardsByRank]);
+  }, [safeCards, categoryDimension, ipFilter, lifeCategory, sortCardsByRank]);
 
   const handlePrevCard = () => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
@@ -270,14 +283,13 @@ export default function AlbumScreen() {
 
   // 源自参考视频 06 · 精选可左右滑动翻篇的头图藏品（优先分层 IP 旗舰卡与已入册卡）
   const heroShowcaseCards = useMemo(() => {
-    const base = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
-    const sorted = [...base].sort((a, b) => {
+    const sorted = [...safeCards].sort((a, b) => {
       const aScore = (a.hasLayeredArt ? 4 : 0) + (collectedCardIdSet.has(a.id) ? 2 : 0) + (a.rarityTag === 'UR' || a.rarityTag === 'SSR' ? 1 : 0);
       const bScore = (b.hasLayeredArt ? 4 : 0) + (collectedCardIdSet.has(b.id) ? 2 : 0) + (b.rarityTag === 'UR' || b.rarityTag === 'SSR' ? 1 : 0);
       return bScore - aScore;
     });
     return sorted.slice(0, 8);
-  }, [allCards, collectedCardIdSet]);
+  }, [safeCards, collectedCardIdSet]);
 
   const activeHeroCard =
     heroShowcaseCards.length > 0
@@ -307,8 +319,8 @@ export default function AlbumScreen() {
 
   const handleBannerPress = () => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    const list = Array.isArray(allCards) ? allCards.filter(Boolean) : MOCK_CARDS;
-    const featuredCard = list.find((c) => c && c.cardCode === '#027') || list[0];
+    const list = safeCards.length > 0 ? safeCards : V1_50_FEATURED_CARDS;
+    const featuredCard = list.find((c) => c && c.hasLayeredArt) || list[0];
     if (featuredCard && featuredCard.id) {
       try {
         router.push(`/card/${featuredCard.id}?from=album` as any);
@@ -450,12 +462,23 @@ export default function AlbumScreen() {
             groups={[
               {
                 groupKey: 'ip',
-                title: 'IP 主演筛选（支持双角色联动命中）',
+                title: 'IP 主演与无角色筛选',
                 activeKey: ipFilter,
                 options: IP_FILTERS.map((item) => ({ key: item.key, label: item.label })),
                 onSelect: (key) => {
                   triggerHaptic();
                   setIpFilter(key as IpFilterKey);
+                  setDeckIndex(0);
+                },
+              },
+              {
+                groupKey: 'category',
+                title: '生活类别',
+                activeKey: lifeCategory,
+                options: LIFE_CATEGORY_FILTERS.map((item) => ({ key: item.key, label: item.label })),
+                onSelect: (key) => {
+                  triggerHaptic();
+                  setLifeCategory(key as LifeCategoryKey);
                   setDeckIndex(0);
                 },
               },

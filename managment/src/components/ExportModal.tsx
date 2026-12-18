@@ -120,9 +120,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleExportJson = () => {
     try {
       const manifest = {
+        schemaVersion: '1.0.0',
         engine: 'holo-card-webgl-v3',
+        canvas: {
+          width: tcgAssets.width,
+          height: tcgAssets.height,
+          aspectRatio: '3:4',
+        },
         width: tcgAssets.width,
         height: tcgAssets.height,
+        renderMode: '2d-layered',
+        layers: {
+          background: { src: 'background.png', zIndex: 0, parallax: 0.15 },
+          midground: null,
+          subject: { src: 'subject.png', zIndex: 2, parallax: 0.65 },
+          foreground: tcgAssets.structure ? { src: 'structure.png', zIndex: 3, parallax: 0.8 } : null,
+        },
+        cardBack: { template: 'warm-paper-v1', src: 'back.png' },
         lifeSealMeta,
         parameters: tcgParameters,
         assets: {

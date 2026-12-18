@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { View, Text, StyleSheet, Platform, ActivityIndicator } from 'react-native';
-import { Image as RNImage } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Platform,
+  ActivityIndicator,
+  TouchableOpacity,
+  Image as RNImage,
+} from 'react-native';
+import { Image } from 'expo-image';
 import {
   mountTcgHoloCard,
   type ExtendedTcgCardHandle,
@@ -8,7 +16,6 @@ import {
 import type {
   CardRarityTier,
   LifeSealCardMeta,
-  RimColorType,
   TcgCardAssets,
   TcgHoloParameters,
 } from '../core/tcgTypes';
@@ -20,6 +27,10 @@ import {
 import { renderLifeSealUiLayer } from '../utils/lifeSealUiRenderer';
 import type { CardDefinition } from '../types/card';
 import { PearlBlueFoilCard } from './PearlBlueFoilCard';
+import { StaticCardView } from './StaticCardView';
+import { useMotionAndRender } from '../hooks/useMotionAndRender';
+import { markWebglContextLost } from '../services/RenderTierService';
+import { useTheme } from '../theme/ThemeContext';
 
 export interface TcgHoloCardRef {
   getHandle: () => ExtendedTcgCardHandle | null;
@@ -51,19 +62,20 @@ export interface TcgHoloCardProps {
   style?: any;
 }
 
-function resolveAssetUrl(source: any, fallback: string): string {
-  if (!source) return fallback;
-  if (typeof source === 'string') return source;
-  if (typeof source === 'object' && source.uri) return source.uri;
-  if (typeof source === 'number') {
+function resolveAssetUrl(source: any, fallbackAsset: any): string {
+  const target = source || fallbackAsset;
+  if (!target) return '';
+  if (typeof target === 'string') return target;
+  if (typeof target === 'object' && target.uri) return target.uri;
+  if (typeof target === 'number') {
     try {
-      const resolved = RNImage.resolveAssetSource(source);
+      const resolved = RNImage.resolveAssetSource(target);
       if (resolved?.uri) return resolved.uri;
     } catch {
-      // fallback
+      // ignore
     }
   }
-  return fallback;
+  return '';
 }
 
 export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
@@ -87,24 +99,46 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
     },
     ref
   ) => {
+    const { colors } = useTheme();
+    const { effectiveTier: renderQualityTier, renderConfig, reduceMotion } = useMotionAndRender();
+
     const hostRef = useRef<HTMLDivElement | null>(null);
     const handleRef = useRef<ExtendedTcgCardHandle | null>(null);
     const [loading, setLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState('');
+    const [webglLost, setWebglLost] = useState(false);
+
+    // 轻量静态降级模式下的正背面状态（Low 档 / 原生 / WebGL 上下文丢失均可用）
+    const [fallbackFlipped, setFallbackFlipped] = useState(initialRotationY === 180);
+    const [fallbackBackUrl, setFallbackBackUrl] = useState<string>('');
+    const fallbackFlippedRef = useRef(fallbackFlipped);
+    fallbackFlippedRef.current = fallbackFlipped;
+
     const currentMetaRef = useRef<LifeSealCardMeta>(DEFAULT_LIFE_SEAL_META);
     const currentTierRef = useRef<CardRarityTier>(tier);
     const onUnsealRef = useRef(onUnseal);
     onUnsealRef.current = onUnseal;
     const onUnsealCompleteRef = useRef(onUnsealComplete);
     onUnsealCompleteRef.current = onUnsealComplete;
+    const onCardReadyRef = useRef(onCardReady);
+    onCardReadyRef.current = onCardReady;
 
-    // Determine effective tier and meta
     const effectiveTier = (card?.tier as CardRarityTier) || tier || 'rare';
     currentTierRef.current = effectiveTier;
     const tierSpec = CARD_RARITY_TIERS[effectiveTier] || CARD_RARITY_TIERS.rare;
 
-    // Helper to generate the Canvas 2D UI texture
-    const generateUiTexture = async (sealed: boolean, targetTier: CardRarityTier = effectiveTier) => {
+    // 判定是否走轻量静态/2.5D降级渲染（绝不白屏）
+    const useLightweightFallback =
+      Platform.OS !== 'web' ||
+      !renderConfig.useWebglCard ||
+      webglLost ||
+      Boolean(errorMessage);
+
+    // Helper to generate the Canvas 2D UI texture (WebGL tier)
+    const generateUiTexture = async (
+      sealed: boolean,
+      targetTier: CardRarityTier = effectiveTier
+    ) => {
       const spec = CARD_RARITY_TIERS[targetTier] || CARD_RARITY_TIERS.rare;
       const meta: LifeSealCardMeta = {
         ...DEFAULT_LIFE_SEAL_META,
@@ -121,34 +155,43 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       };
       currentMetaRef.current = meta;
 
-      const uiDataUrl = await renderLifeSealUiLayer(
-        meta,
-        spec.rimColor,
-        [1080, 1440]
-      );
+      const uiDataUrl = await renderLifeSealUiLayer(meta, spec.rimColor, [1080, 1440]);
       return uiDataUrl;
     };
 
-    // Expose imperative methods to parents
+    // Expose imperative methods cleanly for BOTH WebGL and Low-tier fallback modes
     useImperativeHandle(ref, () => ({
       getHandle: () => handleRef.current,
       flipCard: () => {
-        handleRef.current?.flipCard();
+        if (handleRef.current && !useLightweightFallback) {
+          handleRef.current.flipCard();
+        } else {
+          const next = !fallbackFlippedRef.current;
+          setFallbackFlipped(next);
+          onFlipChange?.(next);
+        }
       },
       flipToFront: (durationMs?: number, onComplete?: () => void) => {
-        if (handleRef.current) {
+        if (handleRef.current && !useLightweightFallback) {
           handleRef.current.flipToFront(durationMs, onComplete);
         } else {
-          setTimeout(() => onComplete?.(), durationMs || 850);
+          const fastMs = reduceMotion ? 60 : Math.min(durationMs || 260, 260);
+          setTimeout(() => {
+            setFallbackFlipped(false);
+            onFlipChange?.(false);
+            onComplete?.();
+          }, fastMs);
         }
       },
       recenter: () => {
         handleRef.current?.recenter();
       },
       unsealCard: async () => {
-        if (!handleRef.current) return;
+        if (!handleRef.current || useLightweightFallback) return;
         const spec = CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
-        const layered = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
+        const layered = Boolean(
+          card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage
+        );
         handleRef.current.setParameters({
           frostedBlur: 0.0,
           depth: layered ? 1.35 : 0.85,
@@ -159,7 +202,7 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
         handleRef.current.triggerUnsealTransition();
       },
       resealCard: async () => {
-        if (!handleRef.current) return;
+        if (!handleRef.current || useLightweightFallback) return;
         const spec = CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
         handleRef.current.setParameters({
           isSealed: true,
@@ -173,7 +216,7 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       },
       setTier: async (newTier: CardRarityTier) => {
         currentTierRef.current = newTier;
-        if (!handleRef.current) return;
+        if (!handleRef.current || useLightweightFallback) return;
         const spec = CARD_RARITY_TIERS[newTier] || CARD_RARITY_TIERS.rare;
         handleRef.current.setParameters({
           rimColor: spec.rimColor,
@@ -183,16 +226,32 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
         await handleRef.current.updateLayerTexture('ui', newUiUrl);
       },
       updateBackTexture: async (url: string) => {
-        if (!handleRef.current) return;
-        await handleRef.current.updateLayerTexture('back', url);
+        setFallbackBackUrl(url || '');
+        if (handleRef.current && !useLightweightFallback) {
+          await handleRef.current.updateLayerTexture('back', url);
+        }
       },
       isBackFacing: () => {
-        return !!handleRef.current?.isFlipped?.();
+        if (handleRef.current && !useLightweightFallback) {
+          return !!handleRef.current.isFlipped?.();
+        }
+        return fallbackFlippedRef.current;
       },
     }));
 
+    // 当处于降级静态模式时，及时通知 onCardReady 防止开包流程卡死在加载等待
     useEffect(() => {
-      if (Platform.OS !== 'web' || !hostRef.current) return;
+      if (!useLightweightFallback) return;
+      setLoading(false);
+      const timer = setTimeout(() => {
+        onCardReadyRef.current?.(null as any);
+      }, 40);
+      return () => clearTimeout(timer);
+    }, [useLightweightFallback, card?.id]);
+
+    // 仅在 Web + High/Medium 且 WebGL 正常时挂载 WebGL 卡片引擎
+    useEffect(() => {
+      if (Platform.OS !== 'web' || useLightweightFallback || !hostRef.current) return;
 
       let cancelled = false;
       setLoading(true);
@@ -200,32 +259,38 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
 
       const mountCard = async () => {
         try {
-          // Generate UI texture
           const uiUrl = await generateUiTexture(isSealed, effectiveTier);
           if (cancelled) return;
 
           const TRANSPARENT_PIXEL =
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-          const hasRealLayers = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
-          const isAlbumCard = Boolean(!hasRealLayers && card?.id?.startsWith('card-lp-') && card?.previewImage);
+          const hasRealLayers = Boolean(
+            card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage
+          );
+          const isAlbumCard = Boolean(
+            !hasRealLayers && card?.id?.startsWith('card-lp-') && card?.previewImage
+          );
+
+          const fallbackBg = require('../../assets/cards/forest_bg.jpg');
+          const fallbackSub = require('../../assets/cards/link_subject.png');
+          const fallbackBack = require('../../assets/packs/inner_lining_texture.png');
 
           const backgroundUrl = resolveAssetUrl(
-            isAlbumCard ? card?.previewImage : (card?.backgroundImage || card?.previewImage),
-            customAssets?.background || '/forest_bg.jpg'
+            isAlbumCard ? card?.previewImage : card?.backgroundImage || card?.previewImage,
+            customAssets?.background || fallbackBg
           );
           const characterUrl = isAlbumCard
             ? TRANSPARENT_PIXEL
-            : resolveAssetUrl(card?.subjectImage, customAssets?.character || '/link_subject.png');
+            : resolveAssetUrl(card?.subjectImage, customAssets?.character || fallbackSub);
           const structureUrl = isAlbumCard
             ? backgroundUrl
             : resolveAssetUrl(
                 card?.structureImage || card?.subjectImage,
-                customAssets?.structure || '/link_subject.png'
+                customAssets?.structure || fallbackSub
               );
-          const backUrl = resolveAssetUrl(
-            card?.backLiningImage,
-            customAssets?.back || '/back.png'
-          );
+          const backUrl =
+            fallbackBackUrl ||
+            resolveAssetUrl(card?.backLiningImage, customAssets?.back || fallbackBack);
 
           const assets: TcgCardAssets = {
             width: 1080,
@@ -276,11 +341,22 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
             cardWidth,
             {
               enableSectorUnseal,
+              qualityTier: renderQualityTier === 'medium' ? 'medium' : 'high',
+              reduceMotion,
+              onContextLost: () => {
+                markWebglContextLost();
+                if (!cancelled) {
+                  setWebglLost(true);
+                }
+              },
               onUnseal: () => {
                 if (cancelled) return;
                 onUnsealRef.current?.();
-                const spec = CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
-                const layered = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
+                const spec =
+                  CARD_RARITY_TIERS[currentTierRef.current] || CARD_RARITY_TIERS.rare;
+                const layered = Boolean(
+                  card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage
+                );
                 handleRef.current?.setParameters({
                   frostedBlur: 0.0,
                   depth: layered ? 1.35 : 0.85,
@@ -307,7 +383,7 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
           } else {
             handleRef.current = handle;
             setLoading(false);
-            onCardReady?.(handle);
+            onCardReadyRef.current?.(handle);
           }
         } catch (err: any) {
           if (!cancelled) {
@@ -319,7 +395,7 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
         }
       };
 
-      mountCard();
+      void mountCard();
 
       return () => {
         cancelled = true;
@@ -331,11 +407,11 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
           hostRef.current.replaceChildren();
         }
       };
-    }, [card?.id, cardWidth]);
+    }, [card?.id, cardWidth, renderQualityTier, reduceMotion, useLightweightFallback]);
 
     // Handle isSealed prop changes after mount
     useEffect(() => {
-      if (!handleRef.current) return;
+      if (!handleRef.current || useLightweightFallback) return;
       const spec = CARD_RARITY_TIERS[effectiveTier] || CARD_RARITY_TIERS.rare;
       if (isSealed) {
         handleRef.current.setParameters({
@@ -345,7 +421,9 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
           power: 0.72,
         });
       } else {
-        const layered = Boolean(card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage);
+        const layered = Boolean(
+          card?.hasLayeredArt && card?.backgroundImage && card?.subjectImage
+        );
         handleRef.current.setParameters({
           isSealed: false,
           frostedBlur: 0.0,
@@ -359,11 +437,11 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       generateUiTexture(isSealed, effectiveTier).then((newUi) => {
         handleRef.current?.updateLayerTexture('ui', newUi);
       });
-    }, [isSealed]);
+    }, [isSealed, useLightweightFallback]);
 
     // Handle tier changes after mount
     useEffect(() => {
-      if (!handleRef.current) return;
+      if (!handleRef.current || useLightweightFallback) return;
       const spec = CARD_RARITY_TIERS[effectiveTier] || CARD_RARITY_TIERS.rare;
       handleRef.current.setParameters({
         rimColor: spec.rimColor,
@@ -372,26 +450,86 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
       generateUiTexture(isSealed, effectiveTier).then((newUi) => {
         handleRef.current?.updateLayerTexture('ui', newUi);
       });
-    }, [effectiveTier]);
+    }, [effectiveTier, useLightweightFallback]);
 
-    if (Platform.OS !== 'web') {
+    // 1. 原生端（iOS / Android）或 Low 档 / WebGL 异常安全降级视图：绝不白屏
+    if (useLightweightFallback) {
       const w = cardWidth || 320;
-      const h = Math.round(w * 1.4);
+      const h = Math.round(w * (4 / 3));
+
+      if (Platform.OS !== 'web' && renderQualityTier !== 'low') {
+        return (
+          <View style={[styles.wrapper, style]}>
+            <PearlBlueFoilCard
+              card={card || undefined}
+              isSealed={isSealed}
+              enableSectorUnseal={enableSectorUnseal}
+              onUnseal={onUnseal}
+              onUnsealComplete={onUnsealComplete}
+              width={w}
+              height={Math.round(w * 1.4)}
+            />
+          </View>
+        );
+      }
+
+      const backAsset =
+        fallbackBackUrl
+          ? { uri: fallbackBackUrl }
+          : card?.backLiningImage || require('../../assets/packs/inner_lining_texture.png');
+
       return (
         <View style={[styles.wrapper, style]}>
-          <PearlBlueFoilCard
-            card={card || undefined}
-            isSealed={isSealed}
-            enableSectorUnseal={enableSectorUnseal}
-            onUnseal={onUnseal}
-            onUnsealComplete={onUnsealComplete}
-            width={w}
-            height={h}
-          />
+          <TouchableOpacity
+            activeOpacity={0.92}
+            onPress={() => {
+              const next = !fallbackFlipped;
+              setFallbackFlipped(next);
+              onFlipChange?.(next);
+            }}
+            style={[
+              styles.lightweightFrame,
+              {
+                width: w,
+                height: h,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          >
+            {fallbackFlipped ? (
+              <Image
+                source={backAsset}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+              />
+            ) : (
+              <StaticCardView
+                card={card || undefined}
+                width={w}
+                height={h}
+                isSealed={isSealed}
+              />
+            )}
+          </TouchableOpacity>
+
+          {(webglLost || Boolean(errorMessage)) && (
+            <View
+              style={[
+                styles.fallbackBadge,
+                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.fallbackBadgeText, { color: colors.textSecondary }]}>
+                已自动切换为轻量高清卡片显示
+              </Text>
+            </View>
+          )}
         </View>
       );
     }
 
+    // 2. Web High / Medium 档位：完整 WebGL 全息卡面
     return (
       <View style={[styles.wrapper, style]}>
         {loading && (
@@ -401,18 +539,18 @@ export const TcgHoloCard = forwardRef<TcgHoloCardRef, TcgHoloCardProps>(
               initialRotationY === 180 && { backgroundColor: 'transparent' },
             ]}
           >
-            <ActivityIndicator size="small" color="#67E8F9" />
+            <ActivityIndicator size="small" color={colors.accent} />
             {initialRotationY !== 180 && (
-              <Text style={styles.loadingText}>加载 3D 全息卡片中...</Text>
+              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+                加载卡片中…
+              </Text>
             )}
           </View>
         )}
-        <div ref={hostRef} style={{ width: '100%', display: 'flex', justifyContent: 'center' }} />
-        {errorMessage ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>渲染提示: {errorMessage}</Text>
-          </View>
-        ) : null}
+        <div
+          ref={hostRef}
+          style={{ width: '100%', display: 'flex', justifyContent: 'center' }}
+        />
       </View>
     );
   }
@@ -425,6 +563,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
+  lightweightFrame: {
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  fallbackBadge: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  fallbackBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
   loadingOverlay: {
     position: 'absolute',
     top: 0,
@@ -434,38 +593,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(15, 23, 42, 0.32)',
     borderRadius: 16,
   },
   loadingText: {
     marginTop: 8,
-    color: '#67E8F9',
     fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0.5,
-  },
-  errorBox: {
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-    borderWidth: 1,
-    borderRadius: 8,
-  },
-  errorText: {
-    color: '#FCA5A5',
-    fontSize: 11,
-  },
-  fallbackContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    backgroundColor: '#0F172A',
-    borderRadius: 16,
-  },
-  fallbackText: {
-    color: '#94A3B8',
-    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.4,
   },
 });

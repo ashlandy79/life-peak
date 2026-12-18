@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
+import { useMotionAndRender } from '../../hooks/useMotionAndRender';
 
 interface Particle {
   x: number;
@@ -23,9 +24,14 @@ export const CosmicParticles: React.FC<{
   style?: any;
 }> = ({ particleCount = 50, faint = false, style }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { renderConfig, reduceMotion } = useMotionAndRender();
+  const shouldDisable = reduceMotion || !renderConfig.enableAmbientParticles;
+  const effectiveCount = shouldDisable
+    ? 0
+    : Math.min(particleCount, renderConfig.maxParticles);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || !canvasRef.current) return;
+    if (Platform.OS !== 'web' || shouldDisable || !canvasRef.current) return;
 
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
@@ -65,7 +71,7 @@ export const CosmicParticles: React.FC<{
     ];
 
     const particles: Particle[] = [];
-    const count = faint ? Math.min(particleCount, 32) : particleCount;
+    const count = faint ? Math.min(effectiveCount, 24) : effectiveCount;
     for (let i = 0; i < count; i++) {
       const isDiamond = !faint && i % 7 === 0;
       particles.push({
@@ -187,9 +193,9 @@ export const CosmicParticles: React.FC<{
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', handleResize);
     };
-  }, [particleCount, faint]);
+  }, [effectiveCount, faint, shouldDisable]);
 
-  if (Platform.OS !== 'web') return null;
+  if (Platform.OS !== 'web' || shouldDisable) return null;
 
   return (
     <View style={[styles.container, style]} pointerEvents="none">

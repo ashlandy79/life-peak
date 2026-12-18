@@ -43,6 +43,7 @@ import {
 } from '../../core/cardPipelineRules';
 import { CardDetailChecklistDrawer } from '../CardDetailChecklistDrawer';
 import { api } from '../../services/api';
+import { buildV1CatalogManifest } from '../../utils/v1Manifest';
 
 interface CardLibraryViewProps {
   cards: CardDefinition[];
@@ -169,7 +170,28 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
   const [batchMode, setBatchMode] = useState<'skip' | 'overwrite'>('skip');
   const [batchImporting, setBatchImporting] = useState(false);
   const [batchResultMsg, setBatchResultMsg] = useState('');
-  const [batchLayerFiles, setBatchLayerFiles] = useState<Record<string, { bg?: File; subject?: File; structure?: File }>>({});
+  const [batchLayerFiles, setBatchLayerFiles] = useState<
+    Record<string, { bg?: File; midground?: File; subject?: File; structure?: File }>
+  >({});
+
+  const handleExportV1Manifest = () => {
+    const targetList =
+      selectedIds.length > 0
+        ? cards.filter((c) => selectedIds.includes(c.id))
+        : filteredCards;
+    const manifest = buildV1CatalogManifest(targetList, 'lifepack-v1-featured');
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lifepack-v1-manifest-${targetList.length}cards.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
 
   // AI 热点制卡工坊状态
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -381,6 +403,16 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
           >
             <FolderSync className={`w-4 h-4 ${syncingDrop ? 'animate-spin' : ''}`} />
             {syncingDrop ? '扫描同步中...' : '扫描本地素材目录'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportV1Manifest}
+            className="px-3 py-2 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            title="导出符合 LIFE PACK V1.0 §6.3 契约标准的 manifest.json"
+          >
+            <Download className="w-4 h-4 text-amber-400" />
+            导出 V1 Manifest
           </button>
 
           <button
@@ -1409,7 +1441,9 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
                       const code = codeMatch[1].toUpperCase();
                       const lower = f.name.toLowerCase();
                       if (!nextMap[code]) nextMap[code] = {};
-                      if (lower.includes('subject') || lower.includes('character')) {
+                      if (lower.includes('midground')) {
+                        nextMap[code].midground = f;
+                      } else if (lower.includes('subject') || lower.includes('character')) {
                         nextMap[code].subject = f;
                       } else if (lower.includes('structure') || lower.includes('contour')) {
                         nextMap[code].structure = f;
@@ -1460,11 +1494,11 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
                             <span className="font-mono text-cyan-300 font-bold">{code || '(缺编号)'}</span>
                             <span className="text-neutral-100 font-semibold truncate">{r.title || '(缺标题)'}</span>
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300">
-                              {r.category || 'food'} · {r.tier || 'rare'}
+                              {r.primaryCategory || r.category || 'food'} · {r.tier || 'rare'}
                             </span>
                           </div>
                           <p className="text-[11px] text-neutral-400 truncate mt-0.5">
-                            {String(r.taskMainText || '').replace(/\\n/g, ' ')}
+                            {String(r.taskText || r.taskMainText || r.rawCsvTaskText || '').replace(/\\n/g, ' ')}
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
@@ -1516,6 +1550,7 @@ export const CardLibraryView: React.FC<CardLibraryViewProps> = ({
                         const files = batchLayerFiles[code];
                         const copy = { ...row };
                         if (files?.bg) copy.backgroundDataUrl = await readFileAsDataUrl(files.bg);
+                        if (files?.midground) copy.midgroundDataUrl = await readFileAsDataUrl(files.midground);
                         if (files?.subject) copy.subjectDataUrl = await readFileAsDataUrl(files.subject);
                         if (files?.structure) copy.structureDataUrl = await readFileAsDataUrl(files.structure);
                         return copy;

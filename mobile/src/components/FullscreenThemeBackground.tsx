@@ -19,13 +19,10 @@ interface FullscreenThemeBackgroundProps {
   children?: React.ReactNode;
 }
 
-// 使用 hook 获取动态窗口尺寸，适配 PC 端窗口缩放
-
 /**
- * LIFE PACK 路线 A 全屏展柜氛围舞台背景
- * - 暗夜展柜 (#08090D)：哑光碳黑基底 + 顶部斜射体积冷光束 + 极细策展轨道与建筑网格线
- * - 白盒画廊 (#F2F3F6)：极简美术馆柔光基底 + 淡冷灰建筑标尺线
- * 彻底消除旧水彩/玄幻壁纸与潮流镭射卡包的视觉割裂
+ * LIFE PACK V1.0 双主题柔和纸感/深墨蓝背景：
+ * - Light（默认）：暖纸白 (#F6F3EC) + 柔暖微光 + 极低对比纸面标尺线，克制透气
+ * - Dark：深墨蓝炭灰 (#121622) + 低饱和珍珠虹彩微光，避免纯黑刺眼霓虹感
  */
 export const FullscreenThemeBackground: React.FC<FullscreenThemeBackgroundProps> = ({
   customImage,
@@ -60,53 +57,50 @@ export const FullscreenThemeBackground: React.FC<FullscreenThemeBackgroundProps>
           style={StyleSheet.absoluteFill}
         >
           <Defs>
-            {/* 主底色垂直微妙层次 */}
+            {/* 温润纸感 / 柔和深墨蓝垂直层次 */}
             <SvgLinearGradient id="vaultBaseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor={isDark ? '#0B0D14' : '#F6F7FA'} />
-              <Stop offset="48%" stopColor={isDark ? '#08090D' : '#F2F3F6'} />
-              <Stop offset="100%" stopColor={isDark ? '#050609' : '#EAECEF'} />
+              <Stop offset="0%" stopColor={isDark ? '#161B2A' : '#F9F6F0'} />
+              <Stop offset="52%" stopColor={isDark ? '#121622' : '#F6F3EC'} />
+              <Stop offset="100%" stopColor={isDark ? '#0F131E' : '#EFEAE0'} />
             </SvgLinearGradient>
 
-            {/* 顶部策展斜射棱镜光柱 */}
-            <RadialGradient id="topPrismGlow" cx="50%" cy="16%" rx="68%" ry="42%">
+            {/* 顶部柔和珍珠微光（低饱和度，不抢占卡面焦点） */}
+            <RadialGradient id="topPrismGlow" cx="50%" cy="14%" rx="68%" ry="38%">
               <Stop
                 offset="0%"
-                stopColor={isDark ? '#7CE8FF' : '#38BDF8'}
-                stopOpacity={isDark ? '0.13' : '0.09'}
+                stopColor={isDark ? '#7EC4D9' : '#DFD5F2'}
+                stopOpacity={isDark ? '0.09' : '0.32'}
               />
               <Stop
-                offset="45%"
-                stopColor={isDark ? '#A78BFA' : '#A78BFA'}
-                stopOpacity={isDark ? '0.07' : '0.04'}
+                offset="50%"
+                stopColor={isDark ? '#AE9EDE' : '#E7DFC9'}
+                stopOpacity={isDark ? '0.05' : '0.16'}
               />
-              <Stop offset="100%" stopColor={isDark ? '#08090D' : '#F2F3F6'} stopOpacity="0" />
+              <Stop offset="100%" stopColor={isDark ? '#121622' : '#F6F3EC'} stopOpacity="0" />
             </RadialGradient>
 
-            {/* 右下微弱虹彩氛围回光 */}
-            <RadialGradient id="bottomAccentGlow" cx="84%" cy="76%" rx="48%" ry="32%">
+            {/* 右下极柔余韵回光 */}
+            <RadialGradient id="bottomAccentGlow" cx="84%" cy="78%" rx="48%" ry="32%">
               <Stop
                 offset="0%"
-                stopColor={isDark ? '#F0A8EC' : '#F472B6'}
-                stopOpacity={isDark ? '0.07' : '0.04'}
+                stopColor={isDark ? '#D8A2C9' : '#F0DFD0'}
+                stopOpacity={isDark ? '0.06' : '0.24'}
               />
-              <Stop offset="100%" stopColor={isDark ? '#08090D' : '#F2F3F6'} stopOpacity="0" />
+              <Stop offset="100%" stopColor={isDark ? '#121622' : '#F6F3EC'} stopOpacity="0" />
             </RadialGradient>
           </Defs>
 
-          {/* 1. 哑光碳黑 / 白盒画廊基底 */}
           <Rect x="0" y="0" width={SCREEN_W} height={SCREEN_H} fill="url(#vaultBaseGrad)" />
-
-          {/* 2. 策展展柜环境光 */}
           <Rect x="0" y="0" width={SCREEN_W} height={SCREEN_H} fill="url(#topPrismGlow)" />
           <Rect x="0" y="0" width={SCREEN_W} height={SCREEN_H} fill="url(#bottomAccentGlow)" />
 
-          {/* 3. 瑞士平面极细建筑纵横参考线 */}
+          {/* 极细手账/画廊构图参考线 */}
           <Line
             x1="20"
             y1="0"
             x2="20"
             y2={SCREEN_H}
-            stroke={isDark ? 'rgba(255,255,255,0.035)' : 'rgba(13,16,23,0.045)'}
+            stroke={isDark ? 'rgba(242,239,233,0.035)' : 'rgba(31,27,24,0.035)'}
             strokeWidth="1"
           />
           <Line
@@ -114,45 +108,36 @@ export const FullscreenThemeBackground: React.FC<FullscreenThemeBackgroundProps>
             y1="0"
             x2={SCREEN_W - 20}
             y2={SCREEN_H}
-            stroke={isDark ? 'rgba(255,255,255,0.035)' : 'rgba(13,16,23,0.045)'}
-            strokeWidth="1"
-          />
-          <Line
-            x1="0"
-            y1={SCREEN_H * 0.34}
-            x2={SCREEN_W}
-            y2={SCREEN_H * 0.34}
-            stroke={isDark ? 'rgba(255,255,255,0.03)' : 'rgba(13,16,23,0.035)'}
+            stroke={isDark ? 'rgba(242,239,233,0.035)' : 'rgba(31,27,24,0.035)'}
             strokeWidth="1"
           />
 
-          {/* 4. 展台细椭圆星轨线 (呼应卡包视觉语言) */}
+          {/* 轻柔细轨道弧线 */}
           <Ellipse
             cx={SCREEN_W * 0.5}
-            cy={SCREEN_H * 0.27}
-            rx={SCREEN_W * 0.54}
-            ry={88}
-            transform={`rotate(-11 ${SCREEN_W * 0.5} ${SCREEN_H * 0.27})`}
+            cy={SCREEN_H * 0.28}
+            rx={SCREEN_W * 0.52}
+            ry={82}
+            transform={`rotate(-9 ${SCREEN_W * 0.5} ${SCREEN_H * 0.28})`}
             fill="none"
-            stroke={isDark ? 'rgba(124,232,255,0.12)' : 'rgba(13,16,23,0.08)'}
+            stroke={isDark ? 'rgba(126,196,217,0.09)' : 'rgba(31,27,24,0.05)'}
             strokeWidth="1"
           />
           <Circle
-            cx={SCREEN_W * 0.86}
-            cy={SCREEN_H * 0.22}
-            r="2.5"
-            fill={isDark ? 'rgba(124,232,255,0.65)' : 'rgba(14,165,233,0.55)'}
+            cx={SCREEN_W * 0.85}
+            cy={SCREEN_H * 0.23}
+            r="2.2"
+            fill={isDark ? 'rgba(126,196,217,0.45)' : 'rgba(180,132,62,0.38)'}
           />
           <Circle
             cx={SCREEN_W * 0.14}
-            cy={SCREEN_H * 0.33}
-            r="2"
-            fill={isDark ? 'rgba(240,168,236,0.55)' : 'rgba(124,58,237,0.45)'}
+            cy={SCREEN_H * 0.34}
+            r="1.8"
+            fill={isDark ? 'rgba(216,162,201,0.40)' : 'rgba(134,120,184,0.34)'}
           />
         </Svg>
       )}
 
-      {/* 可选的微光半透遮罩 */}
       {overlayOpacity > 0 && (
         <View
           style={[
@@ -172,6 +157,5 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 0,
     overflow: 'hidden',
-    backgroundColor: '#08090D',
   },
 });

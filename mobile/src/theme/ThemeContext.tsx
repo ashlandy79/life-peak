@@ -6,6 +6,7 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
+import { useColorScheme } from 'react-native';
 import {
   ThemeConfig,
   ThemeColors,
@@ -16,7 +17,10 @@ import { SettingsRepository } from '../services/SettingsRepository';
 import { ThemeMode } from '../types/user';
 
 interface ThemeContextType {
+  /** 用户设置值：支持 system（跟随系统）/ day（暖纸白）/ night（柔和深墨蓝） */
   themeMode: ThemeMode;
+  /** 实际生效的外观模式 */
+  resolvedMode: 'day' | 'night';
   theme: ThemeConfig;
   colors: ThemeColors;
   isDark: boolean;
@@ -27,18 +31,20 @@ interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  themeMode: 'night',
-  theme: nightTheme,
-  colors: nightTheme.colors,
-  isDark: true,
-  bgImage: nightTheme.bgImage,
-  statusBarStyle: 'light',
+  themeMode: 'day',
+  resolvedMode: 'day',
+  theme: dayTheme,
+  colors: dayTheme.colors,
+  isDark: false,
+  bgImage: dayTheme.bgImage,
+  statusBarStyle: 'dark',
   toggleTheme: () => {},
   setThemeMode: () => {},
 });
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [themeMode, setMode] = useState<ThemeMode>('night');
+  const systemScheme = useColorScheme();
+  const [themeMode, setMode] = useState<ThemeMode>('day');
 
   useEffect(() => {
     let mounted = true;
@@ -60,31 +66,40 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  const resolvedMode: 'day' | 'night' = useMemo(() => {
+    if (themeMode === 'system') {
+      return systemScheme === 'dark' ? 'night' : 'day';
+    }
+    return themeMode;
+  }, [themeMode, systemScheme]);
+
   const setThemeMode = useCallback((mode: ThemeMode) => {
     setMode(mode);
     void SettingsRepository.updateSettings({ themeMode: mode });
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setMode((prev) => {
-      const next = prev === 'day' ? 'night' : 'day';
-      void SettingsRepository.updateSettings({ themeMode: next });
-      return next;
-    });
-  }, []);
+    const next: ThemeMode = resolvedMode === 'day' ? 'night' : 'day';
+    setMode(next);
+    void SettingsRepository.updateSettings({ themeMode: next });
+  }, [resolvedMode]);
 
-  const themeConfig = themeMode === 'day' ? dayTheme : nightTheme;
+  const themeConfig = resolvedMode === 'day' ? dayTheme : nightTheme;
 
-  const value = useMemo<ThemeContextType>(() => ({
-    themeMode,
-    theme: themeConfig,
-    colors: themeConfig.colors,
-    isDark: themeConfig.isDark,
-    bgImage: themeConfig.bgImage,
-    statusBarStyle: themeConfig.statusBarStyle,
-    toggleTheme,
-    setThemeMode,
-  }), [themeMode, themeConfig, toggleTheme, setThemeMode]);
+  const value = useMemo<ThemeContextType>(
+    () => ({
+      themeMode,
+      resolvedMode,
+      theme: themeConfig,
+      colors: themeConfig.colors,
+      isDark: themeConfig.isDark,
+      bgImage: themeConfig.bgImage,
+      statusBarStyle: themeConfig.statusBarStyle,
+      toggleTheme,
+      setThemeMode,
+    }),
+    [themeMode, resolvedMode, themeConfig, toggleTheme, setThemeMode]
+  );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };

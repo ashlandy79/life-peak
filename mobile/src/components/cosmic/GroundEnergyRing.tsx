@@ -1,13 +1,16 @@
 import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import Svg, { Ellipse, Defs, LinearGradient as SvgGradient, RadialGradient, Stop } from 'react-native-svg';
+import { useMotionAndRender } from '../../hooks/useMotionAndRender';
 
 export const GroundEnergyRing: React.FC<{
   width?: number;
   height?: number;
   style?: any;
 }> = ({ width = 340, height = 90, style }) => {
-  if (Platform.OS !== 'web') {
+  const { reduceMotion, effectiveTier } = useMotionAndRender();
+  const staticMode = reduceMotion || effectiveTier === 'low';
+  if (Platform.OS !== 'web' || staticMode) {
     return (
       <View style={[styles.container, { width, height }, style]} pointerEvents="none">
         <Svg width={width} height={height} viewBox="0 0 340 90">

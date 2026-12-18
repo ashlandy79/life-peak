@@ -14,6 +14,7 @@ export interface DailyDrawState {
   lastDrawnDate: string | null;
   todayInstanceId: string | null;
   drawsTodayCount: number;
+  committedDrawKeys?: string[];
 }
 
 class PackRepositoryImpl {
@@ -22,7 +23,9 @@ class PackRepositoryImpl {
     lastDrawnDate: null,
     todayInstanceId: null,
     drawsTodayCount: 0,
+    committedDrawKeys: [],
   };
+  private committedSpecialKeys = new Set<string>();
   private initialized = false;
 
   private async init() {
@@ -41,6 +44,9 @@ class PackRepositoryImpl {
             lastDrawnDate: today,
             todayInstanceId: parsed.todayInstanceId || null,
             drawsTodayCount: Number(parsed.drawsTodayCount) || 1,
+            committedDrawKeys: Array.isArray(parsed.committedDrawKeys)
+              ? parsed.committedDrawKeys.filter((k) => typeof k === 'string')
+              : [],
           };
           if (this.packs[0]) {
             this.packs[0] = {
@@ -106,9 +112,13 @@ class PackRepositoryImpl {
         lastDrawnDate: null,
         todayInstanceId: null,
         drawsTodayCount: 0,
+        committedDrawKeys: [],
       };
     }
-    return { ...this.dailyState };
+    return {
+      ...this.dailyState,
+      committedDrawKeys: [...(this.dailyState.committedDrawKeys || [])],
+    };
   }
 
   async grantPackDraws(
@@ -125,31 +135,60 @@ class PackRepositoryImpl {
     return { ...pack };
   }
 
-  async consumePackDraw(packId: string): Promise<void> {
+  async consumePackDraw(packId: string, idempotencyKey?: string): Promise<boolean> {
     await this.init();
+    if (idempotencyKey && this.committedSpecialKeys.has(idempotencyKey)) {
+      return false;
+    }
     const pack = this.packs.find((p) => p.id === packId);
-    if (!pack) return;
+    if (!pack) return false;
     pack.availableDraws = Math.max(0, pack.availableDraws - 1);
+    if (idempotencyKey) {
+      this.committedSpecialKeys.add(idempotencyKey);
+    }
     if (pack.packType === 'special_theme') {
       await this.persistSpecialCounts();
     }
+    return true;
   }
 
-  async recordDailyDraw(packId: string, instanceId: string): Promise<void> {
+  /**
+   * 幂等记录一次抽包消费：相同的 idempotencyKey 或同实例重复提交不会重复扣次数或重复累计 drawsTodayCount
+   */
+  async recordDailyDraw(
+    packId: string,
+    instanceId: string,
+    idempotencyKey?: string
+  ): Promise<boolean> {
     await this.init();
+    const dedupeKey = idempotencyKey || `${packId}:${instanceId}`;
     const targetPack = this.packs.find((p) => p.id === packId);
     if (targetPack && targetPack.packType === 'special_theme') {
+      if (this.committedSpecialKeys.has(dedupeKey)) {
+        return false;
+      }
+      this.committedSpecialKeys.add(dedupeKey);
       targetPack.availableDraws = Math.max(0, targetPack.availableDraws - 1);
       await this.persistSpecialCounts();
-      return;
+      return true;
     }
 
     const today = getTodayIsoDate();
-    const prevCount = this.dailyState.lastDrawnDate === today ? this.dailyState.drawsTodayCount : 0;
+    const isSameDay = this.dailyState.lastDrawnDate === today;
+    const prevKeys = isSameDay ? [...(this.dailyState.committedDrawKeys || [])] : [];
+    if (
+      prevKeys.includes(dedupeKey) ||
+      (isSameDay && this.dailyState.todayInstanceId === instanceId)
+    ) {
+      return false;
+    }
+
+    const prevCount = isSameDay ? this.dailyState.drawsTodayCount : 0;
     this.dailyState = {
       lastDrawnDate: today,
       todayInstanceId: instanceId,
       drawsTodayCount: prevCount + 1,
+      committedDrawKeys: [...prevKeys, dedupeKey].slice(-50),
     };
 
     const pack = this.packs.find((p) => p.id === packId);
@@ -162,14 +201,19 @@ class PackRepositoryImpl {
     } catch {
       // ignore storage write error
     }
+    return true;
   }
 
-  async decrementDrawCount(packId: string, instanceId?: string): Promise<void> {
+  async decrementDrawCount(
+    packId: string,
+    instanceId?: string,
+    idempotencyKey?: string
+  ): Promise<void> {
     if (instanceId) {
-      await this.recordDailyDraw(packId, instanceId);
+      await this.recordDailyDraw(packId, instanceId, idempotencyKey);
       return;
     }
-    await this.consumePackDraw(packId);
+    await this.consumePackDraw(packId, idempotencyKey);
   }
 
   async resetProgression(): Promise<void> {
@@ -178,7 +222,9 @@ class PackRepositoryImpl {
       lastDrawnDate: null,
       todayInstanceId: null,
       drawsTodayCount: 0,
+      committedDrawKeys: [],
     };
+    this.committedSpecialKeys.clear();
     this.initialized = true;
     try {
       await Promise.all([
@@ -188,6 +234,19 @@ class PackRepositoryImpl {
     } catch {
       // ignore
     }
+  }
+
+  async reloadFromStorage(): Promise<void> {
+    this.initialized = false;
+    this.packs = MOCK_PACKS.map((p) => ({ ...p }));
+    this.dailyState = {
+      lastDrawnDate: null,
+      todayInstanceId: null,
+      drawsTodayCount: 0,
+      committedDrawKeys: [],
+    };
+    this.committedSpecialKeys.clear();
+    await this.init();
   }
 }
 
