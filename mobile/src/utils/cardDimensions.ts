@@ -1,193 +1,116 @@
 import type {
   CardDefinition,
-  CardDimensionScores,
+  EventCategoryId,
   IpCharacterId,
 } from '../types/card';
 
-export type IpFilterKey = 'all' | 'molo' | 'yunmeng' | 'lanmei' | 'shuidi' | 'none';
-
-export interface IpFilterOption {
-  key: IpFilterKey;
-  label: string;
-  shortName: string;
-  emoji: string;
-  accentColor: string;
-}
-
-export const IP_FILTERS: IpFilterOption[] = [
-  { key: 'all', label: '全部', shortName: '全部', emoji: '✦', accentColor: '#94A3B8' },
-  { key: 'molo', label: '🍄 蘑乐', shortName: '蘑乐', emoji: '🍄', accentColor: '#38BDF8' },
-  { key: 'yunmeng', label: '☁️ 云梦', shortName: '云梦', emoji: '☁️', accentColor: '#C084FC' },
-  { key: 'lanmei', label: '🫐 蓝莓', shortName: '蓝莓', emoji: '🫐', accentColor: '#60A5FA' },
-  { key: 'shuidi', label: '💧 水滴', shortName: '水滴', emoji: '💧', accentColor: '#34D399' },
-  { key: 'none', label: '✦ 无角色', shortName: '无角色', emoji: '✦', accentColor: '#D4A55D' },
-];
-
-export type LifeCategoryKey =
-  | 'all'
-  | 'food'
-  | 'travel'
-  | 'social'
-  | 'night'
-  | 'self'
-  | 'emotion';
-
-export interface LifeCategoryOption {
-  key: LifeCategoryKey;
-  label: string;
-}
-
-export const LIFE_CATEGORY_FILTERS: LifeCategoryOption[] = [
-  { key: 'all', label: '全部类别' },
-  { key: 'food', label: '食物' },
-  { key: 'travel', label: '出行' },
-  { key: 'social', label: '社交' },
-  { key: 'night', label: '夜间' },
-  { key: 'self', label: '自我' },
-  { key: 'emotion', label: '情绪' },
-];
-
-const IP_CYCLE: Exclude<IpFilterKey, 'all' | 'none'>[] = [
-  'molo',
-  'yunmeng',
-  'lanmei',
-  'shuidi',
-];
-
-function normalizeIpId(id?: string): Exclude<IpFilterKey, 'all'> | null {
-  if (!id) return null;
-  if (id === 'molo' || id === 'yunmeng' || id === 'lanmei' || id === 'shuidi' || id === 'none') {
-    return id;
-  }
-  // 兼容历史演示卡片旧代号
-  if (id === 'sprout') return 'shuidi';
-  if (id === 'moko') return 'yunmeng';
-  if (id === 'foxton') return 'lanmei';
-  return null;
-}
-
-function stableHash(input: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return Math.abs(hash);
-}
-
 /**
- * 解析卡片关联的所有官方 IP 主演（支持蘑乐 / 云梦 / 蓝莓 / 水滴 与无角色卡 none）。
+ * LIFE PACK V2.1 — 统一原创 IP 角色档案与 6 大事件分类筛选
+ * 阶段一主推 1 号核心 IP「蓝莓」，其余 3 位（云梦/蘑乐/水滴）作为系列伙伴规范沉淀，彻底清除旧动物 IP。
  */
-export function resolveCardIpIds(
-  card?: Partial<CardDefinition> | null
-): Exclude<IpFilterKey, 'all'>[] {
-  if (!card) return ['molo'];
-  if (card.isCharacterFree) return ['none'];
 
-  const set = new Set<Exclude<IpFilterKey, 'all'>>();
-  if (Array.isArray(card.characterIds)) {
-    card.characterIds.forEach((id) => {
-      const norm = normalizeIpId(id);
-      if (norm) set.add(norm);
-    });
-  }
-  const primaryNorm = normalizeIpId(card.ipId);
-  if (primaryNorm) {
-    set.add(primaryNorm);
-  }
+export type IpFilterKey = 'all' | 'lanmei' | 'yunmeng' | 'molo' | 'shuidi' | 'none';
 
-  if (set.size > 0) {
-    return Array.from(set);
-  }
-
-  const joined = `${card.title || ''} ${(card.tags || []).join(' ')}`.toLowerCase();
-  if (joined.includes('无角色')) return ['none'];
-  if (joined.includes('蓝莓')) return ['lanmei'];
-  if (joined.includes('云梦') || joined.includes('夜') || joined.includes('梦')) return ['yunmeng'];
-  if (joined.includes('水滴') || joined.includes('植物') || joined.includes('森林') || joined.includes('雨')) {
-    return ['shuidi'];
-  }
-  if (joined.includes('蘑乐') || joined.includes('甜品') || joined.includes('日落')) {
-    return ['molo'];
-  }
-
-  const h = stableHash(card.id || card.cardCode || 'lifepack');
-  return [IP_CYCLE[h % IP_CYCLE.length]];
+export interface IpCharacterProfile {
+  id: Exclude<IpFilterKey, 'all' | 'none'>;
+  name: string;
+  enName: string;
+  roleBadge: string;
+  tagline: string;
+  personality: string;
+  catchphrase: string;
+  visualAnchor: string;
+  accentColor: string;
+  stickerAsset: any;
+  isFlagship?: boolean;
+  seriesCode: string;
 }
 
-export function cardMatchesIpFilter(
-  card: CardDefinition,
-  filterKey: IpFilterKey | IpCharacterId
-): boolean {
-  if (filterKey === 'all') return true;
-  const norm = normalizeIpId(filterKey);
-  if (!norm) return false;
-  return resolveCardIpIds(card).includes(norm);
+export const IP_PROFILES: IpCharacterProfile[] = [
+  {
+    id: 'lanmei',
+    name: '蓝莓',
+    enName: 'Lanmei',
+    roleBadge: '首发主 IP · SERIES 01',
+    tagline: '冷脸嘴硬心软的边界感品鉴师',
+    personality: '挑剔、独立、审美敏锐、嘴上嫌麻烦却总陪你认真收尾',
+    catchphrase: '“可以，但今天先做好这一件就够了。”',
+    visualAnchor: '深蓝果霜蓝莓帽 + 星形果脐 + 深棕齐刘海 + 链条透明圆包',
+    accentColor: '#3B5998',
+    stickerAsset: require('../../assets/stickers/ip_lanmei.png'),
+    isFlagship: true,
+    seriesCode: 'SERIES 01',
+  },
+  {
+    id: 'yunmeng',
+    name: '云梦',
+    enName: 'Yunmeng',
+    roleBadge: '伙伴登场 · SERIES 02',
+    tagline: '把心事寄给月亮的温柔夜航员',
+    personality: '细腻、浪漫、慢热、总能发现微小而发光的瞬间',
+    catchphrase: '“没说出口的话，先寄给今晚的月亮。”',
+    visualAnchor: '蓬松白云弯月帽 + 银白淡紫双麻花辫 + 透明星珠云朵包',
+    accentColor: '#8E6EB8',
+    stickerAsset: require('../../assets/stickers/ip_yunmeng.png'),
+    seriesCode: 'SERIES 02',
+  },
+  {
+    id: 'molo',
+    name: '蘑乐',
+    enName: 'Molo',
+    roleBadge: '伙伴登场 · SERIES 03',
+    tagline: '半睡半醒却把普通日子吃成节日的行动派',
+    personality: '松弛、好哄、热爱烟火气与即兴分享快乐',
+    catchphrase: '“先吃一口，烦恼等会儿再说。”',
+    visualAnchor: '天蓝白波点果冻边蘑菇帽 + 燕麦棕微卷发 + 透明糖果包',
+    accentColor: '#C67A32',
+    stickerAsset: require('../../assets/stickers/ip_molo.png'),
+    seriesCode: 'SERIES 03',
+  },
+  {
+    id: 'shuidi',
+    name: '水滴',
+    enName: 'Shuidi',
+    roleBadge: '时节限定 · SEASONAL',
+    tagline: '安静保存雨声与微光的独处收藏家',
+    personality: '安静、敏感、不打扰别人、允许一切慢慢来',
+    catchphrase: '“雨停了，我们再慢慢出发。”',
+    visualAnchor: '半透明果冻水母帽 + 银灰蓝波波头 + 苔藓纸船玻璃瓶',
+    accentColor: '#4E82C4',
+    stickerAsset: require('../../assets/stickers/ip_shuidi.png'),
+    seriesCode: 'SEASONAL',
+  },
+];
+
+export interface EventCategoryFilterOption {
+  key: 'all' | EventCategoryId;
+  label: string;
 }
 
-export function cardMatchesLifeCategory(
+export const EVENT_CATEGORY_FILTERS: EventCategoryFilterOption[] = [
+  { key: 'all', label: '全部类型' },
+  { key: 'food', label: '饮食' },
+  { key: 'travel', label: '出行' },
+  { key: 'night', label: '夜行' },
+  { key: 'emotion', label: '情绪' },
+  { key: 'self', label: '自我' },
+  { key: 'social', label: '社交' },
+];
+
+export function cardMatchesEventCategory(
   card: CardDefinition,
-  categoryKey: LifeCategoryKey
+  categoryKey: 'all' | EventCategoryId
 ): boolean {
   if (categoryKey === 'all') return true;
-  const joined = `${(card.tags || []).join(' ')} ${card.seriesName || ''} ${card.title || ''}`;
-  switch (categoryKey) {
-    case 'food':
-      return /食物|吃|喝|火锅|饮料|甜品|餐|美食|茶|咖啡/.test(joined);
-    case 'travel':
-      return /出行|漫游|散步|出门|地铁|街|路|城市|自然|日落|公园/.test(joined);
-    case 'social':
-      return /社交|朋友|陌生|夸|问候|搭讪|对话|纸条/.test(joined);
-    case 'night':
-      return /夜间|夜|睡前|星|灯火|晚|梦|关机/.test(joined);
-    case 'self':
-      return /自我|独处|放空|研究|摸鱼|养生|手账|日常/.test(joined);
-    case 'emotion':
-      return /情绪|治愈|疗愈|委屈|开心|走秀|厉害|放松|温柔/.test(joined);
-    default:
-      return true;
-  }
+  return card.eventCategory === categoryKey;
 }
 
-export function getIpDisplayLabel(ipId?: IpCharacterId): string {
-  const norm = normalizeIpId(ipId);
-  const found = IP_FILTERS.find((item) => item.key === norm);
-  return found ? found.label : '✦ 无角色';
+export function getIpProfile(ipId?: IpCharacterId): IpCharacterProfile | undefined {
+  if (!ipId || ipId === 'none') return undefined;
+  return IP_PROFILES.find((p) => p.id === ipId);
 }
 
-/**
- * 获取卡片的趣味维度分数（荒谬度 / 治愈度 / 社死度）。
- */
-export function getCardDimensionScores(
-  card?: Partial<CardDefinition> | null
-): CardDimensionScores {
-  if (!card) {
-    return { absurdity: 50, healing: 50, social: 40 };
-  }
-  if (card.dimensionScores) {
-    return {
-      absurdity: Math.max(0, Math.min(100, Math.round(card.dimensionScores.absurdity))),
-      healing: Math.max(0, Math.min(100, Math.round(card.dimensionScores.healing))),
-      social: Math.max(0, Math.min(100, Math.round(card.dimensionScores.social))),
-    };
-  }
-
-  const tagsText = `${card.title || ''} ${card.quote || ''} ${(card.tags || []).join(' ')}`;
-  const h = stableHash(card.id || card.cardCode || card.title || 'lp');
-
-  let absurdity = 38 + (h % 25);
-  let healing = 42 + ((h >> 3) % 25);
-  let social = 28 + ((h >> 5) % 22);
-
-  if (/荒谬|抽象|离谱|怪|判官|盲选|多坐|误闯/.test(tagsText)) absurdity += 34;
-  if (/治愈|疗愈|自然|森林|冥想|雨声|温柔|暖|日落|独处|放空|享福/.test(tagsText)) healing += 32;
-  if (/社死|社交|陌生|夸夸|问候|出门|火锅/.test(tagsText) || card.requiresStrangerInteraction) {
-    social += 36;
-  }
-
-  return {
-    absurdity: Math.min(99, absurdity),
-    healing: Math.min(99, healing),
-    social: Math.min(99, social),
-  };
+export function getIpDisplayName(ipId?: IpCharacterId): string {
+  const found = getIpProfile(ipId);
+  return found ? found.name : '静物与风景';
 }

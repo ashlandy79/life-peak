@@ -18,53 +18,49 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { CardDefinition } from '../types/card';
+import {
+  CardDefinition,
+  EVENT_MATERIAL_STYLES,
+  SEASONAL_MATERIAL_STYLE,
+  UserCardStatus,
+} from '../types/card';
 import { StaticCardView } from './StaticCardView';
 import { SettingsRepository } from '../services/SettingsRepository';
 import { useMotionAndRender } from '../hooks/useMotionAndRender';
 import { useTheme } from '../theme/ThemeContext';
-import { componentSizes } from '../theme/tokens';
 import { TactilePress } from './motion/MotionPrimitives';
-import { MagneticPress } from './motion/MagneticPress';
 
-export type VitrineShowcaseState = 'PACK' | 'SEALED' | 'COLLECTED';
+export type VitrineShowcaseState = 'PACK' | UserCardStatus;
 
 interface HolographicPackCardProps {
   onOpenPack: () => void;
   packImage?: any;
-  quote?: string;
-  packTitle?: string;
-  showcaseState?: VitrineShowcaseState;
-  isSealedCard?: boolean;
-  sealedCard?: CardDefinition;
+  showcaseState: VitrineShowcaseState;
+  todayCard?: CardDefinition | null;
   onPressCard?: () => void;
-  onExtraOpenPack?: () => void;
 }
 
-// 动态尺寸在组件内根据窗口宽度自适应计算（兼容移动端竖屏与 PC 端分栏工作台）
-
+/**
+ * LIFE PACK V2.1 首页首屏核心展台：
+ * 去掉冗余装饰角标与二次抽卡链接，把 100% 首屏视觉焦点留给今日待拆铝箔卡包或今日卡片。
+ */
 export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
   onOpenPack,
-  packImage = require('../../assets/packs/pack_sealed.png'),
-  quote = '今天也没啥事，要不要抽一张？',
-  packTitle = 'SERIES 01 // HOLO FOIL EDITION',
+  packImage = require('../../assets/packs/lifepack_series01_front.png'),
   showcaseState,
-  isSealedCard = false,
-  sealedCard,
+  todayCard,
   onPressCard,
-  onExtraOpenPack,
 }) => {
-  const effectiveState: VitrineShowcaseState =
-    showcaseState || (isSealedCard ? 'SEALED' : 'PACK');
-  const showingCard = (effectiveState === 'SEALED' || effectiveState === 'COLLECTED') && Boolean(sealedCard);
   const { width: windowWidth, height: windowHeight } = useRNWindowDimensions();
   const isCompactMobile = windowWidth < 960;
-  const effectiveWidth = isCompactMobile ? windowWidth : 440;
-  const cardWidth = Math.min(Math.max(effectiveWidth - 36, 260), 380);
-  const maxPackH = isCompactMobile ? Math.max(250, Math.round(windowHeight * 0.37)) : 370;
-  const basePackW = Math.round(cardWidth * 0.62);
-  const packHeight = Math.min(Math.round(basePackW * (924 / 565)), maxPackH);
-  const packWidth = Math.round(packHeight * (565 / 924));
+  const maxPackH = isCompactMobile
+    ? Math.min(Math.max(270, Math.round(windowHeight * 0.42)), 380)
+    : 390;
+  const packHeight = maxPackH;
+  const packWidth = Math.round(packHeight * 0.6115);
+  const cardWidth = Math.round(packWidth * 0.94);
+  const cardHeight = Math.round(cardWidth * 1.4);
+
   const { colors, isDark } = useTheme();
   const { reduceMotion, renderConfig } = useMotionAndRender();
   const allowIdleFloat = !reduceMotion && renderConfig.enableFloatingIdle;
@@ -82,16 +78,16 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
 
     translateY.value = withRepeat(
       withSequence(
-        withTiming(-5, { duration: 2400, easing: Easing.inOut(Easing.quad) }),
-        withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.quad) })
+        withTiming(-5, { duration: 2600, easing: Easing.inOut(Easing.quad) }),
+        withTiming(0, { duration: 2600, easing: Easing.inOut(Easing.quad) })
       ),
       -1,
       true
     );
     tiltDeg.value = withRepeat(
       withSequence(
-        withTiming(0.7, { duration: 3200, easing: Easing.inOut(Easing.quad) }),
-        withTiming(-0.7, { duration: 3200, easing: Easing.inOut(Easing.quad) })
+        withTiming(0.6, { duration: 3400, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-0.6, { duration: 3400, easing: Easing.inOut(Easing.quad) })
       ),
       -1,
       true
@@ -103,14 +99,15 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
     };
   }, [allowIdleFloat]);
 
-  const animatedPackStyle = useAnimatedStyle(() => {
-    return {
-      transform: [
-        { translateY: translateY.value },
-        { rotateZ: `${tiltDeg.value}deg` },
-      ],
-    };
-  });
+  const animatedFloatStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: translateY.value },
+      { rotateZ: `${tiltDeg.value}deg` },
+    ],
+  }));
+
+  const showingCard = showcaseState !== 'PACK' && Boolean(todayCard);
+  const isSkipped = showcaseState === 'SKIPPED';
 
   const handlePress = async () => {
     try {
@@ -123,317 +120,187 @@ export const HolographicPackCard: React.FC<HolographicPackCardProps> = ({
     }
     if (showingCard && onPressCard) {
       onPressCard();
-    } else {
+    } else if (showcaseState === 'PACK') {
       onOpenPack();
     }
   };
 
-  const btnBg = isDark
-    ? '#F4F6FA'
-    : '#0D1017';
-  const btnBorder = isDark
-    ? 'rgba(124, 232, 255, 0.7)'
-    : 'rgba(13, 16, 23, 0.85)';
-  const btnTextColor = isDark ? '#08090D' : '#F4F6FA';
-  const accentColor = isDark ? '#0EA5E9' : '#7CE8FF';
+  const editionTag = todayCard
+    ? todayCard.editionType === 'seasonal'
+      ? `时节限定 · ${todayCard.seasonalLabel || SEASONAL_MATERIAL_STYLE.label}`
+      : `今日小事 · ${EVENT_MATERIAL_STYLES[todayCard.eventCategory]?.label || '慢时光'}`
+    : 'SERIES 01 · 蓝莓的冬夜日常';
+
+  const eyebrowLabel =
+    showcaseState === 'PACK'
+      ? '做好一件事就好'
+      : showcaseState === 'SEALED'
+      ? '已拆封 · 等待开始'
+      : showcaseState === 'ACTIVE'
+      ? '正在进行中'
+      : showcaseState === 'UNLOCKED_MEMORY'
+      ? '已完成 · 待启封入册'
+      : showcaseState === 'COLLECTED'
+      ? '今日已收藏入册'
+      : '今日留白休息';
 
   return (
-    <View style={styles.cardContainer}>
-      {/* 展柜顶部元信息标尺栏 */}
-      <View style={styles.vitrineMetaBar}>
-        <Text style={[styles.vitrineMetaText, { color: colors.textSecondary }]}>
-          {effectiveState === 'SEALED'
-            ? 'STATUS // SEALED ARTIFACT'
-            : effectiveState === 'COLLECTED'
-            ? 'STATUS // TODAY COLLECTED ✦'
-            : 'EDITION // SERIES 01'}
+    <View style={styles.container}>
+      <View style={styles.headerMeta}>
+        <Text style={[styles.eyebrowText, { color: colors.textMuted }]}>
+          {editionTag}
         </Text>
-        <Text
-          style={[
-            styles.vitrineMetaText,
-            {
-              color:
-                effectiveState === 'COLLECTED'
-                  ? colors.gold
-                  : isDark
-                  ? colors.holoBlue
-                  : colors.textPrimary,
-            },
-          ]}
-        >
-          {showingCard ? sealedCard?.cardCode || '#027' : 'NO.01 · HOLO'}
+        <Text style={[styles.headlineText, { color: colors.textPrimary }]}>
+          {eyebrowLabel}
         </Text>
       </View>
 
-      {/* 亚克力展柜取景框 + 居中悬浮镭射卡包 / 封印卡 / 今日已解封真卡 */}
       <TouchableOpacity
-        style={styles.touchableCenter}
+        style={styles.stageTouch}
         onPress={handlePress}
         activeOpacity={0.92}
+        accessibilityRole="button"
+        accessibilityLabel={showingCard ? '查看今日卡片' : '拆开今日卡包'}
       >
-        <View style={[styles.vitrineFrame, { borderColor: colors.border }]}>
-          {/* 四角精密金属定位角标 */}
-          <View style={[styles.cornerBracket, styles.cornerTL, { borderColor: isDark ? 'rgba(124, 232, 255, 0.55)' : 'rgba(13, 16, 23, 0.35)' }]} />
-          <View style={[styles.cornerBracket, styles.cornerTR, { borderColor: isDark ? 'rgba(124, 232, 255, 0.55)' : 'rgba(13, 16, 23, 0.35)' }]} />
-          <View style={[styles.cornerBracket, styles.cornerBL, { borderColor: isDark ? 'rgba(240, 168, 236, 0.45)' : 'rgba(13, 16, 23, 0.35)' }]} />
-          <View style={[styles.cornerBracket, styles.cornerBR, { borderColor: isDark ? 'rgba(240, 168, 236, 0.45)' : 'rgba(13, 16, 23, 0.35)' }]} />
-
-          <Animated.View
-            style={[
-              styles.packWrapper,
-              { width: packWidth, height: packHeight },
-              animatedPackStyle,
-            ]}
-          >
-            {showingCard && sealedCard ? (
-              <StaticCardView
-                card={sealedCard}
-                width={packWidth}
-                height={packHeight * 0.9}
-                isSealed={effectiveState === 'SEALED'}
-              />
-            ) : (
-              <Image
-                source={packImage}
-                style={[styles.packImage, { width: packWidth, height: packHeight }]}
-                contentFit="contain"
-                transition={300}
-              />
-            )}
-            {/* 展台底部冷光倒影 */}
-            <View
-              style={[
-                styles.packShadow,
-                {
-                  width: packWidth * 0.7,
-                  backgroundColor: isDark
-                    ? 'rgba(124, 232, 255, 0.14)'
-                    : 'rgba(13, 16, 23, 0.14)',
-                },
-              ]}
+        <Animated.View
+          style={[
+            styles.visualHolder,
+            {
+              width: showingCard ? cardWidth : packWidth,
+              height: showingCard ? cardHeight : packHeight,
+              opacity: isSkipped ? 0.56 : 1,
+            },
+            animatedFloatStyle,
+          ]}
+        >
+          {showingCard && todayCard ? (
+            <StaticCardView
+              card={todayCard}
+              width={cardWidth}
+              height={cardHeight}
+              isSealed={showcaseState === 'SEALED' || showcaseState === 'ACTIVE'}
             />
-          </Animated.View>
-        </View>
+          ) : (
+            <Image
+              source={packImage}
+              style={{ width: packWidth, height: packHeight }}
+              contentFit="contain"
+              transition={260}
+            />
+          )}
+
+          <View
+            style={[
+              styles.softShadow,
+              {
+                width: (showingCard ? cardWidth : packWidth) * 0.72,
+                backgroundColor: isDark
+                  ? 'rgba(0, 0, 0, 0.45)'
+                  : 'rgba(24, 24, 27, 0.14)',
+              },
+            ]}
+          />
+        </Animated.View>
       </TouchableOpacity>
 
-      {/* 策展短句 */}
-      <Text style={[styles.vitrineQuote, { color: colors.textSecondary }]} numberOfLines={1}>
-        {effectiveState === 'SEALED'
-          ? `已抽出「${sealedCard?.title || '今日奇遇'}」· 待你长按破封`
-          : effectiveState === 'COLLECTED'
-          ? `今日奇遇「${sealedCard?.title || '藏卡'}」已解封收录入册`
-          : quote}
-      </Text>
+      {showcaseState === 'PACK' && (
+        <View style={styles.packActionArea}>
+          <TactilePress
+            style={[
+              styles.primaryPill,
+              {
+                backgroundColor: isDark ? '#F4F2EC' : '#18181B',
+              },
+            ]}
+            onPress={handlePress}
+            haptic={false}
+          >
+            <Text
+              style={[
+                styles.primaryPillText,
+                { color: isDark ? '#0E1015' : '#FFFFFF' },
+              ]}
+            >
+              拆开今日卡包
+            </Text>
+          </TactilePress>
 
-      {/* 主操作高对比金属质感胶囊按钮 (GSAP 弹性回弹 + PC 双层磁吸) */}
-      <MagneticPress>
-        <TactilePress
-          style={[
-            styles.ctaButton,
-            {
-              backgroundColor: btnBg,
-              borderColor: btnBorder,
-              shadowColor: isDark ? '#7CE8FF' : '#0D1017',
-            },
-            Platform.OS === 'web'
-              ? ({ className: isDark ? 'frosted-pill-btn-night' : 'frosted-pill-btn-day' } as any)
-              : null,
-          ]}
-          onPress={handlePress}
-          haptic={false}
-        >
-          <Text style={[styles.ctaSparkle, { color: accentColor }]}>
-            {effectiveState === 'COLLECTED' ? '★' : '✦'}
+          <Text style={[styles.packSubHint, { color: colors.textMuted }]}>
+            每天一包未知小事 · 不焦虑、不打卡
           </Text>
-          <Text style={[styles.ctaButtonText, { color: btnTextColor }]}>
-            {effectiveState === 'SEALED'
-              ? '继续这次奇遇'
-              : effectiveState === 'COLLECTED'
-              ? '鉴赏今日藏卡'
-              : '拆开看看'}
-          </Text>
-          <Text style={[styles.ctaArrow, { color: accentColor }]}>→</Text>
-        </TactilePress>
-      </MagneticPress>
-
-      {/* V1.0 §2.1：仅在今日卡片已正式入册后才提供温和的额外体验入口，待处理期间绝不出现第二个抽卡主按钮 */}
-      {effectiveState === 'COLLECTED' && onExtraOpenPack && (
-        <TouchableOpacity
-          onPress={onExtraOpenPack}
-          activeOpacity={0.75}
-          style={styles.extraPackLink}
-        >
-          <Text style={[styles.extraPackLinkText, { color: colors.textSecondary }]}>
-            + 想再拆一包看看？
-          </Text>
-        </TouchableOpacity>
-      )}
-
-      {Platform.OS === 'web' && (
-      <style>{`
-        .frosted-pill-btn-night {
-          backdrop-filter: blur(16px) saturate(180%);
-          -webkit-backdrop-filter: blur(16px) saturate(180%);
-          box-shadow: 0 8px 24px rgba(101, 189, 242, 0.35), 0 2px 10px rgba(0, 0, 0, 0.4) !important;
-          transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.2s ease;
-        }
-        .frosted-pill-btn-night:hover {
-          transform: scale(1.02);
-          box-shadow: 0 10px 30px rgba(101, 189, 242, 0.5), 0 2px 12px rgba(0, 0, 0, 0.5) !important;
-        }
-        .frosted-pill-btn-night:active {
-          transform: scale(0.97);
-        }
-
-        .frosted-pill-btn-day {
-          backdrop-filter: blur(16px) saturate(180%);
-          -webkit-backdrop-filter: blur(16px) saturate(180%);
-          box-shadow: 0 8px 20px rgba(214, 174, 114, 0.28), 0 2px 8px rgba(36, 68, 92, 0.12) !important;
-          transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.2s ease;
-        }
-        .frosted-pill-btn-day:hover {
-          transform: scale(1.02);
-          box-shadow: 0 10px 24px rgba(214, 174, 114, 0.4), 0 2px 10px rgba(36, 68, 92, 0.16) !important;
-        }
-        .frosted-pill-btn-day:active {
-          transform: scale(0.97);
-        }
-      `}</style>
+        </View>
       )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  cardContainer: {
+  container: {
     width: '100%',
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    paddingTop: 0,
+    paddingHorizontal: 22,
+    paddingTop: 6,
     paddingBottom: 12,
-    paddingHorizontal: 20,
-    position: 'relative',
   },
-  vitrineMetaBar: {
-    width: '100%',
-    flexDirection: 'row',
+  headerMeta: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-    paddingHorizontal: 2,
+    gap: 4,
+    marginBottom: 14,
   },
-  vitrineMetaText: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-  },
-  touchableCenter: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  vitrineFrame: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    position: 'relative',
-  },
-  cornerBracket: {
-    position: 'absolute',
-    width: 14,
-    height: 14,
-  },
-  cornerTL: {
-    top: 8,
-    left: 8,
-    borderTopWidth: 1.5,
-    borderLeftWidth: 1.5,
-    borderTopLeftRadius: 4,
-  },
-  cornerTR: {
-    top: 8,
-    right: 8,
-    borderTopWidth: 1.5,
-    borderRightWidth: 1.5,
-    borderTopRightRadius: 4,
-  },
-  cornerBL: {
-    bottom: 8,
-    left: 8,
-    borderBottomWidth: 1.5,
-    borderLeftWidth: 1.5,
-    borderBottomLeftRadius: 4,
-  },
-  cornerBR: {
-    bottom: 8,
-    right: 8,
-    borderBottomWidth: 1.5,
-    borderRightWidth: 1.5,
-    borderBottomRightRadius: 4,
-  },
-  vitrineQuote: {
-    fontSize: 12,
-    fontWeight: '500',
-    letterSpacing: 0.6,
-    marginTop: 12,
-    marginBottom: 10,
-  },
-  packWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 4,
-  },
-  packImage: {},
-  packShadow: {
-    position: 'absolute',
-    bottom: -10,
-    height: 14,
-    borderRadius: 8,
-    zIndex: -1,
-  },
-  ctaButton: {
-    height: componentSizes.buttonPrimaryHeight, // 严格遵照规范 50 px
-    borderRadius: componentSizes.buttonPrimaryRadius, // 严格遵照规范 25 px
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 36,
-    borderWidth: 1.5,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 6,
-    marginTop: 18,
-    minWidth: 200,
-  },
-  ctaSparkle: {
-    fontSize: 15,
-    fontWeight: '800',
-    marginRight: 8,
-  },
-  ctaButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-  },
-  ctaArrow: {
-    fontSize: 16,
-    fontWeight: '800',
-    marginLeft: 8,
-  },
-  extraPackLink: {
-    marginTop: 10,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-  },
-  extraPackLinkText: {
+  eyebrowText: {
     fontSize: 11.5,
     fontWeight: '600',
+    letterSpacing: 0.6,
+  },
+  headlineText: {
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  stageTouch: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
+  visualHolder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  softShadow: {
+    position: 'absolute',
+    bottom: -14,
+    height: 16,
+    borderRadius: 12,
+    zIndex: -1,
+    ...(Platform.OS === 'web' ? ({ filter: 'blur(12px)' } as any) : {}),
+  },
+  packActionArea: {
+    alignItems: 'center',
+    marginTop: 22,
+    gap: 10,
+    width: '100%',
+  },
+  primaryPill: {
+    height: 52,
+    minWidth: 224,
+    paddingHorizontal: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  primaryPillText: {
+    fontSize: 15.5,
+    fontWeight: '700',
     letterSpacing: 0.4,
-    textDecorationLine: 'underline',
+  },
+  packSubHint: {
+    fontSize: 12,
+    fontWeight: '500',
   },
 });

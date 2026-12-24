@@ -1,15 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserSettings } from '../types/user';
 
-const SETTINGS_STORAGE_KEY = 'lifepack_user_settings_v1';
+const SETTINGS_STORAGE_KEY = 'lifepack_user_settings_v2';
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   reduceMotion: false,
   soundEnabled: true,
   hapticsEnabled: true,
-  themeMode: 'day', // V1.0 C1：默认暖纸白 Light 主题，可在设置中切换 Dark 或跟随系统
+  themeMode: 'day', // V2.1 欧美画廊暖白纸感默认，支持柔和暗色与跟随系统
   renderQuality: 'auto',
-  showDailyMicroTasks: false, // V1.0 C4：每日轻小事默认收起，不与当前卡片奇遇争抢焦点
+  zeroBudgetOnly: false,
+  avoidStrangers: false,
 };
 
 type SettingsListener = (settings: UserSettings) => void;
@@ -22,13 +23,31 @@ class SettingsRepositoryImpl {
   private async init(): Promise<void> {
     if (this.initialized) return;
     try {
-      const stored = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
+      const stored =
+        (await AsyncStorage.getItem(SETTINGS_STORAGE_KEY)) ||
+        (await AsyncStorage.getItem('lifepack_user_settings_v1'));
       if (stored) {
         const parsed = JSON.parse(stored);
-        this.currentSettings = {
-          ...DEFAULT_USER_SETTINGS,
-          ...(typeof parsed === 'object' && parsed !== null ? parsed : {}),
-        };
+        if (typeof parsed === 'object' && parsed !== null) {
+          this.currentSettings = {
+            ...DEFAULT_USER_SETTINGS,
+            reduceMotion: Boolean(parsed.reduceMotion),
+            soundEnabled: parsed.soundEnabled !== false,
+            hapticsEnabled: parsed.hapticsEnabled !== false,
+            themeMode:
+              parsed.themeMode === 'night' || parsed.themeMode === 'system'
+                ? parsed.themeMode
+                : 'day',
+            renderQuality:
+              parsed.renderQuality === 'high' ||
+              parsed.renderQuality === 'medium' ||
+              parsed.renderQuality === 'low'
+                ? parsed.renderQuality
+                : 'auto',
+            zeroBudgetOnly: Boolean(parsed.zeroBudgetOnly),
+            avoidStrangers: Boolean(parsed.avoidStrangers),
+          };
+        }
       }
     } catch {
       this.currentSettings = { ...DEFAULT_USER_SETTINGS };

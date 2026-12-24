@@ -1,7 +1,7 @@
 // mobile/src/components/HoloPackTearStage.tsx
-// 跨端统一全息撕包舞台（V1.0 三档自适应 + 完整彩带爆裂演出 + 点击触发自动撕开）：
-// - High / Medium 档：iOS/Android 基于 react-native-webview，Web 基于透明 iframe；
-// - Low 档（轻量省电 / WebGL 降级）：纯 RN/CSS 2.5D 轻量滑撕/轻触撕包舞台，零 iframe、零重粒子、绝不白屏。
+// V2.1 四拍实体卡包物理撕裂舞台：
+// - High / Medium 档：iOS/Android 基于 react-native-webview，Web 基于透明 iframe（真实铝箔撕裂 + 卡背滑出）
+// - Low 档（轻量省电 / WebGL 降级）：纯 RN 2.5D 轻量滑撕 + 卡背浮现舞台，零重粒子、绝不白屏
 
 import React, {
   useMemo,
@@ -27,8 +27,9 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import {
   buildMobileHoloPackHtml,
-  type MobilePackRarity,
+  resolvePackVisualTheme,
 } from '../utils/mobilePackStageHtml';
+import type { CardDefinition } from '../types/card';
 import { useMotionAndRender } from '../hooks/useMotionAndRender';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -45,7 +46,7 @@ export interface HoloPackTearStageProps {
   height: number;
   frontImage?: any;
   backImage?: any;
-  rarity?: MobilePackRarity;
+  card?: CardDefinition | null;
   soundEnabled?: boolean;
   hapticsEnabled?: boolean;
   onTearProgress?: (progress: number) => void;
@@ -72,7 +73,6 @@ function resolvePackUri(
     }
   }
   const finalUri = raw || webFallbackPath;
-  // Web srcDoc iframe 中无 <base href>，需将相对路径转为绝对 origin URL，同时避免破坏 SVG/CSS 片段引用
   if (
     Platform.OS === 'web' &&
     typeof window !== 'undefined' &&
@@ -85,7 +85,7 @@ function resolvePackUri(
 }
 
 /**
- * Low 档位轻量 2.5D 撕包舞台：支持向右滑动撕开与轻触开启，零 WebGL / 零 iframe，绝不白屏
+ * Low 档位轻量 2.5D 撕包舞台：支持向右滑动撕开与轻触开启，卡背自袋口轻柔浮现
  */
 const LightweightPackTearStage = forwardRef<
   HoloPackTearStageRef,
@@ -93,6 +93,7 @@ const LightweightPackTearStage = forwardRef<
     width: number;
     height: number;
     frontImage?: any;
+    accentColor: string;
     reduceMotion: boolean;
     hapticsEnabled: boolean;
     onTearProgress?: (progress: number) => void;
@@ -105,6 +106,7 @@ const LightweightPackTearStage = forwardRef<
       width,
       height,
       frontImage,
+      accentColor,
       reduceMotion,
       hapticsEnabled,
       onTearProgress,
@@ -120,6 +122,7 @@ const LightweightPackTearStage = forwardRef<
 
     const packAsset =
       frontImage || require('../../assets/packs/lifepack_series01_front.png');
+    const cardBackAsset = require('../../assets/cards/card_back.png');
 
     const triggerComplete = useCallback(() => {
       if (completedRef.current) return;
@@ -130,7 +133,7 @@ const LightweightPackTearStage = forwardRef<
 
       if (Platform.OS !== 'web' && hapticsEnabled) {
         try {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         } catch {
           // ignore
         }
@@ -144,7 +147,7 @@ const LightweightPackTearStage = forwardRef<
 
       Animated.timing(splitAnim, {
         toValue: 1,
-        duration: 280,
+        duration: 380,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start(() => {
@@ -187,7 +190,7 @@ const LightweightPackTearStage = forwardRef<
               0,
               Math.min(1, g.dx / Math.max(140, width * 0.72))
             );
-            if (pct >= 0.55) {
+            if (pct >= 0.52) {
               triggerComplete();
             } else {
               setProgress(0);
@@ -198,24 +201,50 @@ const LightweightPackTearStage = forwardRef<
       [onTearProgress, triggerComplete, width]
     );
 
-    const topStripTranslateY = splitAnim.interpolate({
+    const cardSlideY = splitAnim.interpolate({
       inputRange: [0, 1],
-      outputRange: [0, -28],
+      outputRange: [26, -8],
     });
-    const topStripOpacity = splitAnim.interpolate({
-      inputRange: [0, 1],
-      outputRange: [1, 0],
+    const cardOpacity = splitAnim.interpolate({
+      inputRange: [0, 0.25, 1],
+      outputRange: [0, 1, 1],
     });
-    const bodyScale = splitAnim.interpolate({
-      inputRange: [0, 1],
-      outputRange: [1, 0.96],
+    const packDropY = splitAnim.interpolate({
+      inputRange: [0, 0.4, 1],
+      outputRange: [0, 8, 56],
     });
+    const packOpacity = splitAnim.interpolate({
+      inputRange: [0, 0.45, 1],
+      outputRange: [1, 0.9, 0],
+    });
+
+    const emergingW = Math.round(width * 0.86);
+    const emergingH = Math.round(emergingW * 1.4);
 
     return (
       <View
         style={[styles.lightContainer, { width, height }]}
         {...panResponder.panHandlers}
       >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.lightEmergingCard,
+            {
+              width: emergingW,
+              height: emergingH,
+              opacity: cardOpacity,
+              transform: [{ translateY: cardSlideY }],
+            },
+          ]}
+        >
+          <Image
+            source={cardBackAsset}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+          />
+        </Animated.View>
+
         <Animated.View
           style={[
             styles.lightPackCard,
@@ -224,7 +253,8 @@ const LightweightPackTearStage = forwardRef<
               height,
               backgroundColor: colors.surface,
               borderColor: colors.border,
-              transform: [{ scale: bodyScale }],
+              opacity: packOpacity,
+              transform: [{ translateY: packDropY }],
             },
           ]}
         >
@@ -234,27 +264,19 @@ const LightweightPackTearStage = forwardRef<
             contentFit="cover"
           />
 
-          <Animated.View
-            style={[
-              styles.lightTearStrip,
-              {
-                opacity: topStripOpacity,
-                transform: [{ translateY: topStripTranslateY }],
-              },
-            ]}
-          >
+          <View style={styles.lightTearStrip}>
             <View style={styles.lightTearTrack}>
               <View
                 style={[
                   styles.lightTearFill,
                   {
                     width: `${Math.round(progress * 100)}%`,
-                    backgroundColor: colors.gold,
+                    backgroundColor: accentColor,
                   },
                 ]}
               />
             </View>
-          </Animated.View>
+          </View>
 
           <View style={styles.lightTearBottomWrap}>
             <TouchableOpacity
@@ -273,10 +295,6 @@ const LightweightPackTearStage = forwardRef<
             </TouchableOpacity>
           </View>
         </Animated.View>
-
-        <Text style={[styles.lightModeHint, { color: colors.textSecondary }]}>
-          轻量省电模式 · 2.5D 快捷拆包
-        </Text>
       </View>
     );
   }
@@ -292,7 +310,7 @@ export const HoloPackTearStage = forwardRef<
       height,
       frontImage,
       backImage,
-      rarity = 'rare',
+      card,
       soundEnabled = true,
       hapticsEnabled = true,
       onTearProgress,
@@ -307,6 +325,17 @@ export const HoloPackTearStage = forwardRef<
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
     const webviewRef = useRef<any>(null);
     const lightRef = useRef<HoloPackTearStageRef | null>(null);
+    const autoTearFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const openedOnceRef = useRef<boolean>(false);
+
+    useEffect(() => {
+      return () => {
+        if (autoTearFallbackRef.current) {
+          clearTimeout(autoTearFallbackRef.current);
+          autoTearFallbackRef.current = null;
+        }
+      };
+    }, []);
 
     const onProgressRef = useRef(onTearProgress);
     onProgressRef.current = onTearProgress;
@@ -314,6 +343,8 @@ export const HoloPackTearStage = forwardRef<
     onCelebrateRef.current = onTearCelebrateStart;
     const onCompleteRef = useRef(onTearComplete);
     onCompleteRef.current = onTearComplete;
+
+    const visualTheme = useMemo(() => resolvePackVisualTheme(card), [card]);
 
     const frontUrl = useMemo(
       () =>
@@ -335,6 +366,16 @@ export const HoloPackTearStage = forwardRef<
       [backImage]
     );
 
+    const cardBackUrl = useMemo(
+      () =>
+        resolvePackUri(
+          undefined,
+          require('../../assets/cards/card_back.png'),
+          '/cards/card_back.png'
+        ),
+      []
+    );
+
     const useLightweight = !renderConfig.useHeavyPackStage || webviewFailed;
 
     useImperativeHandle(ref, () => ({
@@ -343,11 +384,33 @@ export const HoloPackTearStage = forwardRef<
           lightRef.current?.triggerAutoTear();
           return;
         }
+        if (autoTearFallbackRef.current) {
+          clearTimeout(autoTearFallbackRef.current);
+        }
+        autoTearFallbackRef.current = setTimeout(() => {
+          if (!openedOnceRef.current) {
+            openedOnceRef.current = true;
+            onProgressRef.current?.(1);
+            onCelebrateRef.current?.();
+            onCompleteRef.current?.();
+          }
+        }, 1350);
+
         if (Platform.OS === 'web' && iframeRef.current?.contentWindow) {
-          iframeRef.current.contentWindow.postMessage(
-            JSON.stringify({ type: 'triggerAutoTear' }),
-            '*'
-          );
+          const win = iframeRef.current.contentWindow as any;
+          try {
+            if (typeof win.triggerAutoTear === 'function') {
+              win.triggerAutoTear();
+            } else {
+              win.postMessage(JSON.stringify({ type: 'triggerAutoTear' }), '*');
+            }
+          } catch {
+            try {
+              win.postMessage(JSON.stringify({ type: 'triggerAutoTear' }), '*');
+            } catch {
+              // fallback timer handles it
+            }
+          }
           return;
         }
         if (Platform.OS !== 'web' && webviewRef.current?.injectJavaScript) {
@@ -356,6 +419,7 @@ export const HoloPackTearStage = forwardRef<
           );
           return;
         }
+        openedOnceRef.current = true;
         onCompleteRef.current?.();
       },
     }));
@@ -367,7 +431,11 @@ export const HoloPackTearStage = forwardRef<
           : buildMobileHoloPackHtml({
               frontUrl,
               backUrl,
-              rarity,
+              cardBackUrl,
+              slitGlowHex: visualTheme.slitGlowHex,
+              secondaryGlowHex: visualTheme.secondaryGlowHex,
+              isSeasonal: visualTheme.isSeasonal,
+              seasonalTheme: visualTheme.seasonalTheme,
               soundEnabled,
               packWidth: width,
               qualityTier: effectiveTier === 'medium' ? 'medium' : 'high',
@@ -376,7 +444,8 @@ export const HoloPackTearStage = forwardRef<
       [
         frontUrl,
         backUrl,
-        rarity,
+        cardBackUrl,
+        visualTheme,
         soundEnabled,
         width,
         effectiveTier,
@@ -410,13 +479,16 @@ export const HoloPackTearStage = forwardRef<
             if (p > 0.08 && p < 0.92) {
               triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
             }
-          } else if (msg.type === 'anticipation') {
-            triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
           } else if (msg.type === 'tearing_celebration') {
             triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
             onProgressRef.current?.(1);
             onCelebrateRef.current?.();
           } else if (msg.type === 'opened') {
+            openedOnceRef.current = true;
+            if (autoTearFallbackRef.current) {
+              clearTimeout(autoTearFallbackRef.current);
+              autoTearFallbackRef.current = null;
+            }
             onProgressRef.current?.(1);
             onCompleteRef.current?.();
           }
@@ -427,7 +499,6 @@ export const HoloPackTearStage = forwardRef<
       [triggerHaptic]
     );
 
-    // Web iframe postMessage listener
     useEffect(() => {
       if (Platform.OS !== 'web' || useLightweight) return;
       const onMsg = (e: MessageEvent) => {
@@ -446,6 +517,7 @@ export const HoloPackTearStage = forwardRef<
           width={width}
           height={height}
           frontImage={frontImage}
+          accentColor={visualTheme.slitGlowHex}
           reduceMotion={reduceMotion}
           hapticsEnabled={hapticsEnabled}
           onTearProgress={onTearProgress}
@@ -455,9 +527,8 @@ export const HoloPackTearStage = forwardRef<
       );
     }
 
-    // 留出宽裕透明溢出画布空间，确保彩带、彩纸喷射与星环扩散不被 iframe 边界裁切
-    const stageW = Math.max(width + 130, 380);
-    const stageH = Math.max(height + 180, 580);
+    const stageW = Math.min(Math.max(width + 44, 300), 360);
+    const stageH = Math.min(Math.max(height + 44, 380), 470);
 
     if (Platform.OS === 'web') {
       return (
@@ -512,6 +583,7 @@ export const HoloPackTearStage = forwardRef<
             width={width}
             height={height}
             frontImage={frontImage}
+            accentColor={visualTheme.slitGlowHex}
             reduceMotion={reduceMotion}
             hapticsEnabled={hapticsEnabled}
             onTearProgress={onTearProgress}
@@ -539,6 +611,18 @@ const styles = StyleSheet.create({
   lightContainer: {
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  lightEmergingCard: {
+    position: 'absolute',
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#1C202A',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.22,
+    shadowRadius: 24,
+    elevation: 10,
   },
   lightPackCard: {
     borderRadius: 20,
@@ -547,7 +631,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.16,
     shadowRadius: 20,
     elevation: 8,
   },
@@ -584,11 +668,6 @@ const styles = StyleSheet.create({
   },
   lightTearPillText: {
     fontSize: 12,
-    fontWeight: '700',
-  },
-  lightModeHint: {
-    fontSize: 11,
     fontWeight: '600',
-    marginTop: 10,
   },
 });

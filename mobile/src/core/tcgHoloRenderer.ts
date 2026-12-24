@@ -294,8 +294,8 @@ void main() {
 
 const fragmentShaderSource = `precision highp float;
 varying vec2 uv;
-uniform sampler2D art, bg, uiTex, bloomNear, bloomWide, structureTex;
-uniform float extracted, cardAspect;
+uniform sampler2D art, bg, uiTex, bloomNear, bloomWide, structureTex, midTex;
+uniform float extracted, cardAspect, hasMidground, midgroundDepth;
 uniform vec2 view;
 uniform float depth, contourBrightness, power, glowPass, pixelWidth;
 uniform float starIntensity, bloomIntensity, glareIntensity, bgZoom, rimStrength;
@@ -457,7 +457,15 @@ void main() {
   float effDepth = isSealed > 0.5 ? mix(depth, 0.0, mistWeight) : depth;
   float foregroundMask = effDepth > 0.0 ? 1.0 : cardMask;
   float cropScale = isSealed > 0.5 ? mix(1.0 / max(1.0, bgZoom), 1.0, mistWeight) : (1.0 / max(1.0, bgZoom));
-  vec2 a = p - view * (effDepth < 0.0 ? 0.06 : 0.08) * effDepth;
+  float midGap = hasMidground > 0.5 ? clamp(midgroundDepth, 0.0, 2.0) * (1.0 - (isSealed > 0.5 ? mistWeight : 0.0)) : 0.0;
+
+  // 三层独立空间平面（L0 远景背景 <-> L1 中景悬浮层 <-> L2 核心前景主体）
+  vec2 aScale = (p - 0.5) * (1.0 - 0.014 * midGap) + 0.5;
+  vec2 a = aScale - view * (effDepth < 0.0 ? 0.065 : (0.088 + 0.028 * midGap)) * effDepth;
+
+  vec2 mScale = (p - 0.5) * (1.0 + 0.036 * midGap) + 0.5;
+  vec2 mCoord = mScale - view * (effDepth < 0.0 ? 0.02 : (0.022 - 0.068 * midGap)) * effDepth;
+
   u = p - view * 0.14 * max(effDepth, 0.0);
   vec2 b = (p - 0.5) * cropScale + 0.5 - view * (isSealed > 0.5 ? mix(0.25, 0.03, mistWeight) : 0.25);
 
@@ -468,6 +476,11 @@ void main() {
   vec4 ch = sampleFrostedOrPrism(art, a, activeBlur, activeDisp);
   ch.a *= step(0.0, a.x) * step(a.x, 1.0) * step(0.0, a.y) * step(a.y, 1.0);
   ch.a *= foregroundMask;
+
+  float midDofBlur = activeBlur * 0.92 + (glowPass < 0.5 ? 0.075 * midGap : 0.0);
+  vec4 midSample = hasMidground > 0.5 ? sampleFrostedOrPrism(midTex, mCoord, midDofBlur, activeDisp * 0.72) : vec4(0.0);
+  midSample.a *= step(0.0, mCoord.x) * step(mCoord.x, 1.0) * step(0.0, mCoord.y) * step(mCoord.y, 1.0);
+  midSample.a *= cardMask;
 
   vec4 background = sampleFrostedOrPrism(bg, b, activeBlur * 0.85, activeDisp * 0.5);
   background.a *= cardMask;
@@ -501,7 +514,34 @@ void main() {
   }
 
   float baseAlpha = cardMask + (1.0 - cardMask) * ch.a;
-  vec3 base = mix(background.rgb * cardMask, ch.rgb, ch.a);
+  vec3 bgLayer = background.rgb * cardMask;
+
+  if (hasMidground > 0.5 && midGap > 0.01 && glowPass < 0.5) {
+    vec2 midShOff = vec2(0.010, -0.014) * midGap + view * (0.028 * midGap);
+    float midSh = 0.25 * (
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(0.005, 0.005), 0.0, 1.0)).a +
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(-0.005, 0.005), 0.0, 1.0)).a +
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(0.005, -0.005), 0.0, 1.0)).a +
+      texture2D(midTex, clamp(mCoord + midShOff + vec2(-0.005, -0.005), 0.0, 1.0)).a
+    ) * cardMask;
+    bgLayer *= (1.0 - midSh * clamp(0.26 * midGap, 0.0, 0.40));
+  }
+
+  vec3 midRgb = midSample.rgb * mix(1.0, 0.94, clamp(midGap * 0.45, 0.0, 0.6));
+  vec3 bgWithMid = mix(bgLayer, midRgb, midSample.a);
+
+  if (midGap > 0.01 && glowPass < 0.5) {
+    vec2 subShOff = vec2(0.014, -0.018) * midGap + view * (0.042 * midGap);
+    float subSh = 0.25 * (
+      texture2D(art, clamp(a + subShOff + vec2(0.006, 0.006), 0.0, 1.0)).a +
+      texture2D(art, clamp(a + subShOff + vec2(-0.006, 0.006), 0.0, 1.0)).a +
+      texture2D(art, clamp(a + subShOff + vec2(0.006, -0.006), 0.0, 1.0)).a +
+      texture2D(art, clamp(a + subShOff + vec2(-0.006, -0.006), 0.0, 1.0)).a
+    ) * cardMask;
+    bgWithMid *= (1.0 - subSh * clamp(0.32 * midGap, 0.0, 0.46));
+  }
+
+  vec3 base = mix(bgWithMid, ch.rgb, ch.a);
   float finalAlpha = clamp(baseAlpha + (1.0 - baseAlpha) * um, 0.0, 1.0);
 
   if (finalAlpha <= 0.0) {
@@ -1087,17 +1127,34 @@ export async function mountTcgHoloCard(
     return t;
   }
 
+  let hasMidgroundLayer = Boolean(assets.midground);
+
+  const loadOptionalMidground = async (src?: string): Promise<HTMLImageElement | HTMLCanvasElement | null> => {
+    if (!src) return null;
+    try {
+      return await loadAlignedImage(src, assets.width, assets.height);
+    } catch {
+      return null;
+    }
+  };
+
+  const blankCanvas = document.createElement('canvas');
+  blankCanvas.width = 4;
+  blankCanvas.height = 4;
+
   const loadedImages = await Promise.all([
     loadAlignedImage(assets.character, assets.width, assets.height),
     loadAlignedImage(assets.background, assets.width, assets.height),
     loadAlignedImage(assets.ui, assets.width, assets.height),
     loadAlignedImage(assets.structure, assets.width, assets.height),
+    loadOptionalMidground(assets.midground),
   ]);
+  hasMidgroundLayer = Boolean(loadedImages[4]);
 
   const artTextures = loadedImages.map((image) => {
     const t = createTex(gl.LINEAR);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image || blankCanvas);
     return t;
   });
 
@@ -1167,11 +1224,14 @@ export async function mountTcgHoloCard(
     beamAngle: gl.getUniformLocation(sceneProg, 'beamAngle'),
     beamWidth: gl.getUniformLocation(sceneProg, 'beamWidth'),
     beamIntensity: gl.getUniformLocation(sceneProg, 'beamIntensity'),
+    hasMidground: gl.getUniformLocation(sceneProg, 'hasMidground'),
+    midgroundDepth: gl.getUniformLocation(sceneProg, 'midgroundDepth'),
   };
 
   useProgram(sceneProg);
   gl.uniform1f(gl.getUniformLocation(sceneProg, 'cardAspect'), aspect);
   gl.uniform1i(gl.getUniformLocation(sceneProg, 'structureTex'), 5);
+  gl.uniform1i(gl.getUniformLocation(sceneProg, 'midTex'), 6);
   gl.uniform1f(gl.getUniformLocation(sceneProg, 'pixelWidth'), 1 / canvas.width);
   ['art', 'bg', 'uiTex', 'bloomNear', 'bloomWide'].forEach((name, i) =>
     gl.uniform1i(gl.getUniformLocation(sceneProg, name), i)
@@ -1202,7 +1262,7 @@ export async function mountTcgHoloCard(
   function drawShader(degX: number, degY: number) {
     if (contextLost || gl!.isContextLost()) return;
     useProgram(sceneProg);
-    artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i));
+    artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i === 4 ? 6 : i));
     bindTex(nearTarget.t, 3);
     bindTex(wideTarget.t, 4);
 
@@ -1255,6 +1315,8 @@ export async function mountTcgHoloCard(
     gl!.uniform1f(sceneU.beamAngle, params.beamAngle ?? 0);
     gl!.uniform1f(sceneU.beamWidth, params.beamWidth ?? 1.0);
     gl!.uniform1f(sceneU.beamIntensity, params.beamIntensity ?? 0.65);
+    gl!.uniform1f(sceneU.hasMidground, hasMidgroundLayer ? 1.0 : 0.0);
+    gl!.uniform1f(sceneU.midgroundDepth, params.midgroundDepth ?? 1.0);
 
     // Pass 1: 渲染 RGBM 自发光到 1/2 分辨率 FBO
     gl!.uniform1f(sceneU.pass, 1);
@@ -1272,7 +1334,7 @@ export async function mountTcgHoloCard(
 
     // Pass 6: 最终主屏合成
     useProgram(sceneProg);
-    artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i));
+    artTextures.forEach((t, i) => bindTex(t, i === 3 ? 5 : i === 4 ? 6 : i));
     bindTex(nearTarget.t, 3);
     bindTex(wideTarget.t, 4);
     gl!.uniform1f(sceneU.pass, 0);

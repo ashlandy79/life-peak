@@ -7,6 +7,8 @@ import {
   Switch,
   TouchableOpacity,
   Alert,
+  Platform,
+  Share,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,14 +20,15 @@ import {
   DEFAULT_USER_SETTINGS,
 } from '../services/SettingsRepository';
 import { CollectionRepository } from '../services/CollectionRepository';
-import { TaskRepository } from '../services/TaskRepository';
+import { MemoryRepository } from '../services/MemoryRepository';
+import { PhotoJournalRepository } from '../services/PhotoJournalRepository';
+import { AnalyticsService } from '../services/AnalyticsService';
 import type { RenderQualityMode, ThemeMode } from '../types/user';
-import { componentSizes, spacing, typography } from '../theme/tokens';
 import { showNotice } from '../services/NoticeService';
 
 const THEME_OPTIONS: { key: ThemeMode; label: string }[] = [
-  { key: 'day', label: '浅色纸感' },
-  { key: 'night', label: '柔和暗色' },
+  { key: 'day', label: '日间画廊' },
+  { key: 'night', label: '夜间哑光' },
   { key: 'system', label: '跟随系统' },
 ];
 
@@ -39,7 +42,7 @@ const QUALITY_OPTIONS: { key: RenderQualityMode; label: string }[] = [
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, themeMode, setThemeMode } = useTheme();
+  const { colors, isDark, themeMode, setThemeMode } = useTheme();
   const { effectiveTier, reduceMotion: effectiveReduceMotion } = useMotionAndRender();
 
   const [reduceMotion, setReduceMotion] = useState(DEFAULT_USER_SETTINGS.reduceMotion);
@@ -48,9 +51,18 @@ export default function SettingsScreen() {
   const [renderQuality, setRenderQuality] = useState<RenderQualityMode>(
     DEFAULT_USER_SETTINGS.renderQuality
   );
-  const [showDailyMicroTasks, setShowDailyMicroTasks] = useState(
-    DEFAULT_USER_SETTINGS.showDailyMicroTasks
+  const [zeroBudgetOnly, setZeroBudgetOnly] = useState(
+    Boolean(DEFAULT_USER_SETTINGS.zeroBudgetOnly)
   );
+  const [avoidStrangers, setAvoidStrangers] = useState(
+    Boolean(DEFAULT_USER_SETTINGS.avoidStrangers)
+  );
+
+  const [showMetrics, setShowMetrics] = useState(false);
+  const [metricsSummary, setMetricsSummary] = useState<{
+    totalEvents: number;
+    counts: Record<string, number>;
+  } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -60,7 +72,8 @@ export default function SettingsScreen() {
       setHapticsEnabled(s.hapticsEnabled);
       setSoundEnabled(s.soundEnabled);
       setRenderQuality(s.renderQuality || 'auto');
-      setShowDailyMicroTasks(Boolean(s.showDailyMicroTasks));
+      setZeroBudgetOnly(Boolean(s.zeroBudgetOnly));
+      setAvoidStrangers(Boolean(s.avoidStrangers));
     });
     const unsub = SettingsRepository.subscribe((s) => {
       if (!mounted) return;
@@ -68,7 +81,8 @@ export default function SettingsScreen() {
       setHapticsEnabled(s.hapticsEnabled);
       setSoundEnabled(s.soundEnabled);
       setRenderQuality(s.renderQuality || 'auto');
-      setShowDailyMicroTasks(Boolean(s.showDailyMicroTasks));
+      setZeroBudgetOnly(Boolean(s.zeroBudgetOnly));
+      setAvoidStrangers(Boolean(s.avoidStrangers));
     });
     return () => {
       mounted = false;
@@ -76,27 +90,84 @@ export default function SettingsScreen() {
     };
   }, []);
 
-  const handleResetDemo = () => {
+  const handleExportMemories = async () => {
+    try {
+      const json = await MemoryRepository.exportMemoriesJson();
+      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `lifepack-memories-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showNotice({
+          title: '记忆 JSON 已导出',
+          subtitle: `lifepack-memories-${dateStr}.json 已下载到本地`,
+          tone: 'success',
+        });
+      } else {
+        await Share.share({
+          title: `LIFE PACK 记忆导出 (${dateStr})`,
+          message: json,
+        });
+      }
+    } catch {
+      showNotice({
+        title: '导出未完成',
+        subtitle: '请稍后重试',
+        tone: 'info',
+      });
+    }
+  };
+
+  const handleLoadDemoShowcase = async () => {
+    await CollectionRepository.loadDemoShowcaseSnapshot();
+    showNotice({
+      title: '演示合集已加载',
+      subtitle: '已集齐 SERIES 01 全部 6 张卡，去卡册体验 3D 蓝莓潮玩手办吧',
+      tone: 'success',
+    });
+  };
+
+  const handleToggleMetrics = async () => {
+    if (!showMetrics) {
+      const counts = await AnalyticsService.getMetricsSummary();
+      const totalEvents = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      setMetricsSummary({ totalEvents, counts });
+    }
+    setShowMetrics((prev) => !prev);
+  };
+
+  const performReset = async () => {
+    await CollectionRepository.resetProgression();
+    await PhotoJournalRepository.resetAll();
+    await AnalyticsService.clearEvents();
+    setMetricsSummary(null);
+    showNotice({
+      title: '本地藏卡与记忆已清空',
+      subtitle: '已恢复纯净初始状态（你的外观与安全偏好已保留）',
+      tone: 'info',
+    });
+  };
+
+  const handleResetAll = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const ok = window.confirm(
+        '确认清空全部本地藏卡、记忆与今日抽卡状态吗？此操作无法撤销，建议先导出记忆 JSON。'
+      );
+      if (ok) void performReset();
+      return;
+    }
     Alert.alert(
-      '重置本地体验数据',
-      '将清空本地卡片实例与任务进度并恢复初始演示状态，你的主题与动效偏好将被保留。',
+      '清空全部本地数据',
+      '将删除本地全部藏卡、私密记忆与今日抽卡记录，你的外观与安全偏好会被保留。',
       [
         { text: '取消', style: 'cancel' },
-        {
-          text: '确认重置',
-          style: 'destructive',
-          onPress: async () => {
-            await Promise.all([
-              CollectionRepository.resetProgression(),
-              TaskRepository.resetProgression(),
-            ]);
-            showNotice({
-              title: '已恢复初始演示状态',
-              subtitle: '偏好设置已保留',
-              tone: 'info',
-            });
-          },
-        },
+        { text: '确认清空', style: 'destructive', onPress: () => void performReset() },
       ]
     );
   };
@@ -107,36 +178,30 @@ export default function SettingsScreen() {
 
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
         <TouchableOpacity
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile' as any))}
-          style={styles.backBtn}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/(tabs)/profile' as any)
+          }
+          style={[styles.circleBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
           activeOpacity={0.75}
         >
-          <Text style={[styles.backText, { color: colors.textPrimary }]}>← 返回</Text>
+          <Text style={[styles.backGlyph, { color: colors.textPrimary }]}>‹</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>系统设置</Text>
-        <View style={styles.backBtn} />
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>设置与隐私</Text>
+        <View style={{ width: 36 }} />
       </View>
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) + 28 },
+          { paddingBottom: Math.max(insets.bottom, 24) + 32 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. 外观与主题 */}
-        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>外观与显示</Text>
-        <View
-          style={[
-            styles.panel,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        {/* 1. 外观与画质 */}
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>外观与渲染</Text>
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>主题模式</Text>
-          <Text style={[styles.rowDesc, { color: colors.textSecondary }]}>
-            默认暖纸白手账风，支持柔和暗色与跟随系统切换
-          </Text>
           <View style={styles.segmentedRow}>
             {THEME_OPTIONS.map((opt) => {
               const active = themeMode === opt.key;
@@ -148,15 +213,25 @@ export default function SettingsScreen() {
                   style={[
                     styles.segmentBtn,
                     {
-                      backgroundColor: active ? colors.textPrimary : colors.surfaceSecondary,
-                      borderColor: active ? colors.textPrimary : colors.border,
+                      backgroundColor: active
+                        ? isDark
+                          ? '#F4F2EC'
+                          : '#18181B'
+                        : colors.bg,
+                      borderColor: active ? 'transparent' : colors.border,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.segmentText,
-                      { color: active ? colors.surface : colors.textPrimary },
+                      {
+                        color: active
+                          ? isDark
+                            ? '#0E1015'
+                            : '#FFFFFF'
+                          : colors.textPrimary,
+                      },
                     ]}
                   >
                     {opt.label}
@@ -169,14 +244,14 @@ export default function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
           <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>卡片渲染档位</Text>
-          <Text style={[styles.rowDesc, { color: colors.textSecondary }]}>
-            {`低端设备建议选择「轻量省电」，保留清晰卡面同时降低 GPU 负担 · 当前生效：${
+          <Text style={[styles.rowDesc, { color: colors.textMuted }]}>
+            {`当前生效：${
               effectiveTier === 'high'
-                ? '高画质 (High)'
+                ? '高画质'
                 : effectiveTier === 'medium'
-                ? '均衡 (Medium)'
-                : '轻量省电 (Low · 零 WebGL)'
-            }${effectiveReduceMotion ? ' · 已开启减少动态' : ''}`}
+                ? '均衡'
+                : '轻量省电（零 WebGL）'
+            }${effectiveReduceMotion ? ' · 已减弱动态' : ''}`}
           </Text>
           <View style={styles.segmentedRow}>
             {QUALITY_OPTIONS.map((opt) => {
@@ -192,15 +267,25 @@ export default function SettingsScreen() {
                   style={[
                     styles.segmentBtn,
                     {
-                      backgroundColor: active ? colors.textPrimary : colors.surfaceSecondary,
-                      borderColor: active ? colors.textPrimary : colors.border,
+                      backgroundColor: active
+                        ? isDark
+                          ? '#F4F2EC'
+                          : '#18181B'
+                        : colors.bg,
+                      borderColor: active ? 'transparent' : colors.border,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.segmentText,
-                      { color: active ? colors.surface : colors.textPrimary },
+                      {
+                        color: active
+                          ? isDark
+                            ? '#0E1015'
+                            : '#FFFFFF'
+                          : colors.textPrimary,
+                      },
                     ]}
                   >
                     {opt.label}
@@ -211,19 +296,56 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* 2. 动效与反馈 */}
-        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>动效与交互体验</Text>
-        <View
-          style={[
-            styles.panel,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        {/* 2. 抽卡安全边界偏好（V2.0 唯一允许的过滤规则，不破坏纯粹未知感） */}
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>安心边界偏好</Text>
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.switchRow}>
             <View style={styles.switchTextWrap}>
-              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>减少动态效果</Text>
-              <Text style={[styles.rowDesc, { color: colors.textSecondary }]}>
-                关闭持续漂浮、粒子与强闪光，保留清晰状态反馈
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>仅抽零消费小事</Text>
+              <Text style={[styles.rowDesc, { color: colors.textMuted }]}>
+                开启后，每日一抽将优先避开需要买饮品/小物的卡片
+              </Text>
+            </View>
+            <Switch
+              value={zeroBudgetOnly}
+              onValueChange={(v) => {
+                setZeroBudgetOnly(v);
+                void SettingsRepository.updateSettings({ zeroBudgetOnly: v });
+              }}
+              trackColor={{ false: colors.border, true: colors.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.switchRow}>
+            <View style={styles.switchTextWrap}>
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>避开陌生人互动</Text>
+              <Text style={[styles.rowDesc, { color: colors.textMuted }]}>
+                开启后，每日一抽将只抽取适合独自完成的小事
+              </Text>
+            </View>
+            <Switch
+              value={avoidStrangers}
+              onValueChange={(v) => {
+                setAvoidStrangers(v);
+                void SettingsRepository.updateSettings({ avoidStrangers: v });
+              }}
+              trackColor={{ false: colors.border, true: colors.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+
+        {/* 3. 动效与反馈 */}
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>动效与反馈</Text>
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.switchRow}>
+            <View style={styles.switchTextWrap}>
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>减弱动态效果</Text>
+              <Text style={[styles.rowDesc, { color: colors.textMuted }]}>
+                关闭持续漂浮与反光扫动，保留清晰状态反馈
               </Text>
             </View>
             <Switch
@@ -241,9 +363,9 @@ export default function SettingsScreen() {
 
           <View style={styles.switchRow}>
             <View style={styles.switchTextWrap}>
-              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>触感震动反馈</Text>
-              <Text style={[styles.rowDesc, { color: colors.textSecondary }]}>
-                仅在撕包与关键收藏节点轻触发
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>触感震动</Text>
+              <Text style={[styles.rowDesc, { color: colors.textMuted }]}>
+                撕包与翻卡节点轻触反馈
               </Text>
             </View>
             <Switch
@@ -261,9 +383,9 @@ export default function SettingsScreen() {
 
           <View style={styles.switchRow}>
             <View style={styles.switchTextWrap}>
-              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>轻量音效反馈</Text>
-              <Text style={[styles.rowDesc, { color: colors.textSecondary }]}>
-                撕开封口与卡片翻转的柔和声效
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>轻量音效</Text>
+              <Text style={[styles.rowDesc, { color: colors.textMuted }]}>
+                铝箔撕裂与卡片滑出的克制声效
               </Text>
             </View>
             <Switch
@@ -276,61 +398,94 @@ export default function SettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
+        </View>
 
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        {/* 4. 隐私与数据主权（V2.0 §11.5） */}
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>隐私与数据主权</Text>
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.privacyText, { color: colors.textSecondary }]}>
+            • 你的文字记忆与照片默认完全私密，仅保存在本机设备中，绝不公开展示。{'\n'}
+            • 分享海报默认不附带个人卡背文字，只有你主动开启开关才会写入。{'\n'}
+            • 删除任何记忆都不会影响卡片收藏；你随时可以一键导出全部记忆 JSON。
+          </Text>
 
-          <View style={styles.switchRow}>
-            <View style={styles.switchTextWrap}>
-              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>显示每日轻小事建议</Text>
-              <Text style={[styles.rowDesc, { color: colors.textSecondary }]}>
-                在任务页默认展开 3–4 条辅助生活小事（关闭后仅聚焦当前卡片奇遇）
+          <View style={styles.actionBtnStack}>
+            <TouchableOpacity
+              style={[
+                styles.actionBtn,
+                { backgroundColor: isDark ? '#F4F2EC' : '#18181B' },
+              ]}
+              onPress={() => void handleExportMemories()}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: isDark ? '#0E1015' : '#FFFFFF' },
+                ]}
+              >
+                一键导出我的全部记忆 (JSON)
               </Text>
-            </View>
-            <Switch
-              value={showDailyMicroTasks}
-              onValueChange={(v) => {
-                setShowDailyMicroTasks(v);
-                void SettingsRepository.updateSettings({ showDailyMicroTasks: v });
-              }}
-              trackColor={{ false: colors.border, true: colors.accent }}
-              thumbColor="#FFFFFF"
-            />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.outlineBtn, { borderColor: colors.border }]}
+              onPress={() => void handleLoadDemoShowcase()}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.outlineBtnText, { color: colors.textPrimary }]}>
+                加载演示合集（体验集齐系列与 3D 蓝莓手办）
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.outlineBtn, { borderColor: colors.border }]}
+              onPress={() => void handleToggleMetrics()}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.outlineBtnText, { color: colors.textSecondary }]}>
+                {showMetrics ? '收起本地匿名验证指标' : '查看本地匿名验证指标（零隐私采集）'}
+              </Text>
+            </TouchableOpacity>
+
+            {showMetrics && metricsSummary && (
+              <View
+                style={[
+                  styles.metricsBox,
+                  { backgroundColor: colors.bg, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.metricsTitle, { color: colors.textPrimary }]}>
+                  已记录匿名行为事件：{metricsSummary.totalEvents} 条
+                </Text>
+                {Object.keys(metricsSummary.counts).length === 0 ? (
+                  <Text style={[styles.metricsLine, { color: colors.textMuted }]}>
+                    暂无事件记录
+                  </Text>
+                ) : (
+                  Object.entries(metricsSummary.counts).map(([k, v]) => (
+                    <Text key={k} style={[styles.metricsLine, { color: colors.textSecondary }]}>
+                      {k}: {v}
+                    </Text>
+                  ))
+                )}
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={[styles.outlineBtn, { borderColor: colors.border }]}
+              onPress={handleResetAll}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.outlineBtnText, { color: '#C25B56' }]}>
+                清空全部本地藏卡与记忆
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
 
-        {/* 3. 隐私与本地数据 */}
-        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>隐私与数据承诺</Text>
-        <View
-          style={[
-            styles.panel,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.privacyText, { color: colors.textSecondary }]}>
-            • 你的文字手账与现场照片仅保存于本地设备，默认完全私密，不公开展示。{'\n'}
-            • 完成任务不强制拍照或写字，跳过记录仍可正常收藏卡片。{'\n'}
-            • 个人记忆不会用于任何公开 AI 训练或营销素材，也不采集不必要的定位信息。
-          </Text>
-
-          <TouchableOpacity
-            style={[
-              styles.dangerBtn,
-              {
-                backgroundColor: colors.surfaceSecondary,
-                borderColor: colors.border,
-              },
-            ]}
-            onPress={handleResetDemo}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.dangerBtnText, { color: colors.textPrimary }]}>
-              重置本地体验数据
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <Text style={[styles.versionFooter, { color: colors.textSecondary }]}>
-          LIFE PACK · V1.0.0（把生活，收藏成卡片）
+        <Text style={[styles.versionFooter, { color: colors.textMuted }]}>
+          LIFE PACK · V2.1（做好一件事就好）
         </Text>
       </ScrollView>
     </View>
@@ -338,114 +493,93 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
+  screen: { flex: 1 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.pagePadding,
-    paddingBottom: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 10,
     zIndex: 10,
   },
-  backBtn: {
-    minWidth: 64,
-    minHeight: componentSizes.minTouchTarget,
+  circleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  backText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  scroll: {
-    flex: 1,
-    zIndex: 10,
-  },
+  backGlyph: { fontSize: 22, fontWeight: '500', marginTop: -2 },
+  headerTitle: { fontSize: 16, fontWeight: '700' },
+  scroll: { flex: 1, zIndex: 10 },
   content: {
-    paddingHorizontal: spacing.pagePadding,
+    paddingHorizontal: 20,
     width: '100%',
-    maxWidth: 600,
+    maxWidth: 560,
     alignSelf: 'center',
   },
   sectionTitle: {
-    fontSize: typography.caption.fontSize,
+    fontSize: 12,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     marginBottom: 8,
-    marginTop: 12,
+    marginTop: 14,
     marginLeft: 4,
   },
   panel: {
-    borderRadius: componentSizes.panelRadius,
+    borderRadius: 20,
     borderWidth: 1,
     padding: 16,
-    marginBottom: 12,
+    marginBottom: 8,
   },
-  rowTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 3,
-  },
-  rowDesc: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  segmentedRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
-  },
+  rowTitle: { fontSize: 14.5, fontWeight: '700', marginBottom: 2 },
+  rowDesc: { fontSize: 12, lineHeight: 18 },
+  segmentedRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   segmentBtn: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 38,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
-  segmentText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  divider: {
-    height: 1,
-    marginVertical: 14,
-  },
+  segmentText: { fontSize: 12, fontWeight: '600' },
+  divider: { height: 1, marginVertical: 14 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    minHeight: componentSizes.minTouchTarget,
   },
-  switchTextWrap: {
-    flex: 1,
-  },
-  privacyText: {
-    fontSize: 12.5,
-    lineHeight: 20,
-    marginBottom: 14,
-  },
-  dangerBtn: {
-    height: componentSizes.buttonSecondaryHeight,
-    borderRadius: componentSizes.buttonSecondaryRadius,
-    borderWidth: 1,
+  switchTextWrap: { flex: 1 },
+  privacyText: { fontSize: 12.5, lineHeight: 20, marginBottom: 14 },
+  actionBtnStack: { gap: 10 },
+  actionBtn: {
+    height: 46,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dangerBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+  actionBtnText: { fontSize: 13.5, fontWeight: '700' },
+  outlineBtn: {
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  versionFooter: {
-    textAlign: 'center',
-    fontSize: 12,
-    marginTop: 16,
+  outlineBtnText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  metricsBox: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
   },
+  metricsTitle: { fontSize: 12.5, fontWeight: '700', marginBottom: 2 },
+  metricsLine: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
+  versionFooter: { textAlign: 'center', fontSize: 11.5, marginTop: 18 },
 });

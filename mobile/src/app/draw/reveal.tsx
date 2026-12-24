@@ -179,7 +179,6 @@ export default function CardRevealScreen() {
         <TcgHoloCard
           card={card}
           isSealed={instance?.status === 'SEALED'}
-          tier={(card.tier as any) || 'rare'}
           cardWidth={CARD_WIDTH}
         />
       </Animated.View>

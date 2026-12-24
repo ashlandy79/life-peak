@@ -2,44 +2,44 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const STYLE_PREFIX =
-  'High-end 3D blind box collectible toy render, Pixar and Pop Mart art style, ultra-fine realistic plush fur texture combined with matte PVC sculpted accessories. Strictly maintain the exact character identity, facial proportions, eye expression, and neckwear from the provided reference image(s). Keep the character\'s fluffy bare plush body consistent with the reference (no heavy full-body outfits unless explicitly specified). Composition designed for a vertical 3:4 collectible trading card: strong foreground-to-background depth separation, soft cinematic studio lighting with rim light, rich miniature diorama background, Octane Render, 8K quality. CRITICAL: NO text, NO captions, NO speech bubbles, NO watermarks, NO card borders baked into the image.';
+  'High-end 3D blind box collectible art toy render, unified matte PVC vinyl & soft felt texture, gentle editorial gallery lighting, warm filmic color grading (consistent unified brand art style across all cards; outfit & props may vary like character skins while strictly preserving face proportions, eye style, and iconic headgear from the reference image). Vertical 3:4 collectible card composition with clean foreground-midground-background depth separation for 2.5D parallax. CRITICAL: NO text, NO captions, NO watermarks, NO borders baked into the image.';
 
 export const FIXED_IP_CATALOG = [
   {
-    ipId: 'sprout',
-    zhName: '芽芽',
-    enName: 'Sprout',
-    refFileName: 'sprout_ref.png',
-    aliases: ['sprout', '芽芽', '小芽芽', '羊驼', 'char-sprout'],
+    ipId: 'lanmei',
+    zhName: '蓝莓',
+    enName: 'Lanmei',
+    refFileName: 'lanmei_ref.png',
+    aliases: ['lanmei', '蓝莓', '小蓝莓', 'blueberry', 'char-lanmei'],
     anchorPrompt:
-      'Sprout (creamy curly-wool baby alpaca with a tiny two-leaf green sprout on top of head, avocado-green knit shawl collar buttoned with a smiling white daisy badge, bare fluffy plush torso without extra shirt/pants, small brown hooves)',
+      'Lanmei (cool-faced soft-hearted collectible vinyl chibi girl wearing a deep frosted-blueberry shaped hat with tiny star-shaped berry calyx on top, straight dark-brown bangs, calm half-lidded eyes, small clear chain round pouch — outfit may vary by scene while keeping face & blueberry hat identical)',
   },
   {
-    ipId: 'moko',
-    zhName: '墨卷',
-    enName: 'Moko',
-    refFileName: 'moko_ref.png',
-    aliases: ['moko', '墨卷', '小墨卷', '卷毛兽', 'char-moko'],
+    ipId: 'yunmeng',
+    zhName: '云梦',
+    enName: 'Yunmeng',
+    refFileName: 'yunmeng_ref.jpeg',
+    aliases: ['yunmeng', '云梦', '小云梦', 'char-yunmeng'],
     anchorPrompt:
-      'Moko (off-white mixed grey-brown ultra-fluffy long curly-fur round critter cub, lazy droopy side-eye gaze, oversized spiral-patterned headphones, tilted paint-splattered dark-grey beret, colorful paint-splattered bandana scarf, soft pink paw pads)',
-  },
-  {
-    ipId: 'foxton',
-    zhName: '狐不服',
-    enName: 'Foxton',
-    refFileName: 'foxton_ref.png',
-    aliases: ['foxton', '狐不服', '藏狐', '狐狸', 'char-foxton'],
-    anchorPrompt:
-      'Foxton (wide-cheeked yellow-and-white gradient Tibetan fox, shrewd half-lidded side glance, thin gold-wire round spectacles, wearing ONLY crisp white shirt collar and burgundy 3D bow tie around neck, bare natural plush fur torso and black-tipped bushy tail — strictly NO suit jacket and NO trousers)',
+      'Yunmeng (gentle dreamer collectible vinyl chibi girl wearing a fluffy white cloud hat with a small pale-gold crescent moon ornament, silver-white lavender-tinted twin braided pigtails, soft dreamy eyes, transparent star-bead cloud pouch)',
   },
   {
     ipId: 'molo',
     zhName: '蘑乐',
     enName: 'Molo',
-    refFileName: 'molo_ref.png',
-    aliases: ['molo', '蘑乐', '小蘑乐', '萨摩耶', '香菇狗', 'char-molo'],
+    refFileName: 'molo_ref.jpeg',
+    aliases: ['molo', '蘑乐', '小蘑乐', '蘑菇', 'char-molo'],
     anchorPrompt:
-      'Molo (chubby pure-white fluffy Samoyed pup with a sculpted light-brown pleated shiitake mushroom cap on head, cheerful open-mouth tongue-out grin, macaron tie-dye bow scarf with tiny clip-on mic, headset microphone, optionally holding a LIVE mic depending on scene)',
+      'Molo (relaxed cozy collectible vinyl chibi character wearing a sky-blue white-polka-dot jelly-rimmed mushroom cap hat, oat-brown slightly wavy hair, cozy half-awake content expression, clear candy pouch)',
+  },
+  {
+    ipId: 'shuidi',
+    zhName: '水滴',
+    enName: 'Shuidi',
+    refFileName: 'shuidi_ref.jpeg',
+    aliases: ['shuidi', '水滴', '小水滴', '水母', 'char-shuidi'],
+    anchorPrompt:
+      'Shuidi (quiet poetic collectible vinyl chibi character wearing a translucent frosted-jelly jellyfish dome hat, silver-blue short bob hair, calm watery eyes, tiny glass terrarium bottle with moss & paper boat)',
   },
 ];
 
@@ -58,7 +58,7 @@ for (const ip of FIXED_IP_CATALOG) {
 const IMAGE_EXT_CANDIDATES = ['.png', '.jpg', '.jpeg', '.webp'];
 
 /**
- * 将原始角色字段（如 "狐不服+芽芽"、"foxton, moko"）归一化为标准 ipId 数组
+ * 将原始角色字段归一化为 V2.1 标准 ipId 数组（lanmei / yunmeng / molo / shuidi）
  */
 export function normalizeIpIds(rawValue) {
   if (!rawValue) return { ipIds: [], unknownTokens: [] };
@@ -77,7 +77,6 @@ export function normalizeIpIds(rawValue) {
       if (!ipIds.includes(mapped)) ipIds.push(mapped);
       continue;
     }
-    // 尝试子串包含匹配（例如 "主角:芽芽(Sprout)"）
     let fuzzyMatched = null;
     for (const [alias, id] of ALIAS_LOOKUP.entries()) {
       if (alias.length >= 2 && clean.includes(alias)) {
@@ -96,7 +95,7 @@ export function normalizeIpIds(rawValue) {
 }
 
 /**
- * 检查 managment/data/ip-refs/ 下 4 个固定 IP 原图的就绪状态
+ * 检查 managment/data/ip-refs/ 下 4 个 V2.1 固定 IP 参考图的就绪状态
  */
 export function inspectIpRefs(ipRefsDir) {
   if (!fs.existsSync(ipRefsDir)) {
@@ -108,7 +107,6 @@ export function inspectIpRefs(ipRefsDir) {
     let foundPath = null;
     let foundFileName = null;
 
-    // 优先匹配标准名（如 sprout_ref.png），兼容 jpg/webp 或不带 _ref 的别名
     const candidateNames = [
       spec.refFileName,
       ...IMAGE_EXT_CANDIDATES.map((ext) => `${expectedBase}${ext}`),

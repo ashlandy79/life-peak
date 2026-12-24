@@ -1,6 +1,8 @@
 import React from 'react';
 import Svg, { Path, Circle, Rect, Line, G } from 'react-native-svg';
-import type { WeatherType, MoodType } from '../types/card';
+
+type WeatherType = 'sunny' | 'cloudy' | 'rainy' | 'windy' | 'snowy';
+type MoodType = 'happy' | 'curious' | 'calm' | 'tired' | 'anxious';
 
 interface GlyphProps {
   size?: number;

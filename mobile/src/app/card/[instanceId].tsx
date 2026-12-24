@@ -6,9 +6,8 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
-  Alert,
-  Image as RNImage,
   useWindowDimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,39 +15,32 @@ import * as Haptics from 'expo-haptics';
 import { CardRepository } from '../../services/CardRepository';
 import { CollectionRepository } from '../../services/CollectionRepository';
 import { MemoryRepository } from '../../services/MemoryRepository';
-import { DrawService } from '../../services/DrawService';
-import { CardDefinition, UserCardInstance } from '../../types/card';
+import { AnalyticsService } from '../../services/AnalyticsService';
 import {
-  MemoryRecord,
-  deriveMemoryStatus,
-  formatPersonalSerial,
-} from '../../types/memory';
-import { DoodleSparkle, DoodleCat } from '../../components/DoodleDeco';
+  CardDefinition,
+  EVENT_MATERIAL_STYLES,
+  SEASONAL_MATERIAL_STYLE,
+  SeriesDefinition,
+  UserCardInstance,
+} from '../../types/card';
+import { MemoryRecord, formatPersonalSerial } from '../../types/memory';
 import { TcgHoloCard, TcgHoloCardRef } from '../../components/TcgHoloCard';
-import { CosmicParticles } from '../../components/cosmic/CosmicParticles';
-import { PrismBeam } from '../../components/cosmic/PrismBeam';
-import { GroundEnergyRing } from '../../components/cosmic/GroundEnergyRing';
-import { ShinyPillButton } from '../../components/cosmic/ShinyPillButton';
+import { StaticCardView } from '../../components/StaticCardView';
+import { NebulaCardBackdrop } from '../../components/NebulaCardBackdrop';
+import { GoldWaxSeal } from '../../components/GoldWaxSeal';
 import { renderPolaroidTexture } from '../../utils/renderPolaroidTexture';
+import Svg, { Path } from 'react-native-svg';
+import { LAUREL_BRANCH_PATHS } from '../../utils/mindstoneVectors';
 import {
   MemoryCastingStage,
   type MemoryCastingResult,
 } from '../../components/MemoryCastingStage';
 import { SharePosterModal } from '../../components/SharePosterModal';
+import { Series3DRewardModal } from '../../components/Series3DRewardModal';
 import { SettingsRepository } from '../../services/SettingsRepository';
-import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
-import { useTheme } from '../../theme/ThemeContext';
-import { useMotionAndRender } from '../../hooks/useMotionAndRender';
-import { componentSizes } from '../../theme/tokens';
-import type { CardRarityTier, RimColorType } from '../../core/tcgTypes';
-import {
-  AchievementService,
-  type EquippedRimId,
-  type UnsealSettlementResult,
-} from '../../services/AchievementService';
-import type { PolaroidThemeId } from '../../config/achievements';
 import { showNotice } from '../../services/NoticeService';
 import { MicroSound } from '../../services/MicroSoundService';
+import type { CardBackMemorySnapshot } from '../../core/tcgTypes';
 
 function formatIsoDateStamp(iso?: string): string {
   const d = iso ? new Date(iso) : new Date();
@@ -63,30 +55,26 @@ function formatIsoDateStamp(iso?: string): string {
   ).padStart(2, '0')}`;
 }
 
-function resolveDefaultBackUri(source: any): string {
-  if (typeof source === 'string' && source.trim()) return source;
-  if (source && typeof source === 'object' && source.uri) return source.uri;
-  try {
-    const resolved = RNImage.resolveAssetSource(
-      source || require('../../../assets/packs/inner_lining_texture.png')
-    );
-    if (resolved?.uri) return resolved.uri;
-  } catch {
-    // ignore
-  }
-  return '';
-}
-
-export default function CardDetailCosmicScreen() {
+/**
+ * LIFE PACK V3.0 — 全屏星云大卡赏玩与启封页（对齐图 2 mymind & 网站设计.mp4）：
+ * - 整屏由当前卡片原画高斯模糊 + 慢速旋转星云包裹，彻底告别白框拼贴感；
+ * - 卡片占据屏幕绝对视觉焦点，支持 2.5D 倾斜与 180° 翻转查看拍立得档案卡背；
+ * - 「完成一件事就很好」直接触发 PicoCam 吐片显影与星尘鎏光入卡仪式。
+ */
+export default function CardDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: winWidth } = useWindowDimensions();
-  const isDesktop = winWidth >= 920;
-  const cardWidth = isDesktop ? 360 : Math.min(winWidth * 0.78, 326);
+  const safeW = Math.max(320, winWidth || 390);
+  const isDesktop = safeW >= 900;
+  const cardWidth = isDesktop ? 344 : Math.min(Math.round(safeW * 0.78), 312);
+  const cardHeight = Math.round(cardWidth * (4 / 3));
 
-  const { colors, isDark } = useTheme();
-  const { reduceMotion } = useMotionAndRender();
-  const { instanceId, from } = useLocalSearchParams<{ instanceId: string; from?: string }>();
+  const { instanceId, from, openCast } = useLocalSearchParams<{
+    instanceId: string;
+    from?: string;
+    openCast?: string;
+  }>();
   const isFromAlbum = from === 'album';
 
   const [instance, setInstance] = useState<UserCardInstance | null>(null);
@@ -95,19 +83,20 @@ export default function CardDetailCosmicScreen() {
   const [isUnownedPreview, setIsUnownedPreview] = useState(false);
   const [nextSerialPreview, setNextSerialPreview] = useState<number>(1);
   const [loading, setLoading] = useState(true);
-  const [swapping, setSwapping] = useState(false);
 
-  const [currentTier, setCurrentTier] = useState<CardRarityTier>('rare');
-  const [isPolaroidMode, setIsPolaroidMode] = useState(false);
-  const [polaroidEffectActive, setPolaroidEffectActive] = useState(false);
+  const [isBackShown, setIsBackShown] = useState(false);
+  const [gyroEnabled, setGyroEnabled] = useState(false);
+  const [waxStampPlayKey, setWaxStampPlayKey] = useState(0);
+  const [showLiveWaxStamp, setShowLiveWaxStamp] = useState(false);
+  const [trayExpanded, setTrayExpanded] = useState(false);
   const [castingVisible, setCastingVisible] = useState(false);
   const [shareModalVisible, setShareModalVisible] = useState(false);
-  const [equippedRim, setEquippedRim] = useState<EquippedRimId>('default');
-  const [equippedBackTheme, setEquippedBackTheme] = useState<PolaroidThemeId>('classic');
-  const [settlementBanner, setSettlementBanner] = useState<UnsealSettlementResult | null>(null);
+  const [unlockedSeriesModal, setUnlockedSeriesModal] = useState<SeriesDefinition | null>(
+    null
+  );
 
   const tcgCardRef = useRef<TcgHoloCardRef | null>(null);
-  const polaroidTimerRef = useRef<any>(null);
+  const autoOpenedCastRef = useRef(false);
 
   const loadData = useCallback(async () => {
     if (!instanceId) {
@@ -115,13 +104,7 @@ export default function CardDetailCosmicScreen() {
       return;
     }
     try {
-      const [cosmetics, allInstances] = await Promise.all([
-        AchievementService.getEquippedCosmetics(),
-        CollectionRepository.getUserCardInstances(),
-      ]);
-      setEquippedRim(cosmetics.rim);
-      setEquippedBackTheme(cosmetics.backTheme);
-
+      const allInstances = await CollectionRepository.getUserCardInstances();
       let maxSerial = 0;
       for (const item of allInstances) {
         if (
@@ -142,7 +125,6 @@ export default function CardDetailCosmicScreen() {
       } else {
         cardDef = (await CardRepository.getCardById(instanceId)) || null;
         if (cardDef) {
-          // 严禁伪造 COLLECTED 实例：优先查找用户真实拥有的同卡实例（优先已收藏）
           const matching = allInstances.filter((x) => x.cardId === cardDef!.id);
           const realInst =
             matching.find((x) => x.status === 'COLLECTED') || matching[0];
@@ -158,8 +140,12 @@ export default function CardDetailCosmicScreen() {
       setCard(cardDef);
       setInstance(inst || null);
 
-      if (cardDef?.tier) {
-        setCurrentTier(cardDef.tier as CardRarityTier);
+      if (cardDef) {
+        void AnalyticsService.track('card_detail_viewed', {
+          cardId: cardDef.id,
+          editionType: cardDef.editionType,
+          owned: !unowned,
+        });
       }
 
       if (inst) {
@@ -169,7 +155,7 @@ export default function CardDetailCosmicScreen() {
         setMemoryRecord(null);
       }
     } catch (err) {
-      console.warn('[CardDetail] Failed to load card:', err);
+      console.warn('[CardDetail] load failed:', err);
     } finally {
       setLoading(false);
     }
@@ -177,15 +163,25 @@ export default function CardDetailCosmicScreen() {
 
   useEffect(() => {
     void loadData();
-    return () => {
-      if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
-    };
   }, [loadData]);
 
-  const triggerHaptic = async (
-    style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium
-  ) => {
-    if (Platform.OS !== 'web') {
+  useEffect(() => {
+    if (
+      openCast === '1' &&
+      !autoOpenedCastRef.current &&
+      instance &&
+      card &&
+      instance.status !== 'COLLECTED' &&
+      instance.status !== 'SKIPPED'
+    ) {
+      autoOpenedCastRef.current = true;
+      setCastingVisible(true);
+    }
+  }, [openCast, instance, card]);
+
+  const triggerHaptic = useCallback(
+    async (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
+      if (Platform.OS === 'web') return;
       try {
         const settings = await SettingsRepository.getSettings();
         if (settings.hapticsEnabled) {
@@ -194,11 +190,12 @@ export default function CardDetailCosmicScreen() {
       } catch {
         // ignore
       }
-    }
-  };
+    },
+    []
+  );
 
   const handleSafeBack = useCallback(() => {
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    void triggerHaptic();
     try {
       if (isFromAlbum) {
         router.replace('/(tabs)/album');
@@ -210,860 +207,618 @@ export default function CardDetailCosmicScreen() {
     } catch {
       router.replace(isFromAlbum ? '/(tabs)/album' : '/(tabs)');
     }
-  }, [router, isFromAlbum]);
+  }, [router, isFromAlbum, triggerHaptic]);
 
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !castingVisible && !shareModalVisible) {
-        handleSafeBack();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSafeBack, castingVisible, shareModalVisible]);
+  const buildBackSnapshot = useCallback(
+    (
+      c: CardDefinition,
+      inst: UserCardInstance,
+      mem: MemoryRecord | null
+    ): CardBackMemorySnapshot => ({
+      editionLabel:
+        c.editionType === 'seasonal'
+          ? `时节限定 · ${c.seasonalLabel || SEASONAL_MATERIAL_STYLE.label}`
+          : EVENT_MATERIAL_STYLES[c.eventCategory]?.label || '日常小事',
+      dateText: formatIsoDateStamp(
+        mem?.updatedAt || inst.collectedAt || inst.completedAt || inst.obtainedAt
+      ),
+      personalSerialText: formatPersonalSerial(inst.personalSerialNumber),
+      noteText: mem?.text,
+      photoUrl: mem?.photoUri,
+      locationText: mem?.locationText,
+    }),
+    []
+  );
 
-  const applyArchivalBackTexture = useCallback(
-    async (
-      targetCard: CardDefinition,
-      targetInst: UserCardInstance,
-      targetMem: MemoryRecord | null,
-      flipToBack: boolean = false
-    ) => {
-      if (!tcgCardRef.current) return;
-      const dateText = formatIsoDateStamp(
-        targetMem?.updatedAt || targetInst.collectedAt || targetInst.completedAt || targetInst.obtainedAt
-      );
+  const syncWebBackTexture = useCallback(
+    async (c: CardDefinition, inst: UserCardInstance, mem: MemoryRecord | null) => {
+      if (Platform.OS !== 'web' || !tcgCardRef.current) return;
+      const snap = buildBackSnapshot(c, inst, mem);
       const texture = await renderPolaroidTexture({
-        photoUrl: targetMem?.photoUri,
-        cardTitle: targetCard.title,
-        cardCode: targetCard.cardCode,
-        dateText,
-        noteText: targetMem?.text || '',
-        personalSerialText: formatPersonalSerial(targetInst.personalSerialNumber),
-        sealText: '✦ 此刻已收藏 ✦',
-        theme: equippedBackTheme,
+        photoUrl: snap.photoUrl,
+        cardTitle: c.title,
+        cardCode: c.cardCode,
+        editionLabel: snap.editionLabel,
+        dateText: snap.dateText || formatIsoDateStamp(),
+        noteText: snap.noteText || '',
+        locationText: snap.locationText,
+        personalSerialText: snap.personalSerialText,
+        sealText: '鎏金火漆已印',
+        theme: c.editionType === 'seasonal' ? 'midnight' : 'classic',
+        showGoldWaxSeal: true,
       });
       if (texture) {
         await tcgCardRef.current.updateBackTexture(texture);
-        if (flipToBack && !tcgCardRef.current.isBackFacing()) {
-          tcgCardRef.current.flipCard();
-        }
       }
     },
-    [equippedBackTheme]
+    [buildBackSnapshot]
   );
 
-  // 状态流转 1：SEALED -> ACTIVE（接受奇遇邀请）
-  const handleAcceptQuest = async () => {
-    if (!instance) return;
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+  useEffect(() => {
+    if (card && instance && instance.status === 'COLLECTED' && Platform.OS === 'web') {
+      void syncWebBackTexture(card, instance, memoryRecord);
+    }
+  }, [card, instance, memoryRecord, syncWebBackTexture]);
+
+  const handleToggleFlipBack = async () => {
+    if (!tcgCardRef.current || !card || !instance) return;
     MicroSound.tick();
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+
+    if (Platform.OS === 'web' && !isBackShown && instance.status === 'COLLECTED') {
+      await syncWebBackTexture(card, instance, memoryRecord);
+    }
+
+    tcgCardRef.current.flipCard();
+    const nextBack = !isBackShown;
+    setIsBackShown(nextBack);
+    if (!nextBack) {
+      setShowLiveWaxStamp(false);
+    }
+    if (nextBack) {
+      void AnalyticsService.track('card_flipped_to_back', {
+        cardId: card.id,
+        hasMemory: Boolean(memoryRecord?.text || memoryRecord?.photoUri),
+      });
+    }
+  };
+
+  const handleToggleGyro = async () => {
+    if (!tcgCardRef.current) return;
+    MicroSound.tick();
+    if (gyroEnabled) {
+      tcgCardRef.current.disableGyroscope();
+      setGyroEnabled(false);
+      showNotice({
+        title: '已切换为手势自由旋转',
+        subtitle: '手指拖动卡面可 360° 赏玩 2.5D 景深',
+        tone: 'info',
+      });
+      return;
+    }
+    const ok = await tcgCardRef.current.enableGyroscope();
+    setGyroEnabled(ok);
+    showNotice({
+      title: ok ? '陀螺仪 2.5D 倾斜已开启' : '当前设备已启用自由触控旋转',
+      subtitle: ok ? '轻晃手机即可感受立体分层与全息折光' : '手指拖动卡面即可自由旋转 2.5D 景深',
+      tone: 'info',
+    });
+  };
+
+  const handleAcceptTask = async () => {
+    if (!instance) return;
+    MicroSound.tick();
+    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     const updated = await CollectionRepository.acceptTask(instance.instanceId);
     if (updated) {
       setInstance(updated);
       showNotice({
-        title: '已接下这次奇遇',
-        subtitle: '按自己的节奏去体验，随时回来完成并收藏',
+        title: '已接受今日小事',
+        subtitle: '按自己的节奏去体验，完成后随时留影启封',
         tone: 'info',
       });
     }
   };
 
-  // 状态流转 2：暂存 / 稍后再做（零惩罚）
-  const handleDeferQuest = async () => {
+  const handleStartUnseal = async () => {
     if (!instance) return;
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
     MicroSound.tick();
-    const updated = await CollectionRepository.deferTask(instance.instanceId);
-    if (updated) {
-      setInstance(updated);
-      showNotice({
-        title: '已帮你安静暂存',
-        subtitle: '不急着完成，什么时候有心情再回来就好',
-        tone: 'info',
-      });
-    }
-  };
-
-  // 无惩罚换一张更合适的卡片任务（安全边界退路）
-  const handleSwapQuest = async () => {
-    if (!instance || !card || swapping) return;
-    setSwapping(true);
     void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      const swapped = await DrawService.swapPendingQuest(
-        instance.instanceId,
-        card.id,
-        { preferSoloOrIndoor: true }
-      );
-      if (swapped) {
-        setInstance(swapped.instance);
-        setCard(swapped.card);
-        if (swapped.card.tier) {
-          setCurrentTier(swapped.card.tier as CardRarityTier);
-        }
-        showNotice({
-          title: '已为你换了一张更轻的奇遇',
-          subtitle: `${swapped.card.title}（零惩罚、不额外扣次数）`,
-          tone: 'info',
-        });
-      }
-    } finally {
-      setSwapping(false);
-    }
-  };
-
-  // 状态流转 3：SEALED / ACTIVE -> COMPLETED，随后进入「记忆铸卡」仪式
-  const handleStartCompleteFlow = async () => {
-    if (!instance) return;
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    MicroSound.tick();
     if (instance.status === 'SEALED' || instance.status === 'ACTIVE') {
-      const completed = await CollectionRepository.markTaskCompleted(instance.instanceId);
-      if (completed) {
-        setInstance(completed);
-      }
+      const unlocked = await CollectionRepository.unlockMemory(instance.instanceId);
+      if (unlocked) setInstance(unlocked);
     }
     setCastingVisible(true);
   };
 
-  // 状态流转 4（直达）：跳过仪式与记录直接幂等收藏
-  const handleQuickCollectWithoutMemory = async () => {
-    if (!instance || !card) return;
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-    const collected = await CollectionRepository.collectInstance(instance.instanceId);
-    if (collected) {
-      setInstance(collected);
-      const settlement = CollectionRepository.consumeLastUnsealSettlement();
-      if (settlement && (settlement.xpGained > 0 || settlement.newlyUnlocked.length > 0)) {
-        setSettlementBanner(settlement);
-      }
-      const serialText = formatPersonalSerial(collected.personalSerialNumber);
+  const handleSkipTask = async () => {
+    if (!instance) return;
+    MicroSound.tick();
+    const updated = await CollectionRepository.skipTask(instance.instanceId);
+    if (updated) {
+      setInstance(updated);
       showNotice({
-        title: '已收进你的卡册 ✦',
-        subtitle: serialText ? `${serialText} · 卡背已为你留白` : '卡背已为你留白',
-        tone: 'success',
-        icon: '✦',
-      });
-    }
-  };
-
-  // 记忆铸卡完成回调（同时支持首次收藏与已收藏卡编辑记忆）
-  const handleCastingComplete = async (result: MemoryCastingResult) => {
-    if (!instance || !card) return;
-    const wasAlreadyCollected = instance.status === 'COLLECTED';
-
-    const collected = await CollectionRepository.collectInstance(instance.instanceId, {
-      memoryText: result.memoryText ?? '',
-      memoryPhotoUri: result.memoryPhotoUri ?? '',
-    });
-
-    const latestMem = await MemoryRepository.getMemoryByInstanceId(instance.instanceId);
-    setMemoryRecord(latestMem || null);
-    setCastingVisible(false);
-
-    if (collected) {
-      setInstance(collected);
-      setIsPolaroidMode(true);
-      setPolaroidEffectActive(true);
-      if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
-      polaroidTimerRef.current = setTimeout(() => setPolaroidEffectActive(false), 850);
-
-      await applyArchivalBackTexture(card, collected, latestMem || null, true);
-
-      if (!wasAlreadyCollected) {
-        const settlement = CollectionRepository.consumeLastUnsealSettlement();
-        if (settlement && (settlement.xpGained > 0 || settlement.newlyUnlocked.length > 0)) {
-          setSettlementBanner(settlement);
-        }
-        const serialText = formatPersonalSerial(collected.personalSerialNumber);
-        showNotice({
-          title: '记忆铸卡完成 ✦',
-          subtitle: serialText
-            ? `${serialText} 已稳稳收进卡册`
-            : '奇遇已正式收录入册',
-          tone: 'success',
-          icon: '✦',
-        });
-      } else {
-        showNotice({
-          title: '卡背记忆已更新',
-          subtitle: latestMem ? '已镌刻到卡片背面' : '已恢复干净留白卡背',
-          tone: 'success',
-        });
-      }
-    }
-  };
-
-  // 独立删除记忆：仅删除 MemoryRecord，绝不删除已收藏卡片实例
-  const executeDeleteMemory = async () => {
-    if (!instance || !card) return;
-    const deleted = await MemoryRepository.deleteMemory(instance.instanceId);
-    if (deleted) {
-      setMemoryRecord(null);
-      if (isPolaroidMode) {
-        await applyArchivalBackTexture(card, instance, null, false);
-      }
-      showNotice({
-        title: '这段记忆已删除',
-        subtitle: '卡片仍保留在你的卡册中，卡背已恢复留白纸面',
+        title: '今天先留白休息',
+        subtitle: '零扣分、无惩罚，明天再拆新的一包',
         tone: 'info',
       });
     }
   };
 
-  const handleDeleteMemory = () => {
-    if (!memoryRecord) return;
+  const handleCompleteCasting = async (result: MemoryCastingResult) => {
+    if (!instance || !card) return;
+    const collected = await CollectionRepository.collectInstance(instance.instanceId, {
+      memoryText: result.memoryText,
+      memoryPhotoUri: result.memoryPhotoUri,
+      locationText: result.locationText,
+    });
+    setCastingVisible(false);
+
+    if (collected) {
+      setInstance(collected);
+      const latestMem = await MemoryRepository.getMemoryByInstanceId(collected.instanceId);
+      setMemoryRecord(latestMem || null);
+      if (Platform.OS === 'web') {
+        await syncWebBackTexture(card, collected, latestMem || null);
+      }
+
+      // 解封并记录素材后：自动翻至卡背并在左下角触发 Airbnb 3D 鎏金火漆盖章动效！
+      if (tcgCardRef.current && !isBackShown) {
+        tcgCardRef.current.flipCard();
+        setIsBackShown(true);
+      }
+      setWaxStampPlayKey((k) => k + 1);
+      setShowLiveWaxStamp(true);
+
+      const serialText = formatPersonalSerial(collected.personalSerialNumber);
+      showNotice({
+        title: '完成一件事就很好 ✦',
+        subtitle: serialText
+          ? `${serialText} · 24K 鎏金火漆已印入卡背左下角`
+          : '24K 鎏金火漆已印入卡背左下角',
+        tone: 'success',
+      });
+
+      const newlyUnlockedSeries = CollectionRepository.consumeNewlyUnlockedSeries();
+      if (newlyUnlockedSeries) {
+        setTimeout(() => setUnlockedSeriesModal(newlyUnlockedSeries), 450);
+      }
+    }
+  };
+
+  const handleDeleteMemory = async () => {
+    if (!instance || !card) return;
+    await MemoryRepository.deleteMemory(instance.instanceId);
+    setMemoryRecord(null);
     if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.confirm('仅删除这张卡的个人记忆文字/照片，卡片本身仍会完好保留在卡册中。确认删除吗？')) {
-        void executeDeleteMemory();
-      }
-      return;
+      await syncWebBackTexture(card, instance, null);
     }
-    Alert.alert(
-      '删除这段个人记忆',
-      '仅删除卡片背面的文字与照片记录，卡片本身与收藏序号仍会完好保留在你的卡册中。',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '确认删除记忆',
-          style: 'destructive',
-          onPress: () => void executeDeleteMemory(),
-        },
-      ]
+    showNotice({
+      title: '已删除这段个人记忆',
+      subtitle: '卡片收藏状态与个人序号完好保留',
+      tone: 'info',
+    });
+  };
+
+  const handleTogglePhysicalInterest = async () => {
+    if (!instance) return;
+    MicroSound.tick();
+    const updated = await CollectionRepository.togglePhysicalCardInterest(
+      instance.instanceId
     );
-  };
-
-  const handleTogglePolaroid = async () => {
-    if (!card || !instance) return;
-    void triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    const nextMode = !isPolaroidMode;
-    setIsPolaroidMode(nextMode);
-
-    setPolaroidEffectActive(true);
-    if (polaroidTimerRef.current) clearTimeout(polaroidTimerRef.current);
-    polaroidTimerRef.current = setTimeout(() => {
-      setPolaroidEffectActive(false);
-    }, 850);
-
-    if (nextMode) {
-      await applyArchivalBackTexture(card, instance, memoryRecord, true);
-    } else if (tcgCardRef.current) {
-      const defaultBack = resolveDefaultBackUri(card.backLiningImage);
-      if (defaultBack) {
-        await tcgCardRef.current.updateBackTexture(defaultBack);
-      }
+    if (updated) {
+      setInstance(updated);
+      showNotice({
+        title: updated.physicalCardInterested
+          ? '已记录你的实体闪卡期待'
+          : '已取消实体闪卡标记',
+        subtitle: '仅作为产品制作参考，不会有任何打扰',
+        tone: 'info',
+      });
     }
-  };
-
-  const getFormattedDate = () => {
-    const now = new Date();
-    const dayNames = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    return `${now.getMonth() + 1}月${now.getDate()}日  ${dayNames[now.getDay()]}`;
   };
 
   if (loading) {
     return (
-      <View style={[styles.screen, styles.center, { backgroundColor: colors.bg }]}>
-        <FullscreenThemeBackground />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>卡片加载中…</Text>
+      <View style={[styles.screen, styles.centerBox]}>
+        <ActivityIndicator size="small" color="#FFFFFF" />
       </View>
     );
   }
 
-  if (!card || (!instance && !isUnownedPreview)) {
+  if (!card) {
     return (
-      <View style={[styles.screen, styles.center, { backgroundColor: colors.bg }]}>
-        <FullscreenThemeBackground />
-        <Text
-          style={[
-            styles.loadingText,
-            { color: colors.textPrimary, marginBottom: 8, fontSize: 16, fontWeight: '700' },
-          ]}
-        >
-          未找到该卡片记录
-        </Text>
-        <Text style={[styles.loadingText, { color: colors.textSecondary, marginBottom: 20, fontSize: 13 }]}>
-          卡片可能已被移除或编号不存在
-        </Text>
+      <View style={[styles.screen, styles.centerBox]}>
+        <Text style={styles.emptyText}>未找到这张卡片</Text>
+        <TouchableOpacity onPress={handleSafeBack} style={styles.glassPillSm}>
+          <Text style={styles.glassPillSmText}>返回</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const isSeasonal = card.editionType === 'seasonal';
+  const editionMeta = isSeasonal
+    ? `时节限定 · ${card.seasonalLabel || SEASONAL_MATERIAL_STYLE.label}`
+    : `日常小事 · ${EVENT_MATERIAL_STYLES[card.eventCategory]?.label || '自我'}`;
+
+  const isCollected = instance?.status === 'COLLECTED';
+  const backSnapshot =
+    instance && isCollected ? buildBackSnapshot(card, instance, memoryRecord) : undefined;
+
+  return (
+    <View style={styles.screen}>
+      {/* 全屏原画高斯模糊 + 慢速旋转星云背景（未拥有时使用柔和中灰星云防剧透） */}
+      <NebulaCardBackdrop
+        card={isUnownedPreview ? null : card}
+        tintHex="#757D8F"
+        intensity="normal"
+      />
+
+      {/* Top Bar */}
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 14) }]}>
         <TouchableOpacity
-          style={[
-            styles.closeButton,
-            { backgroundColor: colors.surface, borderColor: colors.border, paddingHorizontal: 18, width: 'auto' },
-          ]}
+          style={styles.glassCircle}
           onPress={handleSafeBack}
           activeOpacity={0.75}
         >
-          <Text style={[styles.closeText, { color: colors.textPrimary }]}>← 返回</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
-  const status = instance?.status;
-  const isCollected = !isUnownedPreview && status === 'COLLECTED';
-  const isCompletedPendingCast = !isUnownedPreview && status === 'COMPLETED';
-  const isSealedVisual = isUnownedPreview ? true : !isCollected;
-  const memoryStatus = deriveMemoryStatus(memoryRecord);
-  const personalSerialLabel = formatPersonalSerial(instance?.personalSerialNumber);
-  const recordDate = formatIsoDateStamp(
-    memoryRecord?.updatedAt || instance?.collectedAt || instance?.completedAt || instance?.obtainedAt
-  );
-  const surfaceBg = colors.surface;
-
-  const effectiveSafetyNote =
-    card.safetyNotes ||
-    (card.requiresStrangerInteraction
-      ? '若此刻不想与陌生人交流，可直接采用下方的独处平替，或零惩罚换一张卡。'
-      : card.requiresPurchase
-      ? '本卡含可选轻消费，你可以随时选用零预算替代方案，无需勉强。'
-      : '');
-
-  const statusBadgeText = isUnownedPreview
-    ? '未收录图鉴预览'
-    : status === 'COLLECTED'
-    ? personalSerialLabel
-      ? `✦ 已收藏 · ${personalSerialLabel}`
-      : '✦ 已收藏入册'
-    : status === 'COMPLETED'
-    ? '✦ 已完成 · 待铸卡收藏'
-    : status === 'ACTIVE'
-    ? '进行中 · 奇遇体验'
-    : '待接受 · 生活邀请';
-
-  const renderCardStage = () => (
-    <View style={styles.cosmicCardStage}>
-      <View style={styles.groundRingWrapper}>
-        <GroundEnergyRing width={cardWidth * 1.08} height={85} />
-      </View>
-
-      <View style={styles.holoCardContainer}>
-        <TcgHoloCard
-          ref={tcgCardRef}
-          card={card}
-          isSealed={isSealedVisual}
-          enableSectorUnseal={!isUnownedPreview && !isCollected}
-          tier={currentTier}
-          cardWidth={cardWidth}
-          initialParameters={
-            equippedRim !== 'default' ? { rimColor: equippedRim as RimColorType } : undefined
-          }
-          onUnseal={() => {
-            void triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-          }}
-          onUnsealComplete={() => {
-            void handleStartCompleteFlow();
-          }}
-        />
-        {Platform.OS === 'web' && polaroidEffectActive && !reduceMotion && (
-          <div className="polaroid-sparkle-sweep" />
-        )}
-      </View>
-
-      <View style={styles.holoHintRow}>
-        <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
-        <Text style={[styles.holoHintText, { color: colors.textSecondary }]}>
-          {isUnownedPreview
-            ? '尚未拆到这张卡 · 回到首页拆包即可遇见它'
-            : isCollected
-            ? isPolaroidMode
-              ? '轻触翻转查看你的专属手账卡背'
-              : '拖动斜看 2.5D 全息层次 · 轻触翻看卡背'
-            : '点击下方「我完成啦」或长按左下角扇形进入记忆铸卡'}
-        </Text>
-        <Text style={[styles.holoHintSparkle, { color: colors.gold }]}>✧</Text>
-      </View>
-    </View>
-  );
-
-  const renderCollectedToolbar = () => {
-    if (!isCollected || !instance) return null;
-    return (
-      <View style={styles.cardFloatingToolbar}>
-        <TouchableOpacity
-          style={[
-            styles.floatingPillBtn,
-            {
-              backgroundColor: colors.surface,
-              borderColor: isPolaroidMode ? colors.gold : colors.border,
-            },
-          ]}
-          onPress={() => void handleTogglePolaroid()}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={[
-              styles.floatingPillLabel,
-              { color: isPolaroidMode ? colors.gold : colors.textPrimary },
-            ]}
-          >
-            {isPolaroidMode ? '查看卡背手账' : '翻看卡背印记'}
-          </Text>
+          <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[
-            styles.floatingPillBtn,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-          onPress={() => {
-            void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-            setCastingVisible(true);
-          }}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.floatingPillLabel, { color: colors.textPrimary }]}>
-            {memoryStatus === 'NONE' ? '补充这段记忆' : '编辑记忆'}
-          </Text>
-        </TouchableOpacity>
-
-        {memoryStatus !== 'NONE' && (
-          <TouchableOpacity
-            style={[
-              styles.floatingPillBtn,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-            onPress={handleDeleteMemory}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.floatingPillLabel, { color: colors.textSecondary }]}>
-              删除记忆
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          style={[
-            styles.floatingPillBtn,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-          onPress={() => {
-            void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-            setShareModalVisible(true);
-          }}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.floatingPillLabel, { color: colors.textPrimary }]}>
-            生成海报
-          </Text>
-        </TouchableOpacity>
-      </View>
-    );
-  };
-
-  const renderActionConsole = (compact: boolean) => (
-    <View
-      style={[
-        compact ? styles.mobileConsoleCard : styles.desktopRightConsole,
-        { backgroundColor: surfaceBg, borderColor: colors.border },
-      ]}
-    >
-      <View style={styles.consoleMetaRow}>
-        <Text style={[styles.consoleCode, { color: colors.accent }]}>
-          {card.cardCode} · {card.rarityTag || 'SR'}
-        </Text>
-        <View
-          style={[
-            styles.consoleStatePill,
-            {
-              backgroundColor: colors.surfaceSecondary,
-              borderColor: isCollected ? colors.gold : colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.consoleStateText,
-              { color: isCollected ? colors.gold : colors.textPrimary },
-            ]}
-          >
-            {statusBadgeText}
-          </Text>
-        </View>
-      </View>
-
-      <Text style={[styles.consoleTitle, { color: colors.textPrimary }]}>
-        {card.title}
-      </Text>
-      <Text style={[styles.consoleTaskTitle, { color: colors.textPrimary }]}>
-        {card.taskTitle.replace(/\n/g, ' ')}
-      </Text>
-      <Text style={[styles.consoleTaskDesc, { color: colors.textSecondary }]}>
-        {card.taskDescription}
-      </Text>
-
-      {/* 安全边界提示与低电量平替方案 */}
-      {(effectiveSafetyNote || card.fallbackPlan || (card.alternatives && card.alternatives.length > 0)) && (
-        <View
-          style={[
-            styles.fallbackBox,
-            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-          ]}
-        >
-          {card.fallbackPlan ? (
-            <Text style={[styles.fallbackText, { color: colors.textPrimary }]}>
-              低电量平替：{card.fallbackPlan}
-            </Text>
-          ) : null}
-          {card.alternatives && card.alternatives.length > 0 ? (
-            <Text style={[styles.fallbackSubText, { color: colors.textSecondary }]}>
-              备选替代：{card.alternatives.join(' / ')}
-            </Text>
-          ) : null}
-          {effectiveSafetyNote ? (
-            <Text style={[styles.fallbackSubText, { color: colors.textSecondary }]}>
-              温柔提醒：{effectiveSafetyNote}
-            </Text>
-          ) : null}
-        </View>
-      )}
-
-      {/* 已收藏卡的真实手账记忆预览（绝无假文案） */}
-      {isCollected && (
-        <View
-          style={[
-            styles.memoryPreviewCard,
-            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.memoryPreviewHeader}>
-            <Text style={[styles.memoryPreviewEyebrow, { color: colors.accent }]}>
-              {memoryStatus === 'NONE'
-                ? '卡背印记 · 留白纸面'
-                : '卡背手账记忆（仅自己可见）'}
-            </Text>
-            <Text style={[styles.memoryPreviewDate, { color: colors.textSecondary }]}>
-              {recordDate}
-            </Text>
-          </View>
-          {memoryRecord?.text ? (
-            <Text style={[styles.memoryPreviewBody, { color: colors.textPrimary }]}>
-              {memoryRecord.text}
-            </Text>
-          ) : memoryRecord?.photoUri ? (
-            <Text style={[styles.memoryPreviewBody, { color: colors.textSecondary }]}>
-              已收藏一张此刻的照片在卡背，翻转即可查看。
-            </Text>
-          ) : (
-            <Text style={[styles.memoryPreviewBody, { color: colors.textSecondary }]}>
-              这一刻以安静的留白形式收进卡册；你随时可以点「补充这段记忆」写下一句话或放一张照片。
-            </Text>
-          )}
-        </View>
-      )}
-
-      <Text style={[styles.consoleQuote, { color: colors.gold }]}>
-        「{card.quote}」
-      </Text>
-
-      {settlementBanner && (
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => setSettlementBanner(null)}
-          style={[
-            styles.settlementBanner,
-            {
-              backgroundColor: colors.surfaceSecondary,
-              borderColor: colors.gold,
-              marginHorizontal: 0,
-              marginBottom: 12,
-            },
-          ]}
-        >
-          <Text style={[styles.settlementTitle, { color: colors.gold }]}>
-            ✦ 已正式收进卡册 · 获得 +{settlementBanner.xpGained} XP
-            {settlementBanner.levelUp ? ` 🎉 升级至 Lv.${settlementBanner.levelInfo.level}` : ''}
-          </Text>
-          {settlementBanner.newlyUnlocked.length > 0 && (
-            <Text style={[styles.settlementSub, { color: colors.textPrimary }]}>
-              🏆 解锁成就：{settlementBanner.newlyUnlocked.map((a) => `「${a.title}」`).join(' ')}
-            </Text>
-          )}
-        </TouchableOpacity>
-      )}
-
-      {/* 按真实状态展示操作按钮 */}
-      {isUnownedPreview ? (
-        <View style={styles.stateActionStack}>
-          <TouchableOpacity
-            style={[styles.primaryStateBtn, { backgroundColor: colors.textPrimary }]}
-            onPress={() => router.replace('/(tabs)' as any)}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.primaryStateBtnText, { color: colors.surface }]}>
-              回首页拆包遇见这张卡 →
-            </Text>
-          </TouchableOpacity>
-        </View>
-      ) : status === 'SEALED' ? (
-        <View style={styles.stateActionStack}>
-          <TouchableOpacity
-            style={[styles.primaryStateBtn, { backgroundColor: colors.textPrimary }]}
-            onPress={() => void handleAcceptQuest()}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.primaryStateBtnText, { color: colors.surface }]}>
-              接受这个小奇遇
-            </Text>
-          </TouchableOpacity>
-
-          <View style={styles.secondaryActionRow}>
-            <TouchableOpacity
-              style={[
-                styles.secondaryStateBtn,
-                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-              ]}
-              onPress={() => void handleStartCompleteFlow()}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.secondaryStateBtnText, { color: colors.textPrimary }]}>
-                我完成啦 ✦
+        <View style={styles.topCenter}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Svg width={14} height={22} viewBox="0 0 36 56">
+              {LAUREL_BRANCH_PATHS.map((d, i) => (
+                <Path key={i} d={d} fill="rgba(255,255,255,0.90)" />
+              ))}
+            </Svg>
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.topEyebrow} numberOfLines={1}>
+                {isUnownedPreview
+                  ? 'UNCOLLECTED · MYSTERY'
+                  : isSeasonal
+                  ? 'SEASONAL ARCHIVE'
+                  : 'LIFE PACK ARCHIVE'}
               </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.secondaryStateBtn,
-                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-              ]}
-              onPress={() => void handleSwapQuest()}
-              disabled={swapping}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.secondaryStateBtnText, { color: colors.textSecondary }]}>
-                {swapping ? '更换中…' : '换一个合适任务'}
+              <Text style={styles.topSub}>
+                {isUnownedPreview ? '未邂逅的卡片' : `${card.title} · ${card.cardCode}`}
               </Text>
-            </TouchableOpacity>
+            </View>
+            <Svg
+              width={14}
+              height={22}
+              viewBox="0 0 36 56"
+              style={{ transform: [{ scaleX: -1 }] }}
+            >
+              {LAUREL_BRANCH_PATHS.map((d, i) => (
+                <Path key={i} d={d} fill="rgba(255,255,255,0.90)" />
+              ))}
+            </Svg>
           </View>
         </View>
-      ) : status === 'ACTIVE' ? (
-        <View style={styles.stateActionStack}>
-          <TouchableOpacity
-            style={[styles.primaryStateBtn, { backgroundColor: colors.textPrimary }]}
-            onPress={() => void handleStartCompleteFlow()}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.primaryStateBtnText, { color: colors.surface }]}>
-              我完成啦 · 进入记忆铸卡 ✦
-            </Text>
-          </TouchableOpacity>
 
-          <View style={styles.secondaryActionRow}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {!isUnownedPreview && (
             <TouchableOpacity
               style={[
-                styles.secondaryStateBtn,
-                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-              ]}
-              onPress={() => void handleDeferQuest()}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.secondaryStateBtnText, { color: colors.textPrimary }]}>
-                稍后再做
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.secondaryStateBtn,
-                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-              ]}
-              onPress={() => void handleSwapQuest()}
-              disabled={swapping}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.secondaryStateBtnText, { color: colors.textSecondary }]}>
-                {swapping ? '更换中…' : '换一个合适任务'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : isCompletedPendingCast ? (
-        <View style={styles.stateActionStack}>
-          <TouchableOpacity
-            style={[styles.primaryStateBtn, { backgroundColor: colors.textPrimary }]}
-            onPress={() => setCastingVisible(true)}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.primaryStateBtnText, { color: colors.surface }]}>
-              进入记忆铸卡并收藏 ✦
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.secondaryStateBtnFull,
-              { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-            ]}
-            onPress={() => void handleQuickCollectWithoutMemory()}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.secondaryStateBtnText, { color: colors.textSecondary }]}>
-              先不记录，直接收进卡册
-            </Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.stateActionStack}>
-          {renderCollectedToolbar()}
-          <ShinyPillButton
-            label="翻转卡背 / 卡面 ↺"
-            onPress={() => {
-              void triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-              if (!isPolaroidMode) {
-                void handleTogglePolaroid();
-              } else {
-                tcgCardRef.current?.flipCard();
-              }
-            }}
-            style={styles.desktopMainBtn}
-          />
-        </View>
-      )}
-    </View>
-  );
-
-  return (
-    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <FullscreenThemeBackground />
-
-      {isDark && (
-        <>
-          <PrismBeam />
-          <CosmicParticles particleCount={38} />
-        </>
-      )}
-
-      {/* Top Bar */}
-      <View
-        style={[
-          styles.topBar,
-          {
-            paddingTop: Math.max(insets.top, 14),
-            maxWidth: isDesktop ? 1080 : undefined,
-            width: '100%',
-            alignSelf: 'center',
-          },
-        ]}
-      >
-        <View style={styles.revealTopBar}>
-          <View style={styles.leftNavGroup}>
-            <TouchableOpacity
-              style={[
-                styles.closeButton,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
+                styles.glassPillSm,
+                gyroEnabled && {
+                  backgroundColor: 'rgba(255,255,255,0.34)',
+                  borderColor: 'rgba(255,255,255,0.62)',
                 },
               ]}
-              onPress={handleSafeBack}
-              activeOpacity={0.75}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => void handleToggleGyro()}
+              activeOpacity={0.78}
             >
-              <Text style={[styles.closeText, { color: colors.textPrimary }]}>←</Text>
+              <Text style={styles.glassPillSmText}>
+                {gyroEnabled ? '陀螺仪 ON' : '陀螺仪'}
+              </Text>
             </TouchableOpacity>
-
-            <View style={styles.brandDateGroup}>
-              <View style={styles.brandBubbleRow}>
-                <View style={[styles.lifePackBubble, { backgroundColor: colors.brand, borderColor: colors.border }]}>
-                  <Text style={[styles.lifePackText, { color: isDark ? '#1A202F' : '#FFFFFF' }]}>
-                    LIFE PACK
-                  </Text>
-                </View>
-                <Text style={{ color: colors.gold, fontSize: 13, marginLeft: 6, letterSpacing: 2 }}>✧</Text>
-              </View>
-              <Text style={[styles.dateSubtitleText, { color: colors.textSecondary }]}>
-                {getFormattedDate()}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.unlockGroup}>
-            <View style={styles.unlockTextWrapper}>
-              <Text style={[styles.unlockText, { color: colors.textPrimary }]}>
-                {isUnownedPreview
-                  ? '图鉴预览'
-                  : isCollected
-                  ? personalSerialLabel || '已收藏纪念'
-                  : '今日奇遇详情'}
-              </Text>
-              <View style={{ width: 64, height: 1.5, backgroundColor: colors.gold, marginTop: 3, borderRadius: 1 }} />
-            </View>
-            <View style={styles.catWithSparkles}>
-              <DoodleCat size={24} color={colors.textPrimary} />
-              <DoodleSparkle size={10} color={colors.gold} style={styles.catSparkle1} />
-            </View>
-          </View>
+          )}
+          {isCollected && !isUnownedPreview && (
+            <TouchableOpacity
+              style={styles.glassPillSm}
+              onPress={() => setShareModalVisible(true)}
+              activeOpacity={0.78}
+            >
+              <Text style={styles.glassPillSmText}>分享</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
-      {isDesktop ? (
-        <ScrollView contentContainerStyle={styles.desktopScroll} showsVerticalScrollIndicator={false}>
-          <View style={styles.desktopSplitContainer}>
-            <View style={styles.desktopLeftStage}>{renderCardStage()}</View>
-            {renderActionConsole(false)}
-          </View>
-        </ScrollView>
-      ) : (
-        <ScrollView
-          contentContainerStyle={[
-            styles.mobileScrollContent,
-            { paddingBottom: Math.max(insets.bottom, 24) + 20 },
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          {renderCardStage()}
-          {renderActionConsole(true)}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isDesktop && styles.desktopContent,
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* 主视觉焦点：2.5D 大卡 */}
+        <View style={styles.cardStage}>
+          {isUnownedPreview ? (
+            <StaticCardView
+              card={card}
+              width={cardWidth}
+              height={cardHeight}
+              isMysteryPlaceholder={true}
+            />
+          ) : (
+            <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
+              <TcgHoloCard
+                ref={tcgCardRef}
+                card={card}
+                isSealed={
+                  instance?.status === 'SEALED' || instance?.status === 'ACTIVE'
+                }
+                cardWidth={cardWidth}
+                memoryBackData={backSnapshot}
+                onFlipChange={(flipped) => {
+                  setIsBackShown(flipped);
+                  if (!flipped) setShowLiveWaxStamp(false);
+                }}
+              />
 
-          <TouchableOpacity onPress={handleSafeBack} activeOpacity={0.75} style={styles.albumLinkBtn}>
-            <Text style={[styles.albumLinkText, { color: colors.textSecondary }]}>
-              {isFromAlbum ? '← 返回卡册' : '← 返回上一页'}
+              {/* 需求 4：解封完成或翻至卡背时，左下角实时 3D 鎏金火漆印章（复刻素材库/Airbnb 图 2，点击可重盖） */}
+              {isCollected && isBackShown && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: Math.round(cardWidth * 0.065),
+                    bottom: Math.round(cardHeight * 0.055),
+                    zIndex: 25,
+                  }}
+                >
+                  <GoldWaxSeal
+                    size={Math.round(cardWidth * 0.255)}
+                    autoPlay={showLiveWaxStamp}
+                    playKey={waxStampPlayKey}
+                    interactiveRestamp={true}
+                  />
+                </View>
+              )}
+            </View>
+          )}
+
+          {isCollected && !isUnownedPreview && (
+            <TouchableOpacity
+              style={styles.flipGlassPill}
+              onPress={() => void handleToggleFlipBack()}
+              activeOpacity={0.82}
+            >
+              <Text style={styles.flipGlassText}>
+                {isBackShown ? '↻ 翻回 2.5D 立体正面' : '↻ 翻看卡背拍立得档案'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* 未拥有防剧透提示 */}
+        {isUnownedPreview ? (
+          <View style={styles.floatingCopyBlock}>
+            <Text style={styles.floatingHeadline}>这张卡片还在等你某一天拆开</Text>
+            <Text style={styles.floatingBody}>
+              它属于「{editionMeta}」，为了保留每日一抽的未知惊喜，未收藏前会保持神秘留白。
             </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      )}
+          </View>
+        ) : (
+          <>
+            {/* 无厚重白框的轻盈悬浮文案与玻璃操作按钮（对齐图 2 mymind） */}
+            <View style={styles.floatingCopyBlock}>
+              <Text style={styles.floatingMeta}>
+                {editionMeta} · 约 {card.taskDurationMinutes} 分钟
+              </Text>
+              <Text style={styles.floatingHeadline}>{card.taskTitle}</Text>
+              <Text style={styles.floatingBody}>
+                {isCollected ? `“${card.completionEcho}”` : card.roastSubtitle}
+              </Text>
 
-      {instance && (
+              {instance?.status === 'SEALED' && (
+                <View style={styles.actionStack}>
+                  <TouchableOpacity
+                    style={styles.primaryGlassBtn}
+                    onPress={() => void handleAcceptTask()}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.primaryGlassText}>接受今天这件事</Text>
+                  </TouchableOpacity>
+                  <View style={styles.secondaryPair}>
+                    <TouchableOpacity
+                      style={styles.secondaryGlassBtn}
+                      onPress={() => void handleStartUnseal()}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.secondaryGlassText}>完成一件事就很好</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.secondaryGlassBtn}
+                      onPress={() => void handleSkipTask()}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.secondaryGlassText, { opacity: 0.72 }]}>
+                        今天先跳过
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
+              {instance?.status === 'ACTIVE' && (
+                <View style={styles.actionStack}>
+                  <TouchableOpacity
+                    style={styles.primaryGlassBtn}
+                    onPress={() => void handleStartUnseal()}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.primaryGlassText}>
+                      ✦ 完成一件事就很好 · 留影启封
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.quietLink}
+                    onPress={() => void handleSkipTask()}
+                  >
+                    <Text style={styles.quietLinkText}>
+                      实在没精力？今天先零惩罚跳过
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {instance?.status === 'UNLOCKED_MEMORY' && (
+                <TouchableOpacity
+                  style={styles.primaryGlassBtn}
+                  onPress={() => setCastingVisible(true)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.primaryGlassText}>
+                    ✦ 拍立得留影或直接鎏光入册
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {instance?.status === 'SKIPPED' && (
+                <View style={styles.glassPanel}>
+                  <Text style={styles.glassPanelCopy}>
+                    这张卡已标记为「留白休息」，零扣分无压力。如果现在想试试，随时可以重新开始。
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.secondaryGlassBtn}
+                    onPress={() => void handleAcceptTask()}
+                  >
+                    <Text style={styles.secondaryGlassText}>还是想试试看</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {isCollected && instance && (
+                <View style={styles.actionStack}>
+                  <View style={styles.secondaryPair}>
+                    <TouchableOpacity
+                      style={styles.secondaryGlassBtn}
+                      onPress={() => setCastingVisible(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.secondaryGlassText}>
+                        {memoryRecord ? '重拍 / 编辑卡背' : '补拍拍立得记忆'}
+                      </Text>
+                    </TouchableOpacity>
+                    {memoryRecord && (
+                      <TouchableOpacity
+                        style={styles.secondaryGlassBtn}
+                        onPress={() => void handleDeleteMemory()}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.secondaryGlassText, { opacity: 0.72 }]}>
+                          删除记忆
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.probeGlassBtn,
+                      instance.physicalCardInterested && {
+                        backgroundColor: 'rgba(245, 196, 67, 0.20)',
+                        borderColor: 'rgba(245, 196, 67, 0.5)',
+                      },
+                    ]}
+                    onPress={() => void handleTogglePhysicalInterest()}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.probeGlassText}>
+                      {instance.physicalCardInterested
+                        ? '✓ 已记下你对这张实体全息闪卡的期待'
+                        : '想要这张卡的实体全息闪卡吗？点一下告诉我们'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {/* 半透明毛玻璃「低电量平替与安心提示」抽屉 */}
+            <View style={styles.glassTray}>
+              <TouchableOpacity
+                style={styles.trayHeader}
+                onPress={() => {
+                  MicroSound.tick();
+                  setTrayExpanded((prev) => !prev);
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.trayTitle}>低电量平替与安心提示</Text>
+                  <Text style={styles.traySub}>
+                    没精力出门或不想花钱？点开看更轻松的做法
+                  </Text>
+                </View>
+                <Text style={styles.trayChevron}>{trayExpanded ? '▴' : '▾'}</Text>
+              </TouchableOpacity>
+
+              {trayExpanded && (
+                <View style={styles.trayBody}>
+                  <View style={styles.trayRow}>
+                    <Text style={styles.trayBadge}>低电量平替</Text>
+                    <Text style={styles.trayCopy}>{card.fallbackPlan}</Text>
+                  </View>
+                  {card.safetyNotes ? (
+                    <View style={styles.trayRow}>
+                      <Text style={styles.trayBadge}>安心边界</Text>
+                      <Text style={styles.trayCopy}>· {card.safetyNotes}</Text>
+                    </View>
+                  ) : null}
+                  {card.alternatives && card.alternatives.length > 0 && (
+                    <View style={styles.trayRow}>
+                      <Text style={styles.trayBadge}>更多灵感</Text>
+                      {card.alternatives.map((alt, idx) => (
+                        <Text key={idx} style={styles.trayCopy}>
+                          · {alt}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      {castingVisible && instance && (
         <MemoryCastingStage
-          visible={castingVisible}
+          visible={true}
           card={card}
           instance={instance}
           initialText={memoryRecord?.text || ''}
           initialPhotoUri={memoryRecord?.photoUri || ''}
-          nextSerialNumber={instance.personalSerialNumber || nextSerialPreview}
+          initialLocationText={memoryRecord?.locationText || ''}
+          nextSerialNumber={nextSerialPreview}
           onClose={() => setCastingVisible(false)}
-          onComplete={handleCastingComplete}
+          onComplete={handleCompleteCasting}
         />
       )}
 
-      {instance && isCollected && (
+      {shareModalVisible && instance && isCollected && (
         <SharePosterModal
-          visible={shareModalVisible}
+          visible={true}
           card={card}
           instance={instance}
-          userNote={memoryRecord?.text || ''}
-          recordDate={recordDate}
+          memoryRecord={memoryRecord}
           onClose={() => setShareModalVisible(false)}
         />
       )}
 
-      {Platform.OS === 'web' && (
-        <style>{`
-          .polaroid-sparkle-sweep {
-            position: absolute;
-            inset: -4px;
-            pointer-events: none;
-            background: linear-gradient(135deg, rgba(253, 224, 71, 0) 0%, rgba(253, 224, 71, 0.42) 45%, rgba(124, 212, 232, 0.48) 55%, rgba(253, 224, 71, 0) 100%);
-            filter: blur(10px);
-            animation: sweepAnim 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            z-index: 50;
-            border-radius: 20px;
-          }
-          @keyframes sweepAnim {
-            0% { transform: translateY(-100%) rotate(15deg); opacity: 0; }
-            30% { opacity: 1; }
-            100% { transform: translateY(120%) rotate(15deg); opacity: 0; }
-          }
-        `}</style>
+      {Boolean(unlockedSeriesModal) && (
+        <Series3DRewardModal
+          visible={true}
+          series={unlockedSeriesModal}
+          isUnlocked={true}
+          collectedCount={unlockedSeriesModal?.cardIds.length || 6}
+          totalCount={unlockedSeriesModal?.cardIds.length || 6}
+          onClose={() => setUnlockedSeriesModal(null)}
+        />
       )}
     </View>
   );
@@ -1072,337 +827,263 @@ export default function CardDetailCosmicScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    overflow: 'hidden',
+    backgroundColor: '#121521',
   },
-  center: {
+  centerBox: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  loadingText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  topBar: {
-    paddingHorizontal: 16,
-    paddingBottom: 6,
-    zIndex: 50,
-  },
-  revealTopBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    paddingTop: 4,
-  },
-  leftNavGroup: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     gap: 12,
   },
-  closeButton: {
-    minWidth: componentSizes.minTouchTarget,
-    minHeight: componentSizes.minTouchTarget,
-    borderRadius: 22,
+  emptyText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 6,
+    zIndex: 30,
+  },
+  glassCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.24)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeText: {
-    fontSize: 18,
-    fontWeight: '700',
+  backGlyph: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '500',
+    marginTop: -2,
   },
-  brandDateGroup: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-  },
-  brandBubbleRow: {
-    flexDirection: 'row',
+  topCenter: {
+    flex: 1,
     alignItems: 'center',
-  },
-  lifePackBubble: {
     paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 14,
-    borderWidth: 1,
   },
-  lifePackText: {
+  topEyebrow: {
+    color: 'rgba(255,255,255,0.88)',
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+  },
+  topSub: {
+    color: 'rgba(255,255,255,0.72)',
     fontSize: 11.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  dateSubtitleText: {
-    fontSize: 13,
     fontWeight: '600',
-    marginTop: 5,
+    marginTop: 1,
   },
-  unlockGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 2,
-  },
-  unlockTextWrapper: {
-    flexDirection: 'column',
-    alignItems: 'flex-end',
-  },
-  unlockText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  catWithSparkles: {
-    position: 'relative',
-    padding: 2,
-  },
-  catSparkle1: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-  },
-  mobileScrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    alignItems: 'center',
-    gap: 14,
-  },
-  cosmicCardStage: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    zIndex: 35,
-  },
-  groundRingWrapper: {
-    position: 'absolute',
-    bottom: 22,
-    zIndex: 1,
-  },
-  holoCardContainer: {
-    zIndex: 10,
-    marginBottom: 4,
-  },
-  holoHintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 8,
-    zIndex: 20,
-    paddingHorizontal: 16,
-  },
-  holoHintSparkle: {
-    fontSize: 11,
-  },
-  holoHintText: {
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  cardFloatingToolbar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  floatingPillBtn: {
-    minHeight: 38,
+  glassPillSm: {
+    paddingHorizontal: 14,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 19,
+    borderColor: 'rgba(255,255,255,0.24)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  floatingPillLabel: {
+  glassPillSmText: {
+    color: '#FFFFFF',
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
-  mobileConsoleCard: {
-    width: '100%',
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 22,
+    paddingBottom: 54,
+    gap: 16,
+  },
+  desktopContent: {
     maxWidth: 480,
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: 18,
-  },
-  desktopScroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: 20,
-    paddingHorizontal: 24,
-  },
-  desktopSplitContainer: {
-    maxWidth: 1060,
     width: '100%',
     alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 36,
   },
-  desktopLeftStage: {
-    flex: 1,
+  cardStage: {
+    alignItems: 'center',
+    paddingTop: 6,
+    gap: 12,
+    zIndex: 1,
+  },
+  flipGlassPill: {
+    paddingHorizontal: 18,
+    height: 36,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.32)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  desktopRightConsole: {
-    flex: 1,
-    maxWidth: 480,
-    borderRadius: 24,
-    borderWidth: 1,
-    padding: 24,
+  flipGlassText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
-  consoleMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  floatingCopyBlock: {
     alignItems: 'center',
     gap: 8,
-    marginBottom: 10,
+    paddingHorizontal: 4,
+    position: 'relative',
+    zIndex: 10,
   },
-  consoleCode: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  consoleStatePill: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  consoleStateText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  consoleTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    marginBottom: 6,
-  },
-  consoleTaskTitle: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    lineHeight: 22,
-    marginBottom: 6,
-  },
-  consoleTaskDesc: {
-    fontSize: 13.5,
-    lineHeight: 21,
-    marginBottom: 12,
-  },
-  fallbackBox: {
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    marginBottom: 12,
-    gap: 5,
-  },
-  fallbackText: {
-    fontSize: 12.5,
-    lineHeight: 19,
+  floatingMeta: {
+    color: 'rgba(255,255,255,0.74)',
+    fontSize: 11.5,
     fontWeight: '600',
   },
-  fallbackSubText: {
-    fontSize: 12,
-    lineHeight: 18,
+  floatingHeadline: {
+    color: '#FFFFFF',
+    fontSize: 18.5,
+    fontWeight: '700',
+    lineHeight: 26,
+    textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.22)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
-  memoryPreviewCard: {
-    borderRadius: 14,
+  floatingBody: {
+    color: 'rgba(255,255,255,0.84)',
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  actionStack: {
+    width: '100%',
+    gap: 10,
+    marginTop: 4,
+  },
+  primaryGlassBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.26)',
     borderWidth: 1,
-    padding: 13,
-    marginBottom: 12,
-    gap: 6,
+    borderColor: 'rgba(255,255,255,0.44)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  memoryPreviewHeader: {
+  primaryGlassText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  secondaryPair: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  secondaryGlassBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryGlassText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  quietLink: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  quietLinkText: {
+    color: 'rgba(255,255,255,0.68)',
+    fontSize: 12,
+  },
+  glassPanel: {
+    width: '100%',
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    padding: 14,
+    gap: 10,
+  },
+  glassPanelCopy: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 12.5,
+    lineHeight: 19,
+  },
+  probeGlassBtn: {
+    minHeight: 40,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.20)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  probeGlassText: {
+    color: 'rgba(255,255,255,0.88)',
+    fontSize: 12,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  glassTray: {
+    borderRadius: 20,
+    backgroundColor: 'rgba(18, 20, 30, 0.34)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    overflow: 'hidden',
+    position: 'relative',
+    zIndex: 10,
+  },
+  trayHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
   },
-  memoryPreviewEyebrow: {
-    fontSize: 11.5,
+  trayTitle: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
     fontWeight: '700',
   },
-  memoryPreviewDate: {
+  traySub: {
+    color: 'rgba(255,255,255,0.68)',
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  trayChevron: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 15,
+    marginLeft: 12,
+  },
+  trayBody: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  trayRow: {
+    gap: 4,
+  },
+  trayBadge: {
+    color: '#FDE68A',
     fontSize: 11,
-    fontWeight: '600',
-  },
-  memoryPreviewBody: {
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  consoleQuote: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 16,
-  },
-  settlementBanner: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1.2,
-    alignItems: 'center',
-  },
-  settlementTitle: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  settlementSub: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginTop: 3,
-    textAlign: 'center',
-  },
-  stateActionStack: {
-    gap: 10,
-  },
-  primaryStateBtn: {
-    minHeight: componentSizes.buttonPrimaryHeight,
-    borderRadius: componentSizes.buttonPrimaryRadius,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-  },
-  primaryStateBtnText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-  },
-  secondaryActionRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  secondaryStateBtn: {
-    flex: 1,
-    minHeight: componentSizes.buttonSecondaryHeight,
-    borderRadius: componentSizes.buttonSecondaryRadius,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  secondaryStateBtnFull: {
-    minHeight: componentSizes.buttonSecondaryHeight,
-    borderRadius: componentSizes.buttonSecondaryRadius,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  secondaryStateBtnText: {
-    fontSize: 13,
     fontWeight: '700',
   },
-  desktopMainBtn: {
-    width: '100%',
-  },
-  albumLinkBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    minHeight: componentSizes.minTouchTarget,
-  },
-  albumLinkText: {
+  trayCopy: {
+    color: 'rgba(255,255,255,0.88)',
     fontSize: 13,
-    fontWeight: '600',
+    lineHeight: 19.5,
   },
 });

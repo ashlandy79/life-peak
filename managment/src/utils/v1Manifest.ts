@@ -33,12 +33,17 @@ export interface V1CardManifest {
   meta: {
     title: string;
     tier: string;
+    editionType?: 'daily' | 'seasonal';
+    eventCategory?: string;
+    seasonalLabel?: string;
     characterIds: string[];
     primaryCategoryId: string | null;
     tags: string[];
   };
   content: {
     taskText: string;
+    roastSubtitle?: string;
+    completionEcho?: string;
     description: string;
     estimatedMinutes: number;
     locationType: string;
@@ -131,12 +136,17 @@ export function buildV1CardManifest(card: CardDefinition): V1CardManifest {
     meta: {
       title: card.title,
       tier: card.visual?.renderConfig?.lifeSealMeta?.tier || 'common',
+      editionType: card.editionType || 'daily',
+      eventCategory: card.eventCategory,
+      seasonalLabel: card.seasonalLabel,
       characterIds: Array.isArray(card.characterIds) ? card.characterIds : [],
       primaryCategoryId: card.primaryCategoryId,
       tags: Array.isArray(card.tags) ? card.tags : [],
     },
     content: {
       taskText: card.task?.title || card.title,
+      roastSubtitle: card.task?.roastSubtitle || card.subtitle || '',
+      completionEcho: card.task?.completionEcho || card.task?.completionMessage || '',
       description: card.task?.description || card.description || '',
       estimatedMinutes: card.task?.estimatedMinutes || 15,
       locationType: card.task?.locationType || 'ANY',

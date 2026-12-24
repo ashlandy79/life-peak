@@ -1,27 +1,27 @@
 /**
- * LIFE PACK V1.0 移动端设计规范 Token（暖纸白手账 Light 默认 + 柔和炭灰墨蓝 Dark）
- * - Light（默认）：温暖、松弛、纸张触感、低饱和珍珠虹彩点缀
- * - Dark：深墨蓝/炭灰基底（禁止纯黑大面积霓虹），暖米白文字、柔和珍珠虹彩
+ * LIFE PACK V2.1 欧美极简画廊风设计 Token（Apple-grade Warm Gallery White + Calm Charcoal）
+ * - Light（默认）：温润美术馆白 (#F6F4F0) + 极简纯白浮面 + 1px 细线边界 + 高对比墨黑字
+ * - Dark：沉静哑光炭灰 (#0E1015) + 深石板浮面 (#161922) + 温润米白字，零刺眼霓虹
  */
 
 export interface ThemeColors {
-  // 核心规范 Token (V1.0 §3.2)
-  bg: string;               // 主背景 (Light #F6F3EC / Dark #121622)
-  surface: string;          // 卡片表面 (Light #FFFDF9 / Dark #1A202F)
-  surfaceElevated: string;  // 高层级浮面 (Light #FFFFFF / Dark #232A3C)
-  textPrimary: string;      // 主文字 (Light #1F1B18 / Dark #F2EFE9)
-  textSecondary: string;    // 次文字 (Light #6F665D / Dark #98A2B8)
-  brand: string;            // 品牌主色 (Light #1F1B18 / Dark #2A3248)
-  gold: string;             // 温暖琥珀/香槟金
-  accent: string;           // 柔和珍珠主强调色
-  success: string;          // 低饱和薄荷/灰绿
-  warning: string;          // 柔和琥珀提示色
-  holoPink: string;         // 低饱和珍珠粉
-  holoBlue: string;         // 低饱和珍珠青
-  holoPurple: string;       // 低饱和珍珠紫
-  border: string;           // 细线边界
+  bg: string;
+  surface: string;
+  surfaceElevated: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  brand: string;
+  gold: string;
+  accent: string;
+  success: string;
+  warning: string;
+  holoPink: string;
+  holoBlue: string;
+  holoPurple: string;
+  border: string;
 
-  // 兼容语义别名（保障既有组件平滑兼容）
+  // 兼容语义别名
   surfaceSecondary: string;
   paper: string;
   paperDark: string;
@@ -52,79 +52,79 @@ export interface ThemeConfig {
 }
 
 export const dayColors: ThemeColors = {
-  bg: '#F6F3EC',
-  surface: '#FFFDF9',
+  bg: '#F6F4F0',
+  surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
-  textPrimary: '#1F1B18',
-  textSecondary: '#6F665D',
-  brand: '#1F1B18',
-  gold: '#B4843E',
-  accent: '#5C8EA6',
-  success: '#5B9A7D',
-  warning: '#C98A3A',
-  holoPink: '#C98FB4',
-  holoBlue: '#5C9BB5',
-  holoPurple: '#8678B8',
-  border: 'rgba(31, 27, 24, 0.10)',
+  textPrimary: '#18181B',
+  textSecondary: '#63605B',
+  textMuted: '#979189',
+  brand: '#18181B',
+  gold: '#B38544',
+  accent: '#4F7EA0',
+  success: '#4B8B6F',
+  warning: '#C17D38',
+  holoPink: '#B887A6',
+  holoBlue: '#6495B4',
+  holoPurple: '#7E74AA',
+  border: 'rgba(24, 24, 27, 0.085)',
 
-  // 兼容别名
-  surfaceSecondary: '#EFEAE0',
-  paper: '#F6F3EC',
-  paperDark: '#E9E2D5',
-  paperWarm: '#FFFDF9',
-  ink: '#1F1B18',
-  inkLight: '#3D352E',
-  inkMuted: '#6F665D',
-  mutedText: '#6F665D',
-  subtleText: '#9A8F84',
-  moss: '#1F1B18',
-  mossDark: '#14110F',
-  mossLight: '#ECE6DA',
-  bronze: '#B4843E',
-  bronzeLight: '#F7EFE0',
-  surfaceOpaque: 'rgba(255, 253, 249, 0.96)',
-  surfaceTranslucent: 'rgba(255, 253, 249, 0.86)',
-  doodle: '#1F1B18',
-  accentGreen: '#5B9A7D',
-  holoAccent: '#5C9BB5',
+  surfaceSecondary: '#EFECE6',
+  paper: '#F6F4F0',
+  paperDark: '#E8E4DC',
+  paperWarm: '#FFFFFF',
+  ink: '#18181B',
+  inkLight: '#3F3D3A',
+  inkMuted: '#63605B',
+  mutedText: '#63605B',
+  subtleText: '#979189',
+  moss: '#18181B',
+  mossDark: '#09090B',
+  mossLight: '#ECE8E0',
+  bronze: '#B38544',
+  bronzeLight: '#F7EFE2',
+  surfaceOpaque: 'rgba(255, 255, 255, 0.92)',
+  surfaceTranslucent: 'rgba(255, 255, 255, 0.78)',
+  doodle: '#18181B',
+  accentGreen: '#4B8B6F',
+  holoAccent: '#6495B4',
 };
 
 export const nightColors: ThemeColors = {
-  bg: '#121622',
-  surface: '#1A202F',
-  surfaceElevated: '#232A3C',
-  textPrimary: '#F2EFE9',
-  textSecondary: '#98A2B8',
-  brand: '#27314A',
-  gold: '#D4B475',
-  accent: '#7EC4D9',
-  success: '#6BA98E',
-  warning: '#D4A159',
-  holoPink: '#D8A2C9',
-  holoBlue: '#7EC4D9',
-  holoPurple: '#AE9EDE',
-  border: 'rgba(242, 239, 233, 0.11)',
+  bg: '#0E1015',
+  surface: '#161922',
+  surfaceElevated: '#1E222E',
+  textPrimary: '#F4F2EC',
+  textSecondary: '#98A0B0',
+  textMuted: '#676F80',
+  brand: '#F4F2EC',
+  gold: '#D2B172',
+  accent: '#7EB4D4',
+  success: '#63A586',
+  warning: '#D29B56',
+  holoPink: '#CCA0BE',
+  holoBlue: '#7EB4D4',
+  holoPurple: '#A49BD4',
+  border: 'rgba(244, 242, 236, 0.10)',
 
-  // 兼容别名
-  surfaceSecondary: '#202738',
-  paper: '#121622',
-  paperDark: '#0E121C',
-  paperWarm: '#1A202F',
-  ink: '#F2EFE9',
-  inkLight: '#D9D5CE',
-  inkMuted: '#98A2B8',
-  mutedText: '#98A2B8',
-  subtleText: '#6C758B',
-  moss: '#7EC4D9',
-  mossDark: '#1A202F',
-  mossLight: '#252E42',
-  bronze: '#D4B475',
-  bronzeLight: '#28241C',
-  surfaceOpaque: 'rgba(26, 32, 47, 0.95)',
-  surfaceTranslucent: 'rgba(26, 32, 47, 0.84)',
-  doodle: '#F2EFE9',
-  accentGreen: '#6BA98E',
-  holoAccent: '#7EC4D9',
+  surfaceSecondary: '#1B1F2A',
+  paper: '#0E1015',
+  paperDark: '#090B0F',
+  paperWarm: '#161922',
+  ink: '#F4F2EC',
+  inkLight: '#D8D5CE',
+  inkMuted: '#98A0B0',
+  mutedText: '#98A0B0',
+  subtleText: '#676F80',
+  moss: '#7EB4D4',
+  mossDark: '#161922',
+  mossLight: '#222736',
+  bronze: '#D2B172',
+  bronzeLight: '#252119',
+  surfaceOpaque: 'rgba(22, 25, 34, 0.90)',
+  surfaceTranslucent: 'rgba(22, 25, 34, 0.76)',
+  doodle: '#F4F2EC',
+  accentGreen: '#63A586',
+  holoAccent: '#7EB4D4',
 };
 
 export const dayTheme: ThemeConfig = {
@@ -143,7 +143,6 @@ export const nightTheme: ThemeConfig = {
   statusBarStyle: 'light',
 };
 
-// 兼容导出（默认指向 V1.0 Light 暖纸白主题）
 export const lightTheme = dayColors;
 export const darkTheme = nightColors;
 export const colors = dayColors;

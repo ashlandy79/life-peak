@@ -172,7 +172,7 @@ export const FluidNoticeHost: React.FC = () => {
     <View
       style={[
         styles.overlayRoot,
-        { top: Math.max(insets.top, 12) + 10 },
+        { top: Math.max(insets.top, 12) + 56 },
       ]}
       pointerEvents="box-none"
     >

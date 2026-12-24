@@ -21,7 +21,7 @@ export async function hasUnreadPlayerLetter(): Promise<boolean> {
     const readVersion = await AsyncStorage.getItem(LETTER_READ_VERSION_KEY);
     return readVersion !== PLAYER_LETTER.version;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -93,17 +93,19 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
     }
   };
 
-  const modalBg = isDark ? '#0D1322' : '#FCF8EE';
-  const paperBg = isDark ? 'rgba(255, 255, 255, 0.05)' : '#FFFFFF';
-
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: modalBg, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.headerRow}>
             <View>
-              <Text style={[styles.tagText, { color: colors.gold }]}>
-                💌 {PLAYER_LETTER.dateText}
+              <Text style={[styles.tagText, { color: colors.textMuted }]}>
+                {PLAYER_LETTER.dateText}
               </Text>
               <Text style={[styles.title, { color: colors.textPrimary }]}>
                 {PLAYER_LETTER.title}
@@ -112,6 +114,7 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
             <TouchableOpacity
               style={[styles.closeBtn, { borderColor: colors.border }]}
               onPress={onClose}
+              activeOpacity={0.75}
             >
               <Text style={[styles.closeText, { color: colors.textPrimary }]}>✕</Text>
             </TouchableOpacity>
@@ -122,30 +125,40 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
               {PLAYER_LETTER.greeting}
             </Text>
 
-            {/* Changelog */}
-            <View style={[styles.sectionBox, { backgroundColor: paperBg, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: isDark ? colors.holoBlue : colors.brand }]}>
-                ✦ 本期更新日志
+            <View
+              style={[
+                styles.sectionBox,
+                { backgroundColor: colors.bg, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                V2.1 理念说明
               </Text>
               {PLAYER_LETTER.changelog.map((item, idx) => (
                 <View key={idx} style={styles.bulletRow}>
-                  <Text style={[styles.bulletIndex, { color: colors.gold }]}>0{idx + 1}.</Text>
-                  <Text style={[styles.bulletText, { color: colors.textPrimary }]}>{item}</Text>
+                  <Text style={[styles.bulletIndex, { color: colors.gold }]}>
+                    0{idx + 1}
+                  </Text>
+                  <Text style={[styles.bulletText, { color: colors.textSecondary }]}>
+                    {item}
+                  </Text>
                 </View>
               ))}
             </View>
 
-            {/* IP Notes */}
             <Text style={[styles.subHeading, { color: colors.textPrimary }]}>
-              🐾 4 位 IP 主演后台碎碎念
+              来自四位角色的小纸条
             </Text>
             {PLAYER_LETTER.ipNotes.map((note) => (
               <View
                 key={note.ipId}
-                style={[styles.ipCard, { backgroundColor: paperBg, borderColor: colors.border }]}
+                style={[
+                  styles.ipCard,
+                  { backgroundColor: colors.bg, borderColor: colors.border },
+                ]}
               >
-                <Text style={[styles.ipName, { color: colors.gold }]}>
-                  {note.emoji} {note.name}
+                <Text style={[styles.ipName, { color: colors.textPrimary }]}>
+                  {note.name}
                 </Text>
                 <Text style={[styles.ipQuote, { color: colors.textSecondary }]}>
                   {note.quote}
@@ -153,19 +166,18 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
               </View>
             ))}
 
-            <Text style={[styles.signOff, { color: colors.textSecondary }]}>
+            <Text style={[styles.signOff, { color: colors.textMuted }]}>
               {PLAYER_LETTER.signOff}
             </Text>
           </ScrollView>
 
-          {/* Private domain actions */}
           <View style={styles.socialRow}>
             <TouchableOpacity
               style={[
                 styles.socialBtn,
                 {
-                  backgroundColor: isDark ? 'rgba(244, 63, 94, 0.16)' : '#FFF1F2',
-                  borderColor: 'rgba(244, 63, 94, 0.45)',
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.bg,
+                  borderColor: colors.border,
                 },
               ]}
               onPress={() =>
@@ -173,10 +185,10 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
               }
               activeOpacity={0.8}
             >
-              <Text style={[styles.socialBtnTitle, { color: isDark ? '#FDA4AF' : '#BE123C' }]}>
+              <Text style={[styles.socialBtnTitle, { color: colors.textPrimary }]}>
                 {copiedKey === 'xhs'
-                  ? '✓ 已复制小红书号'
-                  : `📕 复制小红书号：${PLAYER_LETTER.socialAccounts.xiaohongshuId}`}
+                  ? '已复制小红书号'
+                  : `小红书：${PLAYER_LETTER.socialAccounts.xiaohongshuId}`}
               </Text>
             </TouchableOpacity>
 
@@ -184,8 +196,8 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
               style={[
                 styles.socialBtn,
                 {
-                  backgroundColor: isDark ? 'rgba(56, 189, 248, 0.16)' : '#F0F9FF',
-                  borderColor: 'rgba(56, 189, 248, 0.45)',
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.bg,
+                  borderColor: colors.border,
                 },
               ]}
               onPress={() =>
@@ -193,11 +205,10 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
                   ? handleOpenBili()
                   : handleCopy('bili', PLAYER_LETTER.socialAccounts.bilibiliUrl)
               }
-              onLongPress={handleOpenBili}
               activeOpacity={0.8}
             >
-              <Text style={[styles.socialBtnTitle, { color: isDark ? '#7DD3FC' : '#0369A1' }]}>
-                {copiedKey === 'bili' ? '✓ 已复制 B站主页（再点跳转）' : '📺 复制 / 前往 B站主页'}
+              <Text style={[styles.socialBtnTitle, { color: colors.textPrimary }]}>
+                {copiedKey === 'bili' ? '已复制 B站主页（再点跳转）' : 'B站官方主页'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -210,33 +221,33 @@ export const LetterToPlayersModal: React.FC<LetterToPlayersModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 8, 16, 0.8)',
+    backgroundColor: 'rgba(10, 12, 18, 0.56)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
   },
   card: {
     width: '100%',
     maxWidth: 420,
-    maxHeight: '85%',
+    maxHeight: '84%',
     borderRadius: 24,
-    borderWidth: 1.2,
-    padding: 18,
+    borderWidth: 1,
+    padding: 20,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   tagText: {
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontWeight: '600',
+    letterSpacing: 0.5,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '900',
+    fontSize: 19,
+    fontWeight: '800',
     marginTop: 2,
   },
   closeBtn: {
@@ -248,82 +259,83 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   closeText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
   },
   scrollBody: {
-    maxHeight: 430,
+    maxHeight: 420,
   },
   greeting: {
-    fontSize: 13,
-    lineHeight: 20,
-    marginBottom: 12,
+    fontSize: 13.5,
+    lineHeight: 21,
+    marginBottom: 14,
   },
   sectionBox: {
     borderRadius: 16,
     borderWidth: 1,
-    padding: 12,
-    marginBottom: 14,
+    padding: 14,
+    marginBottom: 16,
+    gap: 8,
   },
   sectionTitle: {
     fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 8,
+    fontWeight: '700',
   },
   bulletRow: {
     flexDirection: 'row',
-    gap: 6,
-    marginBottom: 7,
+    gap: 8,
   },
   bulletIndex: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginTop: 2,
   },
   bulletText: {
     flex: 1,
     fontSize: 12.5,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   subHeading: {
-    fontSize: 13.5,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
     marginBottom: 8,
   },
   ipCard: {
     borderRadius: 14,
     borderWidth: 1,
-    padding: 10,
+    padding: 12,
     marginBottom: 8,
+    gap: 4,
   },
   ipName: {
-    fontSize: 12,
-    fontWeight: '800',
-    marginBottom: 3,
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   ipQuote: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 18.5,
   },
   signOff: {
     fontSize: 12,
-    fontStyle: 'italic',
     textAlign: 'right',
-    marginTop: 8,
-    marginBottom: 10,
+    marginTop: 10,
+    marginBottom: 8,
   },
   socialRow: {
+    flexDirection: 'row',
     gap: 8,
-    marginTop: 10,
+    marginTop: 12,
   },
   socialBtn: {
-    borderRadius: 14,
+    flex: 1,
+    borderRadius: 12,
     borderWidth: 1,
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     alignItems: 'center',
   },
   socialBtnTitle: {
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
 });

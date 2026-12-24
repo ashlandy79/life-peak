@@ -3,7 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Platform,
   useWindowDimensions as useRNWindowDimensions,
 } from 'react-native';
@@ -12,7 +12,6 @@ import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
   withTiming,
   Easing,
 } from 'react-native-reanimated';
@@ -22,7 +21,6 @@ import { BadgeService } from '../services/BadgeService';
 import { DockCoordinationService } from '../services/DockCoordinationService';
 import { ElasticIndicator, type IndicatorLayoutRect } from './motion/ElasticIndicator';
 import { MicroSound } from '../services/MicroSoundService';
-import { componentSizes } from '../theme/tokens';
 
 interface TabItem {
   key: string;
@@ -31,9 +29,9 @@ interface TabItem {
 }
 
 export const TABS: TabItem[] = [
-  { key: 'home', label: '首页', route: '/' },
-  { key: 'tasks', label: '任务', route: '/tasks' },
-  { key: 'album', label: '卡册', route: '/album' },
+  { key: 'home', label: '今日', route: '/' },
+  { key: 'album', label: '护照', route: '/album' },
+  { key: 'camera', label: '拍照', route: '/camera' },
   { key: 'profile', label: '我的', route: '/profile' },
 ];
 
@@ -47,7 +45,6 @@ const DOCK_EASE = Easing.bezier(0.32, 0.88, 0.28, 1);
 const DockTabItem: React.FC<{
   tab: TabItem;
   isActive: boolean;
-  isDark: boolean;
   hasBadge: boolean;
   activeColor: string;
   inactiveColor: string;
@@ -66,24 +63,15 @@ const DockTabItem: React.FC<{
   onLayout,
   renderIcon,
 }) => {
-  const scale = useSharedValue(1);
-
-  const animWrap = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
   return (
-    <Animated.View onLayout={onLayout} style={[styles.tabFlex, animWrap]}>
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPressIn={() => {
-          scale.value = withTiming(0.94, { duration: 85 });
-        }}
-        onPressOut={() => {
-          scale.value = withSpring(1, { damping: 15, stiffness: 260 });
-        }}
+    <View onLayout={onLayout} style={styles.tabFlex}>
+      <Pressable
         onPress={onPress}
-        style={styles.tabTouch}
+        style={({ pressed }) => [
+          styles.tabTouch,
+          Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+          pressed && { opacity: 0.72, transform: [{ scale: 0.96 }] },
+        ]}
         accessibilityRole="tab"
         accessibilityState={{ selected: isActive }}
         accessibilityLabel={tab.label}
@@ -91,9 +79,7 @@ const DockTabItem: React.FC<{
         <View style={styles.iconHolder}>
           {renderIcon(tab.key, isActive)}
           {hasBadge && (
-            <View style={[styles.albumBadge, { borderColor: badgeBorderColor }]}>
-              <Text style={styles.albumBadgeText}>1</Text>
-            </View>
+            <View style={[styles.albumBadge, { borderColor: badgeBorderColor }]} />
           )}
         </View>
 
@@ -109,15 +95,15 @@ const DockTabItem: React.FC<{
         >
           {tab.label}
         </Text>
-      </TouchableOpacity>
-    </Animated.View>
+      </Pressable>
+    </View>
   );
 };
 
 /**
- * LIFE PACK V1.0 四 Tab 悬浮底栏（首页 / 任务 / 卡册 / 我的）：
- * - 严格遵守 >= 44pt 触控热区、清晰纸张边界与低饱和选中反馈
- * - 当不压暗面板（ScrimlessSheet）升起时平滑向下退让
+ * LIFE PACK V2.1 极简对称三 Tab 悬浮毛玻璃胶囊底栏（今日 / 卡册 / 我的）：
+ * - 对称留白设计，移除右侧圆形按钮与多余功能入口
+ * - 与 ScrimlessSheet 联动：面板升起时底栏平滑下沉退让
  */
 export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   currentTab,
@@ -150,11 +136,11 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 
   useEffect(() => {
     dockTranslateY.value = withTiming(dockHidden ? 115 : 0, {
-      duration: dockHidden ? 360 : 460,
+      duration: dockHidden ? 320 : 420,
       easing: DOCK_EASE,
     });
     dockOpacity.value = withTiming(dockHidden ? 0 : 1, {
-      duration: dockHidden ? 220 : 360,
+      duration: dockHidden ? 200 : 320,
     });
   }, [dockHidden]);
 
@@ -180,60 +166,70 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 
   const renderIcon = (key: string, active: boolean) => {
     const iconColor = active ? colors.textPrimary : colors.textSecondary;
-    const strokeWidth = active ? '2.1' : '1.7';
+    const strokeWidth = active ? '2.0' : '1.6';
 
     switch (key) {
       case 'home':
         return (
           <Svg width={19} height={19} viewBox="0 0 24 24">
-            <Path
-              d="M12 3.2 L3 11.2 H6 V20 C6 20.6 6.4 21 7 21 H10.4 V15.4 H13.6 V21 H17 C17.6 21 18 20.6 18 20 V11.2 H21 Z"
-              fill={active ? (isDark ? 'rgba(242,239,233,0.14)' : 'rgba(31,27,24,0.09)') : 'none'}
-              stroke={iconColor}
-              strokeWidth={strokeWidth}
-              strokeLinejoin="round"
-            />
-          </Svg>
-        );
-      case 'tasks':
-        return (
-          <Svg width={19} height={19} viewBox="0 0 24 24">
             <Rect
-              x="4.5"
-              y="4"
-              width="15"
-              height="16.5"
-              rx="3"
-              fill={active ? (isDark ? 'rgba(242,239,233,0.12)' : 'rgba(31,27,24,0.07)') : 'none'}
+              x="5"
+              y="3.5"
+              width="14"
+              height="17"
+              rx="2.6"
+              fill={active ? (isDark ? 'rgba(244,242,236,0.14)' : 'rgba(24,24,27,0.08)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
             />
             <Path
-              d="M8.5 10.2 L10.6 12.3 L15.5 7.8 M8.5 16 H14.5"
-              fill="none"
+              d="M5 8.5 H19"
               stroke={iconColor}
               strokeWidth={strokeWidth}
               strokeLinecap="round"
-              strokeLinejoin="round"
             />
           </Svg>
         );
       case 'album':
         return (
           <Svg width={19} height={19} viewBox="0 0 24 24">
-            <Path
-              d="M6.5 3 H19.5 V21 H6.5 C5.1 21 4 19.9 4 18.5 V5.5 C4 4.1 5.1 3 6.5 3 Z"
+            <Rect
+              x="5"
+              y="3.2"
+              width="14"
+              height="17.6"
+              rx="2.6"
+              fill={active ? (isDark ? 'rgba(244,242,236,0.14)' : 'rgba(24,24,27,0.08)') : 'none'}
+              stroke={iconColor}
+              strokeWidth={strokeWidth}
+            />
+            <Circle
+              cx="12"
+              cy="12"
+              r="3.2"
               fill="none"
+              stroke={iconColor}
+              strokeWidth={strokeWidth}
+            />
+          </Svg>
+        );
+      case 'camera':
+        return (
+          <Svg width={19} height={19} viewBox="0 0 24 24">
+            <Path
+              d="M4.2 8.8 C4.2 7.6 5.1 6.8 6.2 6.8 H8.2 L9.5 4.8 H14.5 L15.8 6.8 H17.8 C18.9 6.8 19.8 7.6 19.8 8.8 V17.4 C19.8 18.5 18.9 19.4 17.8 19.4 H6.2 C5.1 19.4 4.2 18.5 4.2 17.4 Z"
+              fill={active ? (isDark ? 'rgba(244,242,236,0.14)' : 'rgba(24,24,27,0.08)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
               strokeLinejoin="round"
             />
-            <Path
-              d="M11 6 V11 L13.2 9.4 L15.4 11 V6"
-              fill={active ? iconColor : 'none'}
+            <Circle
+              cx="12"
+              cy="13"
+              r="3.1"
+              fill="none"
               stroke={iconColor}
-              strokeWidth="1.6"
-              strokeLinejoin="round"
+              strokeWidth={strokeWidth}
             />
           </Svg>
         );
@@ -243,13 +239,13 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
             <Circle
               cx="12"
               cy="8.2"
-              r="3.8"
-              fill="none"
+              r="3.6"
+              fill={active ? (isDark ? 'rgba(244,242,236,0.14)' : 'rgba(24,24,27,0.08)') : 'none'}
               stroke={iconColor}
               strokeWidth={strokeWidth}
             />
             <Path
-              d="M5 19.8 C5 16.2 8.1 14 12 14 C15.9 14 19 16.2 19 19.8"
+              d="M5.2 19.6 C5.2 16.2 8.2 14.2 12 14.2 C15.8 14.2 18.8 16.2 18.8 19.6"
               fill="none"
               stroke={iconColor}
               strokeWidth={strokeWidth}
@@ -266,21 +262,24 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
     <Animated.View
       style={[
         styles.floatingOuter,
-        { bottom: Math.max(insets.bottom, 10) + 4 },
+        { bottom: Math.max(insets.bottom, 12) + 4 },
         dockAnimStyle,
+        Platform.OS === 'web' ? ({ pointerEvents: 'none' } as any) : null,
       ]}
       pointerEvents={dockHidden ? 'none' : 'box-none'}
     >
       <View
+        pointerEvents={dockHidden ? 'none' : 'auto'}
         style={[
           styles.dockCapsule,
-          isDesktop && { maxWidth: 460 },
+          isDesktop && { maxWidth: 340 },
           {
             backgroundColor: colors.surfaceOpaque,
             borderColor: colors.border,
           },
           Platform.OS === 'web'
             ? ({
+                pointerEvents: dockHidden ? 'none' : 'auto',
                 className: isDark
                   ? 'floating-dock-glass-dark'
                   : 'floating-dock-glass-light',
@@ -291,13 +290,14 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
         <ElasticIndicator
           layout={tabLayouts[currentTab] || null}
           backgroundColor={
-            isDark ? 'rgba(242, 239, 233, 0.11)' : 'rgba(31, 27, 24, 0.07)'
+            isDark ? 'rgba(244, 242, 236, 0.11)' : 'rgba(24, 24, 27, 0.065)'
           }
           borderColor={
-            isDark ? 'rgba(242, 239, 233, 0.12)' : 'rgba(31, 27, 24, 0.08)'
+            isDark ? 'rgba(244, 242, 236, 0.10)' : 'rgba(24, 24, 27, 0.05)'
           }
-          borderRadius={22}
+          borderRadius={24}
           iridescent={false}
+          style={{ zIndex: 1 }}
         />
 
         {TABS.map((tab) => (
@@ -305,7 +305,6 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
             key={tab.key}
             tab={tab}
             isActive={currentTab === tab.key}
-            isDark={isDark}
             hasBadge={tab.key === 'album' && hasAlbumBadge}
             activeColor={colors.textPrimary}
             inactiveColor={colors.textSecondary}
@@ -334,14 +333,14 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
       {Platform.OS === 'web' && (
         <style>{`
           .floating-dock-glass-dark {
-            backdrop-filter: blur(20px) saturate(140%);
-            -webkit-backdrop-filter: blur(20px) saturate(140%);
-            box-shadow: 0 10px 28px rgba(8, 10, 18, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+            backdrop-filter: blur(24px) saturate(140%);
+            -webkit-backdrop-filter: blur(24px) saturate(140%);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
           }
           .floating-dock-glass-light {
-            backdrop-filter: blur(20px) saturate(130%);
-            -webkit-backdrop-filter: blur(20px) saturate(130%);
-            box-shadow: 0 10px 26px rgba(31, 27, 24, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+            backdrop-filter: blur(24px) saturate(135%);
+            -webkit-backdrop-filter: blur(24px) saturate(135%);
+            box-shadow: 0 10px 28px rgba(24, 24, 27, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
           }
         `}</style>
       )}
@@ -358,27 +357,28 @@ const styles = StyleSheet.create({
     zIndex: 60,
   },
   dockCapsule: {
-    width: '92%',
-    maxWidth: 404,
-    height: componentSizes.tabBarHeight,
-    borderRadius: 31,
+    width: '86%',
+    maxWidth: 356,
+    height: 60,
+    borderRadius: 30,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
     gap: 2,
-    shadowColor: '#1F1B18',
+    shadowColor: '#18181B',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
     elevation: 10,
   },
   tabFlex: {
     flex: 1,
+    zIndex: 4,
   },
   tabTouch: {
     minHeight: 48,
-    borderRadius: 22,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
@@ -390,25 +390,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     letterSpacing: 0.2,
   },
   albumBadge: {
     position: 'absolute',
-    top: -4,
-    right: -7,
-    backgroundColor: '#5C9BB5',
-    minWidth: 15,
-    height: 15,
-    borderRadius: 7.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
+    top: -2,
+    right: -4,
+    backgroundColor: '#C17D38',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     borderWidth: 1.5,
-  },
-  albumBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 8.5,
-    fontWeight: '800',
   },
 });

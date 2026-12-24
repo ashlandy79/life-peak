@@ -1,7 +1,6 @@
 export interface IpBehindTheScenesNote {
-  ipId: 'sprout' | 'moko' | 'foxton' | 'molo';
+  ipId: 'lanmei' | 'yunmeng' | 'molo' | 'shuidi';
   name: string;
-  emoji: string;
   quote: string;
 }
 
@@ -22,47 +21,43 @@ export interface PlayerLetterConfig {
 }
 
 export const PLAYER_LETTER: PlayerLetterConfig = {
-  version: 'v1.2.0',
-  title: '致城市奇遇探险家的一封信',
-  dateText: '2026.12 · v1.2 更新手记',
+  version: 'V2.1',
+  title: '致认真生活的你',
+  dateText: '2026.12 · LIFE PACK',
   greeting:
-    '谢天谢地你点开了这只小猫（而不是再拖延 5 分钟才出门）。这版我们忍住没写 5000 字背景故事，只把最能让生活多点盼头的小改动塞了进来：',
+    '我们不想再做一个催你自律、算你连续签到的效率工具。LIFE PACK 只想在你无聊或有点疲惫的时候，递上一包未知的小卡片——做好今天这一件小事就好。',
   changelog: [
-    '把纯文本分享口令塞进了下水道：现在解封后直接导出「微信带二维码版」或「小红书防限流无码版」记忆海报，好友扫码就能偷窥你的奇遇手账并白嫖一包。',
-    '卡册上线「趣味维度排行榜」：谁最荒谬、谁最治愈、谁 5 分钟就能速通、谁最社死，支持按 4 位 IP 主演一键盘点精神状态。',
-    '上线「奇遇成就系统 & 系列集齐奖励」：纯拆包一分经验都不给，长按卡面左下角扇形封印解封才算数，集齐系列还能解锁专属流光框与限定盲盒。',
-    '新增「命运 3 选 1」主题盲盒：拆出 3 张只留 1 张最想做的，另外 2 张原地化作星尘，绝不给你制造“打卡欠债”的班味焦虑。',
+    '彻底移除了等级阶梯与经验值：每一天抽到的卡片没有高低贵贱，只有不同事件类型的实体材质卡面，以及随自然时节出现的「时节限定卡」。',
+    '严守「每日一抽」节奏：不卖抽卡次数、不设连抽刷新，如果今天没精力，直接用卡内低电量平替或无惩罚跳过，明天再开启新的未知。',
+    '所有卡片统一享受 2.5D 分层视差，集齐任意 6 张主题系列即可解锁专属 3D 潮玩手办展台。',
+    '所有记忆文字与照片默认严格私密，不记录也可以完整收藏；随时可编辑、删除或一键导出。',
   ],
   ipNotes: [
     {
-      ipId: 'foxton',
-      name: '狐不服',
-      emoji: '🎀',
-      quote: '“他们总算把我歪掉的红领结修好了，顺便新增了专属流金边框，自己解封去拿，不谢。”',
+      ipId: 'lanmei',
+      name: '蓝莓',
+      quote: '“不必每天都很优秀。挑一件顺眼的小事认真做完，就已经赢过大多数纠结了。”',
     },
     {
-      ipId: 'sprout',
-      name: '芽芽',
-      emoji: '🌱',
-      quote: '“头顶小嫩芽已经准备好了，今天哪怕只下楼多看 3 分钟树叶也算超额完成哦！”',
-    },
-    {
-      ipId: 'moko',
-      name: '墨卷',
-      emoji: '🎧',
-      quote: '“……晚上十点后偷偷吃夜宵的时候记得打开「深夜暖光」卡背内衬，比较有仪式感。”',
+      ipId: 'yunmeng',
+      name: '云梦',
+      quote: '“没说出口的小情绪，先寄给今晚的月亮和卡片背面吧。”',
     },
     {
       ipId: 'molo',
       name: '蘑乐',
-      emoji: '🍄',
-      quote: '“戴着大蘑菇帽抢镜成功！3 选 1 抽到我的时候请务必把我留下来，另外两张变成星星我也没意见！”',
+      quote: '“去吃一口热乎的、尝一瓶奇怪的饮料，普通日子也能变成小节日！”',
+    },
+    {
+      ipId: 'shuidi',
+      name: '水滴',
+      quote: '“雨停了再出发也没关系，空白的日子同样值得被温柔对待。”',
     },
   ],
-  signOff: '—— 一边修 Bug 一边给你画大饼的 LIFE PACK 主理人 ✧',
+  signOff: '—— LIFE PACK 团队 · 做好一件事就好',
   socialAccounts: {
-    xiaohongshuName: 'LIFE PACK 奇遇实验室',
-    xiaohongshuId: 'LIFEPACK_LAB',
+    xiaohongshuName: 'LIFE PACK 生活卡包',
+    xiaohongshuId: 'LIFEPACK_STUDIO',
     bilibiliName: 'LIFE PACK 官方号',
     bilibiliUrl: 'https://space.bilibili.com/lifepack_official',
   },

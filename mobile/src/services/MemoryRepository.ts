@@ -3,7 +3,7 @@ import { MemoryRecord, UpsertMemoryInput } from '../types/memory';
 import type { UserCardInstance } from '../types/card';
 import type { IMemoryRepository } from './contracts';
 
-const MEMORY_RECORDS_STORAGE_KEY = 'lifepack_memory_records_v1';
+const MEMORY_RECORDS_STORAGE_KEY = 'lifepack_memory_records_v2';
 
 class MemoryRepositoryImpl implements IMemoryRepository {
   private records: MemoryRecord[] = [];
@@ -12,7 +12,9 @@ class MemoryRepositoryImpl implements IMemoryRepository {
   private async init(): Promise<void> {
     if (this.initialized) return;
     try {
-      const raw = await AsyncStorage.getItem(MEMORY_RECORDS_STORAGE_KEY);
+      const raw =
+        (await AsyncStorage.getItem(MEMORY_RECORDS_STORAGE_KEY)) ||
+        (await AsyncStorage.getItem('lifepack_memory_records_v1'));
       if (raw) {
         const parsed = JSON.parse(raw);
         this.records = Array.isArray(parsed)
@@ -34,13 +36,10 @@ class MemoryRepositoryImpl implements IMemoryRepository {
         JSON.stringify(this.records)
       );
     } catch {
-      // ignore storage failure gracefully
+      // ignore storage failure gracefully (e.g., quota exceeded)
     }
   }
 
-  /**
-   * 一次性幂等迁移：将历史平铺在 UserCardInstance 上的 memoryText/memoryPhotoUri 迁入独立仓储
-   */
   async migrateFromLegacyInstances(instances: UserCardInstance[]): Promise<void> {
     await this.init();
     let changed = false;
@@ -54,7 +53,8 @@ class MemoryRepositoryImpl implements IMemoryRepository {
 
       const exists = this.records.some((r) => r.instanceId === inst.instanceId);
       if (!exists) {
-        const ts = inst.completedAt || inst.collectedAt || inst.obtainedAt || new Date().toISOString();
+        const ts =
+          inst.completedAt || inst.collectedAt || inst.obtainedAt || new Date().toISOString();
         this.records.push({
           id: `mem-${inst.instanceId}`,
           instanceId: inst.instanceId,
@@ -85,10 +85,6 @@ class MemoryRepositoryImpl implements IMemoryRepository {
     return found ? { ...found } : undefined;
   }
 
-  /**
-   * 幂等写入/更新：每个 instanceId 始终保持唯一一条记录；
-   * 若 text 与 photo 均被清空，则删除记录并返回 null（不保留空壳记录）。
-   */
   async upsertMemory(
     instanceId: string,
     input: UpsertMemoryInput
@@ -98,6 +94,8 @@ class MemoryRepositoryImpl implements IMemoryRepository {
       typeof input.text === 'string' ? input.text.trim() : undefined;
     const cleanedPhoto =
       typeof input.photoUri === 'string' ? input.photoUri.trim() : undefined;
+    const cleanedLocation =
+      typeof input.locationText === 'string' ? input.locationText.trim() : undefined;
     const cleanedAssetIds =
       Array.isArray(input.photoAssetIds) && input.photoAssetIds.length > 0
         ? input.photoAssetIds.filter(Boolean)
@@ -114,12 +112,21 @@ class MemoryRepositoryImpl implements IMemoryRepository {
       input.photoUri !== undefined
         ? cleanedPhoto || undefined
         : existing?.photoUri;
+    const nextLocation =
+      input.locationText !== undefined
+        ? cleanedLocation || undefined
+        : existing?.locationText;
     const nextAssets =
       input.photoAssetIds !== undefined
         ? cleanedAssetIds
         : existing?.photoAssetIds;
 
-    if (!nextText && !nextPhoto && (!nextAssets || nextAssets.length === 0)) {
+    if (
+      !nextText &&
+      !nextPhoto &&
+      !nextLocation &&
+      (!nextAssets || nextAssets.length === 0)
+    ) {
       if (existingIdx >= 0) {
         this.records.splice(existingIdx, 1);
         await this.persist();
@@ -133,6 +140,7 @@ class MemoryRepositoryImpl implements IMemoryRepository {
         ...existing,
         text: nextText,
         photoUri: nextPhoto,
+        locationText: nextLocation,
         photoAssetIds: nextAssets,
         visibility: 'PRIVATE',
         updatedAt: now,
@@ -147,6 +155,7 @@ class MemoryRepositoryImpl implements IMemoryRepository {
       instanceId,
       text: nextText,
       photoUri: nextPhoto,
+      locationText: nextLocation,
       photoAssetIds: nextAssets,
       visibility: 'PRIVATE',
       createdAt: now,
@@ -157,9 +166,6 @@ class MemoryRepositoryImpl implements IMemoryRepository {
     return { ...created };
   }
 
-  /**
-   * 独立删除单张卡的记忆：只移除 MemoryRecord，绝不影响 UserCardInstance 与 CardDefinition。
-   */
   async deleteMemory(instanceId: string): Promise<boolean> {
     await this.init();
     const before = this.records.length;
@@ -175,8 +181,9 @@ class MemoryRepositoryImpl implements IMemoryRepository {
     await this.init();
     return JSON.stringify(
       {
-        schema: 'lifepack.memories.v1',
+        schema: 'lifepack.memories.v2',
         exportedAt: new Date().toISOString(),
+        privacyNote: '仅包含个人自愿记录的生活记忆，默认完全私密，所有权归用户本人。',
         count: this.records.length,
         records: this.records,
       },
@@ -189,15 +196,15 @@ class MemoryRepositoryImpl implements IMemoryRepository {
     this.records = [];
     this.initialized = true;
     try {
-      await AsyncStorage.removeItem(MEMORY_RECORDS_STORAGE_KEY);
+      await Promise.all([
+        AsyncStorage.removeItem(MEMORY_RECORDS_STORAGE_KEY),
+        AsyncStorage.removeItem('lifepack_memory_records_v1'),
+      ]);
     } catch {
       // ignore
     }
   }
 
-  /**
-   * 仅供自动化测试验证冷启动持久化恢复使用
-   */
   async reloadFromStorage(): Promise<void> {
     this.initialized = false;
     this.records = [];

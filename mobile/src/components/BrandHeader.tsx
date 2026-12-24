@@ -1,79 +1,44 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import Svg, { Path, Circle } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
-import { DoodleCat, DoodleSparkle } from './DoodleDeco';
-import { typography } from '../theme/tokens';
-import { MagneticPress } from './motion/MagneticPress';
 
 interface BrandHeaderProps {
   dateText?: string;
   onPressNotification?: () => void;
-  onPressMoodTrigger?: () => void;
   hasUnreadNotifications?: boolean;
 }
 
+/**
+ * LIFE PACK V2.1 极简画廊风顶栏：
+ * 左侧干净的品牌字标 + 日期；右侧极克制的昼夜切换与一封来信入口。
+ */
 export const BrandHeader: React.FC<BrandHeaderProps> = ({
-  dateText = '12月17日 星期四',
+  dateText,
   onPressNotification,
-  onPressMoodTrigger,
-  hasUnreadNotifications = true,
+  hasUnreadNotifications = false,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark, toggleTheme, resolvedMode } = useTheme();
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 14) }]}>
-      {/* 左侧：潮流藏品馆品牌标识 + 瑞士等宽编号日期 */}
       <View style={styles.leftGroup}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.mainBrandTitle, { color: colors.textPrimary }]}>
-            LIFE PACK
-          </Text>
-          <View
-            style={[
-              styles.editionBadge,
-              {
-                borderColor: isDark ? 'rgba(124, 232, 255, 0.35)' : 'rgba(13, 16, 23, 0.2)',
-                backgroundColor: isDark ? 'rgba(124, 232, 255, 0.08)' : 'rgba(13, 16, 23, 0.05)',
-              },
-            ]}
-          >
-            <Text style={[styles.editionText, { color: isDark ? colors.holoBlue : colors.textPrimary }]}>
-              S01
-            </Text>
-          </View>
-        </View>
-        <Text style={[styles.dateSubtitle, { color: colors.textSecondary }]}>
-          {`VAULT // ${dateText}`}
+        <Text style={[styles.mainBrandTitle, { color: colors.textPrimary }]}>
+          LIFE PACK
         </Text>
+        {dateText ? (
+          <Text style={[styles.dateSubtitle, { color: colors.textMuted }]}>
+            {dateText}
+          </Text>
+        ) : null}
       </View>
 
-      {/* 右侧：轻心情罗盘入口 + 主题模式切换 + 通知入口 */}
       <View style={styles.rightGroup}>
-        {onPressMoodTrigger && (
-          <TouchableOpacity
-            style={[
-              styles.themePillBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-            onPress={onPressMoodTrigger}
-            activeOpacity={0.75}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-          >
-            <Text style={[styles.themePillLabel, { color: colors.textPrimary }]}>
-              心情
-            </Text>
-          </TouchableOpacity>
-        )}
-
         <TouchableOpacity
           style={[
-            styles.themePillBtn,
+            styles.iconPill,
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
@@ -82,22 +47,23 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
           onPress={toggleTheme}
           activeOpacity={0.75}
           hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+          accessibilityLabel="切换昼夜模式"
         >
           <View
             style={[
               styles.modeDot,
-              { backgroundColor: isDark ? colors.holoBlue : colors.gold },
+              { backgroundColor: isDark ? '#7EB4D4' : '#B38544' },
             ]}
           />
-          <Text style={[styles.themePillLabel, { color: colors.textPrimary }]}>
-            {resolvedMode === 'day' ? '浅色' : '暗色'}
+          <Text style={[styles.modeLabel, { color: colors.textSecondary }]}>
+            {resolvedMode === 'day' ? '日间' : '夜间'}
           </Text>
         </TouchableOpacity>
 
-        <MagneticPress strength={0.85}>
+        {onPressNotification && (
           <TouchableOpacity
             style={[
-              styles.catWrapper,
+              styles.letterBtn,
               {
                 backgroundColor: colors.surface,
                 borderColor: colors.border,
@@ -105,13 +71,34 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
             ]}
             onPress={onPressNotification}
             activeOpacity={0.75}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="致认真生活的你"
           >
-            <DoodleCat size={20} color={colors.textPrimary} />
+            <Svg width={16} height={16} viewBox="0 0 24 24">
+              <Rect
+                x="3"
+                y="5"
+                width="18"
+                height="14"
+                rx="2.5"
+                fill="none"
+                stroke={colors.textPrimary}
+                strokeWidth="1.7"
+              />
+              <Path
+                d="M4.2 6.8 L12 12.6 L19.8 6.8"
+                fill="none"
+                stroke={colors.textPrimary}
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
             {hasUnreadNotifications && (
-              <View style={[styles.catBadgeDot, { borderColor: colors.bg, backgroundColor: colors.accent }]} />
+              <View style={[styles.unreadDot, { borderColor: colors.bg }]} />
             )}
           </TouchableOpacity>
-        </MagneticPress>
+        )}
       </View>
     </View>
   );
@@ -123,51 +110,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     width: '100%',
-    maxWidth: 1160,
+    maxWidth: 960,
     alignSelf: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     paddingBottom: 8,
-    backgroundColor: 'transparent',
     zIndex: 20,
   },
   leftGroup: {
     justifyContent: 'center',
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    gap: 2,
   },
   mainBrandTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    lineHeight: 28,
-    letterSpacing: 1.8,
-  },
-  editionBadge: {
-    marginLeft: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    borderWidth: 1,
-  },
-  editionText: {
-    fontSize: 10,
+    fontSize: 19,
     fontWeight: '800',
-    letterSpacing: 1.2,
+    letterSpacing: 1.4,
   },
   dateSubtitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    lineHeight: 16,
-    marginTop: 2,
-    letterSpacing: 1.1,
+    fontSize: 11.5,
+    fontWeight: '500',
+    letterSpacing: 0.3,
   },
   rightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  themePillBtn: {
+  iconPill: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 32,
@@ -181,27 +149,27 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
-  themePillLabel: {
+  modeLabel: {
     fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontWeight: '600',
   },
-  catWrapper: {
+  letterBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  catBadgeDot: {
+  unreadDot: {
     position: 'absolute',
     top: -1,
     right: -1,
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#7CE8FF',
+    backgroundColor: '#C17D38',
     borderWidth: 1.5,
   },
 });

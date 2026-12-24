@@ -8,26 +8,27 @@ import {
   TextInput,
   ScrollView,
   Platform,
-  Animated,
-  Easing,
 } from 'react-native';
 import { Image } from 'expo-image';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withDelay,
+  withSequence,
+  Easing,
+} from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Path, Circle } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import { useTheme } from '../theme/ThemeContext';
-import { SettingsRepository } from '../services/SettingsRepository';
 import { CardDefinition, UserCardInstance } from '../types/card';
 import { formatPersonalSerial } from '../types/memory';
-import { componentSizes } from '../theme/tokens';
-import { DoodleSparkle } from './DoodleDeco';
+import { useMotionAndRender } from '../hooks/useMotionAndRender';
 import { MicroSound } from '../services/MicroSoundService';
-
-export type CastingChoice = 'text' | 'photo' | 'none';
-type CastingStep = 'choose' | 'casting' | 'back_reveal';
 
 export interface MemoryCastingResult {
   memoryText?: string;
   memoryPhotoUri?: string;
-  skippedAnimation: boolean;
+  locationText?: string;
 }
 
 interface MemoryCastingStageProps {
@@ -36,18 +37,53 @@ interface MemoryCastingStageProps {
   instance: UserCardInstance;
   initialText?: string;
   initialPhotoUri?: string;
+  initialLocationText?: string;
   nextSerialNumber?: number;
   onClose: () => void;
   onComplete: (result: MemoryCastingResult) => Promise<void> | void;
 }
 
-const DEFAULT_QUICK_REPLIES = [
-  '居然比想象中轻松一点',
-  '虽然很小，但今天多了一点光',
-  '给自己留了十几分钟的空白',
-];
+type RitualPhase = 'camera' | 'eject_imprint';
 
-function formatDateStamp(): string {
+async function compressImageFileWeb(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read_failed'));
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl || typeof document === 'undefined') {
+        resolve(dataUrl);
+        return;
+      }
+      const img = new window.Image();
+      img.onload = () => {
+        try {
+          const maxEdge = 960;
+          const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const h = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function getTodayShortStamp(): string {
   const d = new Date();
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(
     d.getDate()
@@ -55,11 +91,10 @@ function formatDateStamp(): string {
 }
 
 /**
- * LIFE PACK V1.0 — 记忆铸卡（Memory Casting）仪式组件（V1.0 §2.4）
- * 流程：
- * 1. choose：零压力三选一「留一句话 / 放一张照片 / 先不记录」（支持同时留字与留图，允许随时直接跳步入册）；
- * 2. casting：500-900ms 光束流入卡背的轻克制仪式（全程 ≤ 1.8s，严格响应 reduceMotion，且全程提供「跳过动画」按钮）；
- * 3. back_reveal：翻转呈现卡背（含「我的第 00X 张」个人序号、日期、可选图/文或干净留白纸面），点击「收进卡册」幂等落盘。
+ * LIFE PACK V3.0 — 「完成一件事就很好」拍立得吐片显影 + 星尘鎏光入卡仪式（参考 相机.mp4）
+ * 1. 极简实体取景器机身：拍照/选图完全自愿，也可仅写一句或直接星芒留白；
+ * 2. 顶部卡槽真实吐出方形拍立得相纸，画面从过曝白光逐渐显影清晰；
+ * 3. 相纸化作一束金色星尘鎏光注入当日卡片，印刻在卡背并收录至历史胶片墙。
  */
 export const MemoryCastingStage: React.FC<MemoryCastingStageProps> = ({
   visible,
@@ -67,55 +102,48 @@ export const MemoryCastingStage: React.FC<MemoryCastingStageProps> = ({
   instance,
   initialText = '',
   initialPhotoUri = '',
+  initialLocationText = '',
   nextSerialNumber,
   onClose,
   onComplete,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { reduceMotion } = useMotionAndRender();
 
-  const [step, setStep] = useState<CastingStep>('choose');
-  const [choice, setChoice] = useState<CastingChoice>('text');
+  const [phase, setPhase] = useState<RitualPhase>('camera');
   const [noteText, setNoteText] = useState(initialText);
   const [photoUri, setPhotoUri] = useState(initialPhotoUri);
-  const [photoNotice, setPhotoNotice] = useState<string>('');
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const [locationText, setLocationText] = useState(initialLocationText);
+  const [photoNotice, setPhotoNotice] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [skippedAnim, setSkippedAnim] = useState(false);
 
   const fileInputRef = useRef<any>(null);
-  const castingTimerRef = useRef<any>(null);
-  const glowAnim = useRef(new Animated.Value(0)).current;
-  const revealAnim = useRef(new Animated.Value(0)).current;
+  const ritualTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPayloadRef = useRef<MemoryCastingResult>({});
 
-  useEffect(() => {
-    let active = true;
-    SettingsRepository.getSettings().then((s) => {
-      if (active) setReduceMotion(Boolean(s.reduceMotion));
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Reanimated values for Polaroid eject + chemical develop + golden stardust beam
+  const polaroidY = useSharedValue(-150);
+  const polaroidScale = useSharedValue(1);
+  const polaroidOpacity = useSharedValue(1);
+  const developFlashOpacity = useSharedValue(0.95);
+  const stardustBeamOpacity = useSharedValue(0);
+  const cardReceiveScale = useSharedValue(0.94);
 
   useEffect(() => {
     if (visible) {
-      setStep('choose');
+      setPhase('camera');
       setNoteText(initialText || '');
       setPhotoUri(initialPhotoUri || '');
-      setChoice(initialPhotoUri ? 'photo' : 'text');
+      setLocationText(initialLocationText || '');
       setPhotoNotice('');
       setIsSubmitting(false);
-      setSkippedAnim(false);
-      glowAnim.setValue(0);
-      revealAnim.setValue(0);
     }
     return () => {
-      if (castingTimerRef.current) {
-        clearTimeout(castingTimerRef.current);
-        castingTimerRef.current = null;
+      if (ritualTimerRef.current) {
+        clearTimeout(ritualTimerRef.current);
+        ritualTimerRef.current = null;
       }
     };
-  }, [visible, initialText, initialPhotoUri, glowAnim, revealAnim]);
+  }, [visible, initialText, initialPhotoUri, initialLocationText]);
 
   const triggerHaptic = (
     style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light
@@ -123,227 +151,174 @@ export const MemoryCastingStage: React.FC<MemoryCastingStageProps> = ({
     if (Platform.OS !== 'web') {
       try {
         void Haptics.impactAsync(style);
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  const getEffectiveMemory = () => {
-    if (choice === 'none') {
-      return { text: undefined, photo: undefined };
-    }
-    const cleanedText = noteText.trim() || undefined;
-    const cleanedPhoto = photoUri.trim() || undefined;
-    return { text: cleanedText, photo: cleanedPhoto };
-  };
-
-  const enterBackReveal = (wasSkipped: boolean) => {
-    if (castingTimerRef.current) {
-      clearTimeout(castingTimerRef.current);
-      castingTimerRef.current = null;
-    }
-    setSkippedAnim(wasSkipped);
-    setStep('back_reveal');
-    revealAnim.setValue(wasSkipped || reduceMotion ? 1 : 0);
-    if (!wasSkipped && !reduceMotion) {
-      Animated.timing(revealAnim, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    }
-  };
-
-  const startCastingRitual = () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    MicroSound.tick();
-
-    if (reduceMotion) {
-      enterBackReveal(false);
-      return;
-    }
-
-    setStep('casting');
-    glowAnim.setValue(0);
-    Animated.timing(glowAnim, {
-      toValue: 1,
-      duration: 1250,
-      easing: Easing.inOut(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-
-    castingTimerRef.current = setTimeout(() => {
-      enterBackReveal(false);
-    }, 1350);
-  };
-
-  const handleInstantCollect = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    try {
-      const { text, photo } = getEffectiveMemory();
-      await onComplete({
-        memoryText: text,
-        memoryPhotoUri: photo,
-        skippedAnimation: true,
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleConfirmCollect = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-    try {
-      const { text, photo } = getEffectiveMemory();
-      await onComplete({
-        memoryText: text,
-        memoryPhotoUri: photo,
-        skippedAnimation: skippedAnim,
-      });
-    } finally {
-      setIsSubmitting(false);
+      } catch {}
     }
   };
 
   const handlePickPhoto = () => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    triggerHaptic();
     setPhotoNotice('');
     if (Platform.OS === 'web' && fileInputRef.current) {
       fileInputRef.current.value = '';
       fileInputRef.current.click();
     } else {
-      setPhotoNotice(
-        '当前原生预览尚未开启相册权限，你可以先写一句话或直接不记录收进卡册，稍后再补充照片。'
-      );
+      setPhotoNotice('原生相册接入将在下一阶段开放，现在可以先写一句话或直接星芒留印入册。');
     }
   };
 
-  const handleWebFileChange = (event: any) => {
+  const handleWebFileChange = async (event: any) => {
     try {
       const file = event?.target?.files?.[0];
       if (!file) return;
       if (!file.type?.startsWith('image/')) {
-        setPhotoNotice('请选择图片文件（JPG / PNG / WebP），或先跳过照片直接收藏。');
+        setPhotoNotice('请选择图片文件（JPG / PNG / WebP）。');
         return;
       }
-      if (file.size > 6 * 1024 * 1024) {
-        setPhotoNotice('图片超过 6MB，建议换一张轻量照片，或先文字/留白收藏。');
-        return;
+      const compressed = await compressImageFileWeb(file);
+      if (compressed) {
+        setPhotoUri(compressed);
+        setPhotoNotice('');
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setPhotoUri(reader.result);
-          setPhotoNotice('');
-        }
-      };
-      reader.onerror = () => {
-        setPhotoNotice('照片读取失败，但这不会影响你完成并收藏这张卡。');
-      };
-      reader.readAsDataURL(file);
     } catch {
-      setPhotoNotice('照片选择未成功，你可以继续直接收藏卡片。');
+      setPhotoNotice('照片读取未成功，但这不影响你完成并收藏这张卡。');
     }
   };
 
-  const handleTapQuickReply = (reply: string) => {
-    triggerHaptic();
-    if (choice === 'none') setChoice('text');
-    setNoteText((prev) => {
-      const trimmed = prev.trim();
-      if (!trimmed) return reply;
-      if (trimmed.includes(reply)) return trimmed;
-      return `${trimmed} ${reply}`;
-    });
+  const finalizeSubmit = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    if (ritualTimerRef.current) {
+      clearTimeout(ritualTimerRef.current);
+      ritualTimerRef.current = null;
+    }
+    try {
+      await onComplete(pendingPayloadRef.current);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const displaySerial =
-    formatPersonalSerial(instance.personalSerialNumber || nextSerialNumber) ||
-    '我的收藏卡';
-  const dateStamp = formatDateStamp();
-  const effective = getEffectiveMemory();
-  const hasAnyMemory = Boolean(effective.text || effective.photo);
-  const quickReplies =
-    card.recordQuickReplies && card.recordQuickReplies.length > 0
-      ? card.recordQuickReplies
-      : DEFAULT_QUICK_REPLIES;
+  const startEjectAndImprint = (forceBlank = false) => {
+    if (isSubmitting) return;
+    MicroSound.tick();
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
-  const beamTranslateY = glowAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-36, 48],
-  });
-  const beamOpacity = glowAnim.interpolate({
-    inputRange: [0, 0.25, 0.8, 1],
-    outputRange: [0, 1, 0.9, 0.2],
-  });
-  const cardGlowScale = glowAnim.interpolate({
-    inputRange: [0, 0.6, 1],
-    outputRange: [0.94, 1.03, 1],
-  });
+    const payload: MemoryCastingResult = forceBlank
+      ? { memoryText: undefined, memoryPhotoUri: undefined, locationText: undefined }
+      : {
+          memoryText: noteText.trim() || undefined,
+          memoryPhotoUri: photoUri.trim() || undefined,
+          locationText: locationText.trim() || undefined,
+        };
+    pendingPayloadRef.current = payload;
 
-  const modalSurface = colors.surface;
-  const mutedSurface = colors.surfaceSecondary;
+    if (reduceMotion) {
+      void finalizeSubmit();
+      return;
+    }
+
+    setPhase('eject_imprint');
+    // 1. 顶部卡槽物理吐片（0 → 640ms）
+    polaroidY.value = -150;
+    polaroidScale.value = 1;
+    polaroidOpacity.value = 1;
+    developFlashOpacity.value = 0.94;
+    stardustBeamOpacity.value = 0;
+    cardReceiveScale.value = 0.94;
+
+    polaroidY.value = withTiming(0, {
+      duration: 620,
+      easing: Easing.out(Easing.cubic),
+    });
+    // 2. 拍立得白光化学显影（240ms → 860ms）
+    developFlashOpacity.value = withDelay(
+      220,
+      withTiming(0, { duration: 640, easing: Easing.out(Easing.quad) })
+    );
+    // 3. 显影定格后，相纸化作金色星尘鎏光注入下方卡片（1020ms → 1650ms）
+    polaroidScale.value = withDelay(
+      1020,
+      withTiming(0.52, { duration: 520, easing: Easing.in(Easing.cubic) })
+    );
+    polaroidY.value = withDelay(
+      1020,
+      withTiming(110, { duration: 520, easing: Easing.in(Easing.cubic) })
+    );
+    polaroidOpacity.value = withDelay(
+      1120,
+      withTiming(0, { duration: 420 })
+    );
+    stardustBeamOpacity.value = withDelay(
+      980,
+      withSequence(
+        withTiming(1, { duration: 280 }),
+        withTiming(0.25, { duration: 420 })
+      )
+    );
+    cardReceiveScale.value = withDelay(
+      1260,
+      withSequence(
+        withTiming(1.07, { duration: 220, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 220 })
+      )
+    );
+
+    ritualTimerRef.current = setTimeout(() => {
+      void finalizeSubmit();
+    }, 1720);
+  };
+
+  const polaroidAnimStyle = useAnimatedStyle(() => ({
+    opacity: polaroidOpacity.value,
+    transform: [
+      { translateY: polaroidY.value },
+      { scale: polaroidScale.value },
+    ],
+  }));
+
+  const flashAnimStyle = useAnimatedStyle(() => ({
+    opacity: developFlashOpacity.value,
+  }));
+
+  const beamAnimStyle = useAnimatedStyle(() => ({
+    opacity: stardustBeamOpacity.value,
+  }));
+
+  const cardTargetStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: cardReceiveScale.value }],
+  }));
+
+  const serialLabel =
+    formatPersonalSerial(instance.personalSerialNumber || nextSerialNumber) || 'NO.001';
+  const todayStamp = getTodayShortStamp();
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View
-        style={[
-          styles.backdrop,
-          { backgroundColor: isDark ? 'rgba(9, 12, 19, 0.86)' : 'rgba(31, 27, 24, 0.56)' },
-        ]}
-      >
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: modalSurface,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          {/* Web 端隐藏文件选择器（仅用于用户主动选图，绝不强制） */}
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View style={styles.cameraBody}>
           {Platform.OS === 'web' && (
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*"
               style={{ display: 'none' }}
-              onChange={handleWebFileChange}
+              onChange={(e) => void handleWebFileChange(e)}
             />
           )}
 
-          {/* 顶部栏 */}
-          <View style={styles.topHeader}>
-            <View style={styles.eyebrowRow}>
-              <DoodleSparkle size={14} color={colors.gold} />
-              <Text style={[styles.eyebrow, { color: colors.accent }]}>
-                {step === 'choose'
-                  ? '记忆铸卡 · 可选留念'
-                  : step === 'casting'
-                  ? '正在融入卡背'
-                  : '卡背印记已生成'}
-              </Text>
+          {/* 顶部栏：完成一件事就很好 */}
+          <View style={styles.topRow}>
+            <View>
+              <Text style={styles.eyebrow}>LIFE PACK · {serialLabel}</Text>
+              <Text style={styles.headline}>完成一件事就很好</Text>
             </View>
 
-            {step === 'casting' ? (
+            {phase === 'eject_imprint' ? (
               <TouchableOpacity
-                onPress={() => enterBackReveal(true)}
-                style={[styles.topActionPill, { borderColor: colors.border }]}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => void finalizeSubmit()}
+                style={styles.skipPill}
               >
-                <Text style={[styles.topActionText, { color: colors.textSecondary }]}>
-                  跳过动画
-                </Text>
+                <Text style={styles.skipPillText}>跳过动画</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
@@ -351,407 +326,199 @@ export const MemoryCastingStage: React.FC<MemoryCastingStageProps> = ({
                 style={styles.closeBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Text style={[styles.closeIcon, { color: colors.textSecondary }]}>✕</Text>
+                <Text style={styles.closeGlyph}>✕</Text>
               </TouchableOpacity>
             )}
           </View>
 
-          {/* Step 1: 零压力选择记录形式 */}
-          {step === 'choose' && (
+          {phase === 'camera' ? (
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.stepContent}
+              contentContainerStyle={styles.scrollBody}
             >
-              <Text style={[styles.title, { color: colors.textPrimary }]}>
-                {card.recordPrompt || `完成「${card.title}」了，要不要留下一点回声？`}
-              </Text>
-              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                不写文字、不传照片同样可以完整收藏这张卡；所有记录默认仅你自己可见。
-              </Text>
-
-              {/* 三选一轻选项 */}
-              <View style={styles.choiceRow}>
-                {(
-                  [
-                    { key: 'text', label: '留一句话', hint: '随手写一句' },
-                    { key: 'photo', label: '放一张照片', hint: '可选配图' },
-                    { key: 'none', label: '先不记录', hint: '干净留白' },
-                  ] as const
-                ).map((item) => {
-                  const active = choice === item.key;
-                  return (
-                    <TouchableOpacity
-                      key={item.key}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        triggerHaptic();
-                        setChoice(item.key);
-                      }}
-                      style={[
-                        styles.choicePill,
-                        {
-                          backgroundColor: active ? colors.textPrimary : mutedSurface,
-                          borderColor: active ? colors.textPrimary : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.choiceLabel,
-                          { color: active ? colors.surface : colors.textPrimary },
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.choiceHint,
-                          {
-                            color: active
-                              ? isDark
-                                ? 'rgba(26, 32, 47, 0.72)'
-                                : 'rgba(255, 253, 249, 0.76)'
-                              : colors.textSecondary,
-                          },
-                        ]}
-                      >
-                        {item.hint}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              {/* 「灵」的星芒完成回响 */}
+              <View style={styles.echoBar}>
+                <Text style={styles.echoStar}>✦</Text>
+                <Text style={styles.echoText}>“{card.completionEcho}”</Text>
               </View>
 
-              {/* 文字输入区 */}
-              {choice === 'text' && (
-                <View style={styles.editorBlock}>
-                  <View style={styles.quickRow}>
-                    {quickReplies.slice(0, 3).map((reply) => (
-                      <TouchableOpacity
-                        key={reply}
-                        onPress={() => handleTapQuickReply(reply)}
-                        activeOpacity={0.75}
-                        style={[
-                          styles.quickChip,
-                          { backgroundColor: mutedSurface, borderColor: colors.border },
-                        ]}
-                      >
-                        <Text style={[styles.quickChipText, { color: colors.accent }]}>
-                          + {reply}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  <View
-                    style={[
-                      styles.inputBox,
-                      { backgroundColor: mutedSurface, borderColor: colors.border },
-                    ]}
-                  >
-                    <TextInput
-                      style={[styles.textInput, { color: colors.textPrimary }]}
-                      placeholder="写一句关于此刻的真实感受（选填）…"
-                      placeholderTextColor={colors.textSecondary}
-                      multiline
-                      numberOfLines={3}
-                      maxLength={200}
-                      value={noteText}
-                      onChangeText={setNoteText}
-                    />
-                    <Text style={[styles.counter, { color: colors.textSecondary }]}>
-                      {noteText.length}/200
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              {/* 照片选择区 */}
-              {choice === 'photo' && (
-                <View style={styles.editorBlock}>
+              {/* PicoCam 灵感方形取景窗（可选拍照/选图） */}
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={handlePickPhoto}
+                style={styles.viewfinderFrame}
+              >
+                <View style={styles.viewfinderLens}>
                   {photoUri ? (
-                    <View
-                      style={[
-                        styles.photoPreviewBox,
-                        { backgroundColor: mutedSurface, borderColor: colors.border },
-                      ]}
-                    >
-                      <Image
-                        source={{ uri: photoUri }}
-                        style={styles.photoPreviewImg}
-                        contentFit="cover"
-                      />
-                      <View style={styles.photoPreviewActions}>
-                        <TouchableOpacity
-                          onPress={handlePickPhoto}
-                          style={[
-                            styles.smallGhostBtn,
-                            { backgroundColor: modalSurface, borderColor: colors.border },
-                          ]}
-                        >
-                          <Text style={[styles.smallGhostText, { color: colors.textPrimary }]}>
-                            更换照片
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => setPhotoUri('')}
-                          style={[
-                            styles.smallGhostBtn,
-                            { backgroundColor: modalSurface, borderColor: colors.border },
-                          ]}
-                        >
-                          <Text style={[styles.smallGhostText, { color: colors.textSecondary }]}>
-                            移除照片
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ) : (
-                    <TouchableOpacity
-                      onPress={handlePickPhoto}
-                      activeOpacity={0.8}
-                      style={[
-                        styles.photoUploadDropzone,
-                        { backgroundColor: mutedSurface, borderColor: colors.border },
-                      ]}
-                    >
-                      <Text style={[styles.photoDropTitle, { color: colors.textPrimary }]}>
-                        选择一张此刻的照片（可选）
-                      </Text>
-                      <Text style={[styles.photoDropSub, { color: colors.textSecondary }]}>
-                        仅保存在你的本地设备中，随时可以删除或替换
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {photoNotice ? (
-                    <Text style={[styles.photoNoticeText, { color: colors.accent }]}>
-                      {photoNotice}
-                    </Text>
-                  ) : null}
-
-                  <View
-                    style={[
-                      styles.inputBox,
-                      { backgroundColor: mutedSurface, borderColor: colors.border },
-                    ]}
-                  >
-                    <TextInput
-                      style={[styles.textInputCompact, { color: colors.textPrimary }]}
-                      placeholder="也可以顺手附上一句短备注（选填）…"
-                      placeholderTextColor={colors.textSecondary}
-                      maxLength={120}
-                      value={noteText}
-                      onChangeText={setNoteText}
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
                     />
-                  </View>
+                  ) : (
+                    <View style={styles.lensEmpty}>
+                      <View style={styles.lensReticle}>
+                        <Text style={styles.lensStar}>✦</Text>
+                      </View>
+                      <Text style={styles.lensPrompt}>轻触取景窗拍一张或选图</Text>
+                      <Text style={styles.lensSub}>完全可选 · 仅存于你的本地设备</Text>
+                    </View>
+                  )}
                 </View>
-              )}
+              </TouchableOpacity>
 
-              {/* 留白说明 */}
-              {choice === 'none' && (
-                <View
-                  style={[
-                    styles.blankNoteCard,
-                    { backgroundColor: mutedSurface, borderColor: colors.border },
-                  ]}
+              {/* 相机快门控制行 */}
+              <View style={styles.shutterRow}>
+                <TouchableOpacity
+                  style={styles.sideCamBtn}
+                  onPress={handlePickPhoto}
+                  activeOpacity={0.78}
                 >
-                  <Text style={[styles.blankNoteTitle, { color: colors.textPrimary }]}>
-                    卡背将保留温润的留白纸面
+                  <Text style={styles.sideCamText}>{photoUri ? '换图' : '相册'}</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.amberShutterOuter}
+                  onPress={() =>
+                    photoUri ? startEjectAndImprint(false) : handlePickPhoto()
+                  }
+                  activeOpacity={0.82}
+                  accessibilityLabel="拍照或吐片显影"
+                >
+                  <View style={styles.amberShutterInner}>
+                    <Text style={styles.shutterGlyph}>{photoUri ? '✦' : '◉'}</Text>
+                  </View>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.sideCamBtn}
+                  onPress={() => setPhotoUri('')}
+                  disabled={!photoUri}
+                  activeOpacity={0.78}
+                >
+                  <Text style={[styles.sideCamText, !photoUri && { opacity: 0.32 }]}>
+                    清除
                   </Text>
-                  <Text style={[styles.blankNoteSub, { color: colors.textSecondary }]}>
-                    仅盖上今日日期与「{displaySerial}」个人印记；以后任何时候翻开卡背，都可以回来补记。
-                  </Text>
-                </View>
-              )}
+                </TouchableOpacity>
+              </View>
+
+              {photoNotice ? <Text style={styles.noticeText}>{photoNotice}</Text> : null}
+
+              {/* 可选短记与小地点 */}
+              <View style={styles.inputBox}>
+                <TextInput
+                  style={styles.noteInput}
+                  placeholder="在相纸背面写一句此刻感受（选填）…"
+                  placeholderTextColor="rgba(255,255,255,0.38)"
+                  multiline
+                  maxLength={200}
+                  value={noteText}
+                  onChangeText={setNoteText}
+                />
+              </View>
+
+              <View style={styles.locBox}>
+                <TextInput
+                  style={styles.locInput}
+                  placeholder="小地点备注（如：楼下便利店 / 家里窗边，选填）"
+                  placeholderTextColor="rgba(255,255,255,0.34)"
+                  maxLength={32}
+                  value={locationText}
+                  onChangeText={setLocationText}
+                />
+              </View>
 
               {/* 主操作按钮 */}
-              <View style={styles.footerActions}>
+              <View style={styles.footerStack}>
                 <TouchableOpacity
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.textPrimary },
-                  ]}
-                  onPress={startCastingRitual}
+                  style={styles.imprintPrimaryBtn}
+                  onPress={() => startEjectAndImprint(false)}
                   disabled={isSubmitting}
-                  activeOpacity={0.85}
+                  activeOpacity={0.86}
                 >
-                  <Text style={[styles.primaryBtnText, { color: colors.surface }]}>
-                    {hasAnyMemory
-                      ? '✦ 将此刻铸入卡背'
-                      : '✦ 盖上日期印记并收藏'}
+                  <Text style={styles.imprintPrimaryText}>
+                    {photoUri
+                      ? '✦ 吐片显影 · 化作鎏光印入卡背'
+                      : noteText.trim()
+                      ? '✦ 化作鎏光 · 印入卡背收藏'
+                      : '✦ 星芒留印 · 收进卡册'}
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.skipRitualLink}
-                  onPress={() => void handleInstantCollect()}
+                  style={styles.skipBlankBtn}
+                  onPress={() => startEjectAndImprint(true)}
                   disabled={isSubmitting}
-                  activeOpacity={0.75}
+                  activeOpacity={0.72}
                 >
-                  <Text style={[styles.skipRitualText, { color: colors.textSecondary }]}>
-                    {isSubmitting ? '正在保存…' : '跳过仪式，直接收进卡册'}
+                  <Text style={styles.skipBlankText}>
+                    不拍照也不写字，干净留白入册
                   </Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
-          )}
+          ) : (
+            /* Step 2: 顶部卡槽吐出拍立得相纸 → 显影 → 化作金色星尘鎏光注入卡片 */
+            <View style={styles.ejectStage}>
+              {/* 顶部机械出片口（对齐 相机.mp4 顶部吐片槽） */}
+              <View style={styles.printerSlot} />
 
-          {/* Step 2: 记忆铸卡柔和鎏光动画（可随时点击跳过） */}
-          {step === 'casting' && (
-            <View style={styles.castingStage}>
-              <Animated.View
-                style={[
-                  styles.castingGlowOrb,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(218, 179, 108, 0.22)'
-                      : 'rgba(196, 137, 46, 0.16)',
-                    borderColor: colors.gold,
-                    opacity: beamOpacity,
-                    transform: [{ translateY: beamTranslateY }],
-                  },
-                ]}
-              >
-                <Text style={[styles.castingStar, { color: colors.gold }]}>✦</Text>
+              <View style={styles.ejectTrack}>
+                <Animated.View style={[styles.polaroidCard, polaroidAnimStyle]}>
+                  <View style={styles.polaroidPhotoBox}>
+                    <Image
+                      source={
+                        photoUri
+                          ? { uri: photoUri }
+                          : card.backgroundImage || card.previewImage
+                      }
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                    />
+                    <Animated.View
+                      style={[styles.developWhiteFlash, flashAnimStyle]}
+                      pointerEvents="none"
+                    />
+                  </View>
+                  <View style={styles.polaroidChin}>
+                    <Text style={styles.polaroidCaption} numberOfLines={1}>
+                      {noteText.trim() || card.title}
+                    </Text>
+                    <Text style={styles.polaroidDate}>{todayStamp}</Text>
+                  </View>
+                </Animated.View>
+              </View>
+
+              {/* 鎏光星尘光束流向下方卡片 */}
+              <Animated.View style={[styles.stardustBeamWrap, beamAnimStyle]} pointerEvents="none">
+                <Svg width={120} height={64} viewBox="0 0 120 64">
+                  <Defs>
+                    <SvgLinearGradient id="goldStream" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <Stop offset="0%" stopColor="#FFF7D6" stopOpacity="0.95" />
+                      <Stop offset="55%" stopColor="#F5C443" stopOpacity="0.72" />
+                      <Stop offset="100%" stopColor="#F5C443" stopOpacity="0" />
+                    </SvgLinearGradient>
+                  </Defs>
+                  <Path
+                    d="M 42 0 L 78 0 L 64 62 L 56 62 Z"
+                    fill="url(#goldStream)"
+                  />
+                  <Circle cx="46" cy="22" r="2.2" fill="#FFF7D6" />
+                  <Circle cx="73" cy="36" r="1.8" fill="#FDE68A" />
+                  <Circle cx="60" cy="48" r="2.6" fill="#FFFFFF" />
+                </Svg>
               </Animated.View>
 
-              <Animated.View
-                style={[
-                  styles.castingCardFrame,
-                  {
-                    backgroundColor: mutedSurface,
-                    borderColor: colors.gold,
-                    transform: [{ scale: cardGlowScale }],
-                  },
-                ]}
-              >
-                <Text style={[styles.castingCardCode, { color: colors.textSecondary }]}>
-                  {card.cardCode} · {dateStamp}
-                </Text>
-                <Text style={[styles.castingCardTitle, { color: colors.textPrimary }]}>
-                  {card.title}
-                </Text>
-                <Text style={[styles.castingStatusText, { color: colors.accent }]}>
-                  {hasAnyMemory
-                    ? '暖光正在把这份回忆轻印在卡背…'
-                    : '正在为你的卡背盖上今日印记…'}
+              {/* 接收鎏光的当日卡片剪影 */}
+              <Animated.View style={[styles.targetCardChip, cardTargetStyle]}>
+                <Text style={styles.targetCardCode}>{card.cardCode}</Text>
+                <Text style={styles.targetCardTitle}>{card.title}</Text>
+                <Text style={styles.targetCardStatus}>
+                  ✦ 鎏光正在把此刻印入卡背…
                 </Text>
               </Animated.View>
             </View>
-          )}
-
-          {/* Step 3: 卡背成型预览 + 确认收进卡册 */}
-          {step === 'back_reveal' && (
-            <Animated.View
-              style={[
-                styles.revealStage,
-                {
-                  opacity: revealAnim,
-                  transform: [
-                    {
-                      scale: revealAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.95, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.archivalBackCard,
-                  {
-                    backgroundColor: isDark ? '#1D2230' : '#FAF6EE',
-                    borderColor: colors.gold,
-                  },
-                ]}
-              >
-                <View style={styles.backHeaderRow}>
-                  <Text style={[styles.backMetaText, { color: colors.textSecondary }]}>
-                    {dateStamp}
-                  </Text>
-                  <Text style={[styles.backSerialBadge, { color: colors.gold }]}>
-                    {displaySerial}
-                  </Text>
-                </View>
-
-                <Text style={[styles.backCardTitle, { color: colors.textPrimary }]}>
-                  {card.title}
-                </Text>
-
-                {effective.photo ? (
-                  <Image
-                    source={{ uri: effective.photo }}
-                    style={[styles.backPhotoThumb, { borderColor: colors.border }]}
-                    contentFit="cover"
-                  />
-                ) : null}
-
-                {effective.text ? (
-                  <View
-                    style={[
-                      styles.backNoteBox,
-                      {
-                        backgroundColor: isDark
-                          ? 'rgba(255, 255, 255, 0.04)'
-                          : 'rgba(138, 127, 117, 0.08)',
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.backNoteText, { color: colors.textPrimary }]}>
-                      {effective.text}
-                    </Text>
-                  </View>
-                ) : !effective.photo ? (
-                  <View style={styles.backBlankGrace}>
-                    <Text style={[styles.backBlankIcon, { color: colors.gold }]}>✦</Text>
-                    <Text style={[styles.backBlankCopy, { color: colors.textSecondary }]}>
-                      此刻已安静留存，卡背为你保留空白纸面
-                    </Text>
-                  </View>
-                ) : null}
-
-                <View style={styles.backFooterRow}>
-                  <Text style={[styles.backFooterTag, { color: colors.textSecondary }]}>
-                    {card.cardCode} · 仅自己可见
-                  </Text>
-                  <Text style={[styles.backStampText, { color: colors.gold }]}>
-                    ✦ 此刻已收藏
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.footerActions}>
-                <TouchableOpacity
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.textPrimary },
-                  ]}
-                  onPress={() => void handleConfirmCollect()}
-                  disabled={isSubmitting}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.primaryBtnText, { color: colors.surface }]}>
-                    {isSubmitting ? '正在收入卡册…' : '收进卡册 ✦'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.skipRitualLink}
-                  onPress={() => setStep('choose')}
-                  disabled={isSubmitting}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.skipRitualText, { color: colors.textSecondary }]}>
-                    返回修改这段记忆
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </Animated.View>
           )}
         </View>
       </View>
@@ -762,337 +529,345 @@ export const MemoryCastingStage: React.FC<MemoryCastingStageProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
+    backgroundColor: 'rgba(8, 9, 14, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
   },
-  sheet: {
+  cameraBody: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 400,
     maxHeight: '90%',
-    borderRadius: 24,
+    borderRadius: 30,
+    backgroundColor: '#191A21',
     borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
     padding: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.25,
-    shadowRadius: 26,
-    elevation: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.45,
+    shadowRadius: 32,
+    elevation: 18,
   },
-  topHeader: {
+  topRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     marginBottom: 14,
   },
-  eyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   eyebrow: {
-    fontSize: 12,
+    color: '#F5C443',
+    fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 1,
+  },
+  headline: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '800',
+    marginTop: 2,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeIcon: {
-    fontSize: 15,
-    fontWeight: '700',
+  closeGlyph: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 13,
+    fontWeight: '600',
   },
-  topActionPill: {
+  skipPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    borderWidth: 1,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  topActionText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  stepContent: {
-    paddingBottom: 4,
-  },
-  title: {
-    fontSize: 17.5,
-    lineHeight: 25,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 12.5,
-    lineHeight: 19,
-    marginBottom: 16,
-  },
-  choiceRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14,
-  },
-  choicePill: {
-    flex: 1,
-    minHeight: 54,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-  },
-  choiceLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  choiceHint: {
-    fontSize: 10.5,
-    marginTop: 2,
-  },
-  editorBlock: {
-    gap: 10,
-    marginBottom: 16,
-  },
-  quickRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  quickChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  quickChipText: {
+  skipPillText: {
+    color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '600',
   },
-  inputBox: {
-    borderRadius: 14,
+  scrollBody: {
+    gap: 12,
+    paddingBottom: 4,
+  },
+  echoBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: 'rgba(245, 196, 67, 0.10)',
     borderWidth: 1,
+    borderColor: 'rgba(245, 196, 67, 0.22)',
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  textInput: {
-    fontSize: 14,
-    lineHeight: 21,
-    minHeight: 74,
-    textAlignVertical: 'top',
+  echoStar: {
+    color: '#F5C443',
+    fontSize: 13,
+    marginTop: 2,
   },
-  textInputCompact: {
-    fontSize: 13.5,
-    minHeight: 34,
-  },
-  counter: {
-    fontSize: 11,
-    textAlign: 'right',
-    marginTop: 4,
-  },
-  photoUploadDropzone: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    paddingVertical: 22,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoDropTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  photoDropSub: {
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  photoPreviewBox: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 10,
-    gap: 10,
-  },
-  photoPreviewImg: {
-    width: '100%',
-    height: 170,
-    borderRadius: 12,
-  },
-  photoPreviewActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  smallGhostBtn: {
+  echoText: {
     flex: 1,
-    minHeight: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallGhostText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  photoNoticeText: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  blankNoteCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 16,
-  },
-  blankNoteTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  blankNoteSub: {
+    color: 'rgba(255, 255, 255, 0.9)',
     fontSize: 12.5,
     lineHeight: 19,
+    fontWeight: '500',
   },
-  footerActions: {
+  viewfinderFrame: {
+    alignSelf: 'center',
+    width: 204,
+    height: 204,
+    borderRadius: 34,
+    backgroundColor: '#0B0C10',
+    padding: 10,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  viewfinderLens: {
+    flex: 1,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: '#13151D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lensEmpty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 14,
+    gap: 6,
+  },
+  lensReticle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(245, 196, 67, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  lensStar: {
+    color: '#F5C443',
+    fontSize: 16,
+  },
+  lensPrompt: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  lensSub: {
+    color: 'rgba(255,255,255,0.46)',
+    fontSize: 10.5,
+    textAlign: 'center',
+  },
+  shutterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+    marginVertical: 2,
+  },
+  sideCamBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sideCamText: {
+    color: 'rgba(255,255,255,0.86)',
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  amberShutterOuter: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(245, 166, 35, 0.24)',
+    borderWidth: 2,
+    borderColor: '#F5A623',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amberShutterInner: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#F5A623',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutterGlyph: {
+    color: '#18181B',
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  noticeText: {
+    color: '#FDE68A',
+    fontSize: 11.5,
+    textAlign: 'center',
+  },
+  inputBox: {
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  noteInput: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    lineHeight: 20,
+    minHeight: 54,
+    textAlignVertical: 'top',
+  },
+  locBox: {
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  locInput: {
+    color: '#FFFFFF',
+    fontSize: 12,
+  },
+  footerStack: {
     gap: 8,
     marginTop: 4,
   },
-  primaryBtn: {
-    minHeight: componentSizes.buttonPrimaryHeight,
-    borderRadius: componentSizes.buttonPrimaryRadius,
+  imprintPrimaryBtn: {
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
   },
-  primaryBtnText: {
-    fontSize: 14.5,
+  imprintPrimaryText: {
+    color: '#14151B',
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.4,
   },
-  skipRitualLink: {
-    minHeight: 40,
+  skipBlankBtn: {
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  skipRitualText: {
-    fontSize: 12.5,
-    fontWeight: '600',
+  skipBlankText: {
+    color: 'rgba(255,255,255,0.56)',
+    fontSize: 12,
+    fontWeight: '500',
   },
-  castingStage: {
+  ejectStage: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-    minHeight: 280,
-  },
-  castingGlowOrb: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  castingStar: {
-    fontSize: 28,
-    fontWeight: '700',
-  },
-  castingCardFrame: {
-    width: '100%',
-    borderRadius: 20,
-    borderWidth: 1.2,
-    padding: 20,
-    alignItems: 'center',
-  },
-  castingCardCode: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 6,
-  },
-  castingCardTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    marginBottom: 10,
-  },
-  castingStatusText: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  revealStage: {
-    gap: 16,
-  },
-  archivalBackCard: {
-    borderRadius: 20,
-    borderWidth: 1.2,
-    padding: 18,
-    gap: 12,
-  },
-  backHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    paddingVertical: 10,
+    minHeight: 380,
     justifyContent: 'space-between',
   },
-  backMetaText: {
-    fontSize: 12,
-    fontWeight: '600',
+  printerSlot: {
+    width: 196,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#07080C',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    zIndex: 10,
   },
-  backSerialBadge: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-  },
-  backCardTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  backPhotoThumb: {
+  ejectTrack: {
     width: '100%',
+    alignItems: 'center',
+    overflow: 'hidden',
+    paddingTop: 4,
+    marginTop: -6,
+  },
+  polaroidCard: {
+    width: 176,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    padding: 10,
+    paddingBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  polaroidPhotoBox: {
+    width: 156,
     height: 156,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: '#1E2028',
+    position: 'relative',
   },
-  backNoteBox: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
+  developWhiteFlash: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#FFFDF8',
   },
-  backNoteText: {
-    fontSize: 13.5,
-    lineHeight: 21,
-  },
-  backBlankGrace: {
-    paddingVertical: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  backBlankIcon: {
-    fontSize: 22,
-  },
-  backBlankCopy: {
-    fontSize: 12.5,
-    textAlign: 'center',
-  },
-  backFooterRow: {
+  polaroidChin: {
+    marginTop: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 6,
+    gap: 6,
   },
-  backFooterTag: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  backStampText: {
+  polaroidCaption: {
+    flex: 1,
+    color: '#18181B',
     fontSize: 11.5,
+    fontWeight: '700',
+  },
+  polaroidDate: {
+    color: '#78716C',
+    fontSize: 9.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  stardustBeamWrap: {
+    height: 54,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: -6,
+  },
+  targetCardChip: {
+    width: '100%',
+    borderRadius: 18,
+    backgroundColor: 'rgba(245, 196, 67, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 196, 67, 0.42)',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    gap: 3,
+  },
+  targetCardCode: {
+    color: '#F5C443',
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  targetCardTitle: {
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '800',
+  },
+  targetCardStatus: {
+    color: 'rgba(255,255,255,0.74)',
+    fontSize: 11.5,
+    marginTop: 2,
   },
 });

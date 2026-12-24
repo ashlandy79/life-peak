@@ -55,9 +55,10 @@ export interface DatabaseSchema {
 }
 
 const DEFAULT_SERIES: ContentSeries[] = [
-  { id: 'series-life-moments', code: 'SERIES-01', name: '生活小瞬间', description: '发现日常中被忽略的温柔与诗意', color: '#67e8f9' },
-  { id: 'series-forest', code: 'SERIES-02', name: '森林小奇遇', description: '走向户外，感受自然与光影', color: '#34d399' },
-  { id: 'series-night', code: 'SERIES-03', name: '夜行观察家', description: '属于夜间漫步与自我对话的静谧时刻', color: '#818cf8' },
+  { id: 'series-01-lanmei', code: 'SERIES 01', name: '蓝莓的冬夜日常', description: '由 1 号主 IP 蓝莓领衔的 6 张慢生活与夜行卡，集齐解锁 3D 蓝莓手办', color: '#3B5998' },
+  { id: 'series-02-roam', code: 'SERIES 02', name: '城市慢游与风', description: '由云梦陪伴的 6 张街角散步与微光发现卡，集齐解锁 3D 云梦手办', color: '#8E6EB8' },
+  { id: 'series-03-taste', code: 'SERIES 03', name: '巷口烟火与味蕾', description: '由蘑乐领衔的 6 张小食治愈与社交火花卡，集齐解锁 3D 蘑乐手办', color: '#C67A32' },
+  { id: 'series-04-seasonal', code: 'SEASONAL', name: '时节限定 · 霜降与星夜', description: '由水滴守护的 6 张节气时节限定冷箔卡，集齐解锁 3D 水滴手办', color: '#4E82C4' },
 ];
 
 const DEFAULT_CATEGORIES: ContentCategory[] = [
@@ -70,13 +71,10 @@ const DEFAULT_CATEGORIES: ContentCategory[] = [
 ];
 
 const DEFAULT_CHARACTERS: IpCharacter[] = [
-  { id: 'lanmei', name: '蓝莓 (INTJ)', description: '冷静克制、蓝莓帽深蓝针织风的观察者手办' },
-  { id: 'molo', name: '蘑乐 (ESFP)', description: '天蓝白波点蘑菇帽、半睁眼困倦满足的试吃家' },
-  { id: 'yunmeng', name: '云梦 (INFP)', description: '蓬松白云弯月帽、银白淡紫双麻花辫的温柔梦旅人' },
-  { id: 'shuidi', name: '水滴 (ISFP)', description: '半透明果冻水母帽、安静细腻的夜色收藏家' },
-  { id: 'char-paku', name: '帕库 (Paku)', description: '对世界充满好奇的森林守护精灵' },
-  { id: 'char-luna', name: '露娜 (Luna)', description: '安静温和的夜行猫咪' },
-  { id: 'char-mori', name: '森森 (Mori)', description: '热爱收集植物标本与落叶的小松鼠' },
+  { id: 'lanmei', name: '蓝莓 (主 IP)', description: '冷脸嘴硬心软的边界感品鉴师 · SERIES 01 领衔' },
+  { id: 'yunmeng', name: '云梦', description: '把心事寄给月亮的温柔夜航员 · SERIES 02 伙伴' },
+  { id: 'molo', name: '蘑乐', description: '把普通日子吃成节日的松弛行动派 · SERIES 03 伙伴' },
+  { id: 'shuidi', name: '水滴', description: '安静保存雨声与微光的时节收藏家 · SEASONAL 伙伴' },
 ];
 
 export const DEFAULT_SCENE3D_TEMPLATES: Scene3DTemplate[] = [

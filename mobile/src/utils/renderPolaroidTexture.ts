@@ -1,22 +1,24 @@
 /**
- * Polaroid / Archival Paper Back Face Texture Generator (V1.0)
- * 支持三种真实、诚实的卡背形态：
- * 1. 有照片（可选附文字）：经典拍立得画窗 + 日期 + 手写感文字 + 个人收藏序号 + 印章；
- * 2. 仅文字：干净留白信笺手账排版 + 日期 + 个人序号 + 印章；
- * 3. 无记录（NONE）：温润空白手账纸面 + 卡名 + 今日日期 + 个人收藏序号 + 轻印章，绝不伪造文案或假图。
+ * LIFE PACK V4.0 — Archival MindStone Paper Back Texture Generator (Web Canvas)
+ * 融合 素材库/卡牌 有机云旋底纹 + 个人拍立得/文案记忆 + 左下角 Airbnb 24K 鎏金火漆印章
  */
+import { MINDSTONE_SWIRL_PATH } from './mindstoneVectors';
+import { renderSettledGoldWaxSealDataUrl } from '../components/GoldWaxSeal';
 
-import type { PolaroidThemeId } from '../config/achievements';
+export type CardBackPaperTheme = 'classic' | 'midnight';
 
 export interface PolaroidData {
   photoUrl?: string;
   cardTitle: string;
   cardCode?: string;
+  editionLabel?: string;
+  locationText?: string;
   dateText: string;
   noteText?: string;
   personalSerialText?: string;
   sealText?: string;
-  theme?: PolaroidThemeId;
+  theme?: CardBackPaperTheme;
+  showGoldWaxSeal?: boolean;
 }
 
 function drawWrappedLines(
@@ -56,6 +58,16 @@ function drawWrappedLines(
   return lineY;
 }
 
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export async function renderPolaroidTexture(data: PolaroidData): Promise<string> {
   if (typeof document === 'undefined') {
     return '';
@@ -71,275 +83,198 @@ export async function renderPolaroidTexture(data: PolaroidData): Promise<string>
     photoUrl,
     cardTitle,
     cardCode,
+    editionLabel = 'LIFE PACK ARCHIVE',
+    locationText = '',
     dateText,
     noteText = '',
     personalSerialText = '',
-    sealText = '✦ 此刻已收藏 ✦',
+    sealText = '鎏金火漆已印',
     theme = 'classic',
+    showGoldWaxSeal = true,
   } = data;
 
   const cleanedPhoto = typeof photoUrl === 'string' ? photoUrl.trim() : '';
   const cleanedNote = typeof noteText === 'string' ? noteText.trim() : '';
+  const cleanedLocation = typeof locationText === 'string' ? locationText.trim() : '';
+  const isDark = theme === 'midnight';
 
-  const isMidnight = theme === 'midnight-warm';
-  const isAurora = theme === 'aurora-paper';
-
-  // 1. 温润纸感底面（支持解封解锁的暗金与极光纸面主题）
-  ctx.fillStyle = isMidnight ? '#1D1815' : isAurora ? '#121E2E' : '#F6F2EA';
+  // 1. 复刻素材库/卡牌 霜白棉纸基底 + 淡雅有机云旋水印
+  ctx.fillStyle = isDark ? '#15192E' : '#F3F6FB';
   ctx.fillRect(0, 0, 1080, 1440);
 
-  const paperGrad = ctx.createLinearGradient(0, 0, 1080, 1440);
-  if (isMidnight) {
-    paperGrad.addColorStop(0, 'rgba(229, 179, 98, 0.14)');
-    paperGrad.addColorStop(0.55, 'rgba(29, 24, 21, 0.4)');
-    paperGrad.addColorStop(1, 'rgba(180, 105, 38, 0.2)');
-  } else if (isAurora) {
-    paperGrad.addColorStop(0, 'rgba(98, 179, 232, 0.18)');
-    paperGrad.addColorStop(0.55, 'rgba(18, 30, 46, 0.45)');
-    paperGrad.addColorStop(1, 'rgba(162, 138, 224, 0.18)');
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1440);
+  if (isDark) {
+    grad.addColorStop(0, 'rgba(186, 230, 253, 0.06)');
+    grad.addColorStop(1, 'rgba(10, 12, 26, 0.30)');
   } else {
-    paperGrad.addColorStop(0, 'rgba(255, 255, 255, 0.65)');
-    paperGrad.addColorStop(0.5, 'rgba(244, 239, 229, 0.35)');
-    paperGrad.addColorStop(1, 'rgba(232, 224, 210, 0.55)');
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+    grad.addColorStop(1, 'rgba(224, 231, 241, 0.56)');
   }
-  ctx.fillStyle = paperGrad;
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1080, 1440);
 
-  const subInk = isMidnight ? '#E8C589' : isAurora ? '#93C5FD' : '#736A61';
-  const mainInk = isMidnight ? '#F7F1E7' : isAurora ? '#F0F6FC' : '#25211D';
-  const mutedInk = isMidnight
-    ? 'rgba(232, 197, 137, 0.68)'
-    : isAurora
-    ? 'rgba(147, 197, 253, 0.68)'
-    : 'rgba(115, 106, 97, 0.72)';
-  const ruleColor = isMidnight
-    ? 'rgba(232, 197, 137, 0.25)'
-    : isAurora
-    ? 'rgba(147, 197, 253, 0.25)'
-    : 'rgba(146, 136, 122, 0.3)';
+  if (typeof Path2D !== 'undefined') {
+    ctx.save();
+    ctx.translate(42, 42);
+    ctx.scale(996 / 220, 1356 / 314);
+    const swirlPath = new Path2D(MINDSTONE_SWIRL_PATH);
+    ctx.fillStyle = isDark ? 'rgba(147, 197, 253, 0.08)' : 'rgba(203, 212, 226, 0.36)';
+    ctx.fill(swirlPath, 'evenodd');
+    ctx.restore();
+  }
 
-  // 精致外框纸线
+  const inkMain = isDark ? '#F3F1EC' : '#18181B';
+  const inkSub = isDark ? 'rgba(243, 241, 236, 0.56)' : 'rgba(24, 24, 27, 0.52)';
+  const ruleColor = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(24, 24, 27, 0.12)';
+  const accentInk = isDark ? '#93C5FD' : '#3B5998';
+
   ctx.strokeStyle = ruleColor;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(46, 46, 1080 - 92, 1440 - 92);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(42, 42, 996, 1356, 40);
+  ctx.stroke();
 
-  // 尝试加载用户真实照片（仅当用户提供 photoUrl 时）
-  let loadedPhoto: HTMLImageElement | null = null;
-  if (cleanedPhoto) {
-    try {
-      const img = new window.Image();
-      img.crossOrigin = 'anonymous';
-      img.src = cleanedPhoto;
-      await new Promise((resolve) => {
-        img.onload = resolve;
-        img.onerror = resolve;
-      });
-      if (img.width > 0 && img.height > 0) {
-        loadedPhoto = img;
-      }
-    } catch {
-      loadedPhoto = null;
-    }
-  }
+  // 2. 顶部极简档案馆抬头
+  ctx.fillStyle = inkSub;
+  ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(editionLabel.toUpperCase(), 88, 122);
 
-  const contentX = 88;
-  const contentW = 1080 - contentX * 2; // 904
-
-  if (loadedPhoto) {
-    // === 形态 A：带照片的拍立得卡背 ===
-    const photoY = 92;
-    const photoH = 880;
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 6;
-    ctx.fillStyle = '#1E2430';
-    ctx.fillRect(contentX, photoY, contentW, photoH);
-    ctx.restore();
-
-    const scale = Math.max(contentW / loadedPhoto.width, photoH / loadedPhoto.height);
-    const drawW = loadedPhoto.width * scale;
-    const drawH = loadedPhoto.height * scale;
-    const drawX = contentX + (contentW - drawW) / 2;
-    const drawY = photoY + (photoH - drawH) / 2;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(contentX, photoY, contentW, photoH);
-    ctx.clip();
-    ctx.drawImage(loadedPhoto, drawX, drawY, drawW, drawH);
-
-    const vig = ctx.createRadialGradient(
-      contentX + contentW / 2,
-      photoY + photoH / 2,
-      contentW * 0.32,
-      contentX + contentW / 2,
-      photoY + photoH / 2,
-      contentW * 0.78
-    );
-    vig.addColorStop(0, 'transparent');
-    vig.addColorStop(1, 'rgba(10, 15, 30, 0.25)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(contentX, photoY, contentW, photoH);
-    ctx.restore();
-
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(contentX, photoY, contentW, photoH);
-
-    const bottomStartY = photoY + photoH + 56;
-    ctx.font = 'bold 30px "Courier New", monospace, sans-serif';
-    ctx.fillStyle = subInk;
-    ctx.fillText(`${dateText}  ·  ${cardTitle}`, contentX + 6, bottomStartY);
-
-    ctx.strokeStyle = ruleColor;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(contentX + 6, bottomStartY + 22);
-    ctx.lineTo(contentX + contentW - 6, bottomStartY + 22);
-    ctx.stroke();
-
-    if (cleanedNote) {
-      ctx.font = '500 34px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = mainInk;
-      drawWrappedLines(
-        ctx,
-        cleanedNote,
-        contentX + 6,
-        bottomStartY + 76,
-        contentW - 180,
-        52,
-        1305
-      );
-    }
-  } else {
-    // === 形态 B（仅文字信笺）或 形态 C（干净留白纸面） ===
-    // 顶部书页眉标
-    ctx.font = '700 26px "Courier New", monospace, sans-serif';
-    ctx.fillStyle = mutedInk;
-    ctx.fillText('LIFE PACK · ARCHIVE', contentX, 128);
-
-    if (cardCode) {
-      ctx.save();
-      ctx.textAlign = 'right';
-      ctx.fillText(cardCode, contentX + contentW, 128);
-      ctx.restore();
-    }
-
-    ctx.strokeStyle = ruleColor;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(contentX, 156);
-    ctx.lineTo(contentX + contentW, 156);
-    ctx.stroke();
-
-    // 日期与标题
-    ctx.font = '600 32px "Courier New", monospace, sans-serif';
-    ctx.fillStyle = subInk;
-    ctx.fillText(dateText, contentX, 240);
-
-    ctx.font = '800 54px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillStyle = mainInk;
-    ctx.fillText(cardTitle, contentX, 326);
-
-    if (cleanedNote) {
-      // 柔和的手账水平信笺细线
-      ctx.strokeStyle = ruleColor;
-      ctx.lineWidth = 1;
-      for (let y = 470; y <= 1070; y += 76) {
-        ctx.beginPath();
-        ctx.moveTo(contentX, y);
-        ctx.lineTo(contentX + contentW, y);
-        ctx.stroke();
-      }
-
-      ctx.font = '500 40px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = mainInk;
-      drawWrappedLines(ctx, cleanedNote, contentX + 4, 456, contentW - 8, 76, 1120);
-    } else {
-      // 干净留白纸面：一枚克制居中的星标纹章，无任何缺失警告或假文案
-      const cx = 540;
-      const cy = 720;
-      ctx.save();
-      ctx.strokeStyle = ruleColor;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 136, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.setLineDash([6, 8]);
-      ctx.arc(cx, cy, 114, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.font = '600 44px "PingFang SC", sans-serif';
-      ctx.fillStyle = subInk;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('✦', cx, cy - 18);
-
-      ctx.font = '600 28px "PingFang SC", sans-serif';
-      ctx.fillStyle = mutedInk;
-      ctx.fillText('留白本身，也属于这一刻', cx, cy + 40);
-      ctx.restore();
-    }
-  }
-
-  // 底部收藏个人序号（如：我的第 001 张）
   if (personalSerialText) {
-    ctx.save();
-    ctx.font = '700 28px "Courier New", "PingFang SC", monospace, sans-serif';
-    ctx.fillStyle = subInk;
-    ctx.fillText(personalSerialText, contentX + 6, 1356);
-    ctx.restore();
+    ctx.fillStyle = accentInk;
+    ctx.font = '700 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(personalSerialText, 992, 122);
   }
 
-  // 4. 右下角克制火漆印章
-  const sealCenterX = contentX + contentW - 76;
-  const sealCenterY = 1440 - 134;
-  const sealRadius = 60;
-
-  ctx.save();
-  ctx.translate(sealCenterX, sealCenterY);
-  ctx.rotate(-0.14);
-
-  const sealFill = isAurora
-    ? 'rgba(98, 179, 232, 0.16)'
-    : isMidnight
-    ? 'rgba(229, 179, 98, 0.16)'
-    : 'rgba(196, 137, 46, 0.13)';
-  const sealStroke = isAurora
-    ? 'rgba(147, 197, 253, 0.78)'
-    : isMidnight
-    ? 'rgba(232, 197, 137, 0.82)'
-    : 'rgba(168, 108, 32, 0.72)';
-  const sealTextFill = isAurora ? '#93C5FD' : isMidnight ? '#E8C589' : '#9A631B';
-
-  ctx.beginPath();
-  ctx.arc(0, 0, sealRadius, 0, Math.PI * 2);
-  ctx.fillStyle = sealFill;
-  ctx.fill();
-  ctx.strokeStyle = sealStroke;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(0, 0, sealRadius - 8, 0, Math.PI * 2);
-  ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = sealStroke;
+  ctx.strokeStyle = ruleColor;
   ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(88, 154);
+  ctx.lineTo(992, 154);
   ctx.stroke();
 
-  ctx.setLineDash([]);
-  ctx.font = 'bold 17px "PingFang SC", sans-serif';
-  ctx.fillStyle = sealTextFill;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(sealText, 0, 0);
+  // 3. 卡名与日期/地点
+  ctx.textAlign = 'left';
+  ctx.fillStyle = inkMain;
+  ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+  ctx.fillText(cardTitle || '今日生活小事', 88, 244);
 
-  ctx.restore();
+  const metaParts = [dateText, cardCode, cleanedLocation].filter(Boolean);
+  ctx.fillStyle = inkSub;
+  ctx.font = '500 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  ctx.fillText(metaParts.join('  ·  '), 88, 294);
 
-  return canvas.toDataURL('image/png', 0.94);
+  // 4. 正文内容区（有图 / 仅文字 / 留白）
+  let photoLoaded: HTMLImageElement | null = null;
+  if (cleanedPhoto) {
+    photoLoaded = await loadImage(cleanedPhoto);
+  }
+
+  if (photoLoaded) {
+    const frameX = 88;
+    const frameY = 344;
+    const frameW = 904;
+    const frameH = 528;
+
+    ctx.save();
+    ctx.fillStyle = isDark ? '#1E212B' : '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,0,0,0.12)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    ctx.beginPath();
+    ctx.roundRect(frameX, frameY, frameW, frameH, 24);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(frameX + 14, frameY + 14, frameW - 28, frameH - 28, 16);
+    ctx.clip();
+
+    const iw = photoLoaded.naturalWidth || photoLoaded.width || 1;
+    const ih = photoLoaded.naturalHeight || photoLoaded.height || 1;
+    const innerW = frameW - 28;
+    const innerH = frameH - 28;
+    const scale = Math.max(innerW / iw, innerH / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(
+      photoLoaded,
+      frameX + 14 + (innerW - dw) / 2,
+      frameY + 14 + (innerH - dh) / 2,
+      dw,
+      dh
+    );
+    ctx.restore();
+
+    if (cleanedNote) {
+      ctx.fillStyle = inkMain;
+      ctx.font = '500 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      drawWrappedLines(ctx, cleanedNote, 92, 944, 896, 48, 1105);
+    }
+  } else if (cleanedNote) {
+    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.74)';
+    ctx.strokeStyle = ruleColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(88, 368, 904, 680, 28);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = inkSub;
+    ctx.font = '600 22px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText('PERSONAL MEMORY · PRIVATE', 136, 434);
+
+    ctx.fillStyle = inkMain;
+    ctx.font = '500 38px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    drawWrappedLines(ctx, cleanedNote, 136, 514, 808, 62, 1000);
+  } else {
+    ctx.strokeStyle = ruleColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(88, 388, 904, 600, 28);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = inkSub;
+    ctx.font = '500 30px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('此刻安静地留在这里', 540, 672);
+    ctx.font = '500 22px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText('NO TRACE REQUIRED · LIFE PACK', 540, 726);
+    ctx.textAlign = 'left';
+  }
+
+  // 5. 底部留白印记 + 左下角 24K 鎏金火漆印章（1:1 复刻素材库/Airbnb 图 2）
+  ctx.strokeStyle = ruleColor;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(88, 1280);
+  ctx.lineTo(992, 1280);
+  ctx.stroke();
+
+  if (showGoldWaxSeal) {
+    const waxUrl = renderSettledGoldWaxSealDataUrl();
+    if (waxUrl) {
+      const waxImg = await loadImage(waxUrl);
+      if (waxImg) {
+        ctx.drawImage(waxImg, 64, 1112, 264, 264);
+      }
+    }
+    ctx.fillStyle = inkSub;
+    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(sealText, 336, 1344);
+  } else {
+    ctx.fillStyle = inkSub;
+    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(sealText, 88, 1344);
+  }
+
+  ctx.textAlign = 'right';
+  ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText('LIFE PACK', 992, 1344);
+
+  return canvas.toDataURL('image/png');
 }

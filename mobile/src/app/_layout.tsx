@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StyleSheet } from 'react-native';
 import { ThemeProvider, useTheme } from '../theme/ThemeContext';
+import { DesktopWebStyles } from '../components/DesktopWebStyles';
+import { FluidNoticeHost } from '../components/motion/FluidNoticeHost';
+import { AppleInvitesSplash } from '../components/AppleInvitesSplash';
+import { SplashState } from '../services/SplashState';
 
 function RootNav() {
   const { colors, statusBarStyle } = useTheme();
@@ -70,10 +74,15 @@ function RootNav() {
   );
 }
 
-import { DesktopWebStyles } from '../components/DesktopWebStyles';
-import { FluidNoticeHost } from '../components/motion/FluidNoticeHost';
-
 export default function RootLayout() {
+  const [splashVisible, setSplashVisible] = useState<boolean>(() =>
+    SplashState.shouldShowOnColdStart()
+  );
+
+  useEffect(() => {
+    return SplashState.subscribe((next) => setSplashVisible(next));
+  }, []);
+
   return (
     <GestureHandlerRootView style={styles.container}>
       <DesktopWebStyles />
@@ -81,6 +90,10 @@ export default function RootLayout() {
         <ThemeProvider>
           <RootNav />
           <FluidNoticeHost />
+          <AppleInvitesSplash
+            visible={splashVisible}
+            onDismiss={() => SplashState.dismiss()}
+          />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

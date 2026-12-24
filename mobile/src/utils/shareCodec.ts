@@ -3,16 +3,16 @@ import QRCode from 'qrcode';
 import { Platform } from 'react-native';
 import type { CardDefinition, UserCardInstance } from '../types/card';
 
-const SHARE_SNAPSHOTS_KEY = 'lifepack_shared_snapshots_v1';
+const SHARE_SNAPSHOTS_KEY = 'lifepack_shared_snapshots_v2';
 
 export interface ShareSnapshotPayload {
   shareId: string;
   cardId: string;
   cardCode: string;
   cardTitle: string;
-  userNote: string;
+  /** 仅当用户主动勾选「附带我的卡背寄语」时才会保存，默认为空字符串以保护隐私 */
+  sharedNote: string;
   recordDate: string;
-  mediaType?: 'photo' | 'live_photo' | 'video';
   createdAt: string;
 }
 
@@ -30,19 +30,29 @@ export function getShareWebOrigin(): string {
 export async function createCardShareRecord(params: {
   card: CardDefinition;
   instance?: UserCardInstance | null;
-  userNote: string;
+  includePersonalNote: boolean;
+  personalNote?: string;
   recordDate: string;
-}): Promise<{ shareId: string; shareUrl: string; routePath: string; snapshot: ShareSnapshotPayload }> {
-  const { card, instance, userNote, recordDate } = params;
+}): Promise<{
+  shareId: string;
+  shareUrl: string;
+  routePath: string;
+  snapshot: ShareSnapshotPayload;
+}> {
+  const { card, instance, includePersonalNote, personalNote, recordDate } = params;
   const shareId = instance?.shareId || randomShareId();
+  const optedInNote =
+    includePersonalNote && personalNote?.trim()
+      ? personalNote.trim().slice(0, 140)
+      : '';
+
   const snapshot: ShareSnapshotPayload = {
     shareId,
     cardId: card.id,
     cardCode: card.cardCode,
     cardTitle: card.title,
-    userNote: (userNote || card.quote || '').slice(0, 140),
+    sharedNote: optedInNote,
     recordDate,
-    mediaType: instance?.memoryMediaType || 'photo',
     createdAt: new Date().toISOString(),
   };
 
@@ -57,10 +67,10 @@ export async function createCardShareRecord(params: {
 
   const qs = new URLSearchParams();
   qs.set('c', card.id);
-  qs.set('n', snapshot.userNote);
   qs.set('d', recordDate);
-  if (snapshot.mediaType && snapshot.mediaType !== 'photo') {
-    qs.set('m', snapshot.mediaType);
+  // 严格隐私边界：默认绝不将私密文字拼入 URL，仅当用户显式开启开关才附带
+  if (optedInNote) {
+    qs.set('n', optedInNote);
   }
 
   const routePath = `/share/${shareId}?${qs.toString()}`;
@@ -68,7 +78,9 @@ export async function createCardShareRecord(params: {
   return { shareId, shareUrl, routePath, snapshot };
 }
 
-export async function loadShareSnapshot(shareId: string): Promise<ShareSnapshotPayload | null> {
+export async function loadShareSnapshot(
+  shareId: string
+): Promise<ShareSnapshotPayload | null> {
   if (!shareId) return null;
   try {
     const raw = await AsyncStorage.getItem(SHARE_SNAPSHOTS_KEY);
@@ -87,7 +99,9 @@ export function drawQrMatrixOnCanvas(
   y: number,
   boxSize: number
 ): void {
-  const qr = QRCode.create(text || 'https://lifepack.app', { errorCorrectionLevel: 'M' });
+  const qr = QRCode.create(text || 'https://lifepack.app', {
+    errorCorrectionLevel: 'M',
+  });
   const modules = qr.modules;
   const count = modules.size;
   const marginModules = 2;
@@ -97,10 +111,10 @@ export function drawQrMatrixOnCanvas(
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
-  ctx.roundRect(x, y, boxSize, boxSize, 14);
+  ctx.roundRect(x, y, boxSize, boxSize, 12);
   ctx.fill();
 
-  ctx.fillStyle = '#091224';
+  ctx.fillStyle = '#18181B';
   for (let row = 0; row < count; row++) {
     for (let col = 0; col < count; col++) {
       if (modules.get(row, col)) {

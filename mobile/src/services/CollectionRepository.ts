@@ -1,28 +1,44 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CardDefinition, UserCardInstance } from '../types/card';
-import { INITIAL_USER_INSTANCES } from '../data/mockCards';
-import { CardRepository } from './CardRepository';
 import {
-  AchievementService,
-  type UnsealSettlementResult,
-} from './AchievementService';
-import { PackRepository } from './PackRepository';
+  SeriesDefinition,
+  UserCardInstance,
+  normalizeUserCardStatus,
+} from '../types/card';
+import { deriveMemoryStatus } from '../types/memory';
+import { CardRepository } from './CardRepository';
+import { PackRepository, getTodayIsoDate } from './PackRepository';
 import { MemoryRepository } from './MemoryRepository';
-import { TaskRepository } from './TaskRepository';
-import type { CollectInstanceOptions, ICollectionRepository } from './contracts';
+import { AnalyticsService } from './AnalyticsService';
+import type {
+  CollectInstanceOptions,
+  ICollectionRepository,
+  SeriesProgressSnapshot,
+} from './contracts';
 
-const INSTANCES_STORAGE_KEY = 'lifepack_user_card_instances_v1';
+const INSTANCES_STORAGE_KEY = 'lifepack_user_card_instances_v2';
 
+/**
+ * LIFE PACK V2.1 个人卡牌实例仓储：
+ * 1. 新用户 100% 干净零假数据起航（绝不预填 16 张伪造记忆）；
+ * 2. 严格遵循 V2.0 §4.4 生命周期：SEALED -> ACTIVE -> UNLOCKED_MEMORY -> COLLECTED（及无惩罚 SKIPPED）；
+ * 3. 移除所有 XP/等级/拼图耦合，新增「系列集齐解锁 3D 手办展台」实时检测与实体闪卡意向探针；
+ * 4. 仅在设置页提供显式「加载演示合集」供内部预览完整卡册与 3D 奖励展台。
+ */
 class CollectionRepositoryImpl implements ICollectionRepository {
   private instances: UserCardInstance[] = [];
   private initialized = false;
-  private lastSettlement: UnsealSettlementResult | null = null;
+  private newlyUnlockedSeriesQueue: SeriesDefinition[] = [];
 
   private normalizeInstances(): boolean {
     let mutated = false;
     let maxSerial = 0;
 
     for (const inst of this.instances) {
+      const normalizedStatus = normalizeUserCardStatus(inst.status);
+      if (inst.status !== normalizedStatus) {
+        inst.status = normalizedStatus;
+        mutated = true;
+      }
       if (
         typeof inst.personalSerialNumber === 'number' &&
         inst.personalSerialNumber > maxSerial
@@ -37,13 +53,17 @@ class CollectionRepositoryImpl implements ICollectionRepository {
         inst.drawnAt = inst.obtainedAt;
         mutated = true;
       }
+      if (!inst.drawDate && (inst.drawnAt || inst.obtainedAt)) {
+        inst.drawDate = (inst.drawnAt || inst.obtainedAt).slice(0, 10);
+        mutated = true;
+      }
       if (inst.status === 'COLLECTED' && !inst.collectedAt) {
-        inst.collectedAt = inst.completedAt || inst.obtainedAt || new Date().toISOString();
+        inst.collectedAt =
+          inst.completedAt || inst.obtainedAt || new Date().toISOString();
         mutated = true;
       }
     }
 
-    // 为历史已收藏实例按时间顺序稳定补齐 personalSerialNumber（绝不打乱已有序号）
     const unnumberedCollected = this.instances
       .filter((i) => i.status === 'COLLECTED' && !i.personalSerialNumber)
       .sort((a, b) => {
@@ -74,28 +94,22 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     return maxSerial + 1;
   }
 
-  private async init() {
+  private async init(): Promise<void> {
     if (this.initialized) return;
     try {
       const stored = await AsyncStorage.getItem(INSTANCES_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        this.instances = Array.isArray(parsed)
-          ? parsed
-          : INITIAL_USER_INSTANCES.map((i) => ({ ...i }));
+        this.instances = Array.isArray(parsed) ? parsed : [];
       } else {
-        this.instances = INITIAL_USER_INSTANCES.map((i) => ({ ...i }));
+        // 新用户完全干净起航，不灌入伪造历史藏卡
+        this.instances = [];
       }
     } catch {
-      this.instances = INITIAL_USER_INSTANCES.map((i) => ({ ...i }));
-    }
-    if (!Array.isArray(this.instances)) {
-      this.instances = INITIAL_USER_INSTANCES.map((i) => ({ ...i }));
+      this.instances = [];
     }
 
-    // 一次性幂等将历史实例上平铺的记忆字段迁入独立 MemoryRepository
     await MemoryRepository.migrateFromLegacyInstances(this.instances);
-
     const changed = this.normalizeInstances();
     this.initialized = true;
     if (changed) {
@@ -114,9 +128,6 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     return found ? { ...found } : undefined;
   }
 
-  /**
-   * 幂等写入抽卡实例：同时按 instanceId 与 idempotencyKey 去重，绝不因连点/重放产生双份实例
-   */
   async addInstance(instance: UserCardInstance): Promise<UserCardInstance> {
     await this.init();
     const existing = this.instances.find(
@@ -130,11 +141,14 @@ class CollectionRepositoryImpl implements ICollectionRepository {
       return { ...existing };
     }
 
+    const now = new Date().toISOString();
     const normalized: UserCardInstance = {
       ...instance,
+      status: normalizeUserCardStatus(instance.status),
       cardVersion: instance.cardVersion ?? 1,
-      drawnAt: instance.drawnAt || instance.obtainedAt || new Date().toISOString(),
-      obtainedAt: instance.obtainedAt || instance.drawnAt || new Date().toISOString(),
+      drawnAt: instance.drawnAt || instance.obtainedAt || now,
+      obtainedAt: instance.obtainedAt || instance.drawnAt || now,
+      drawDate: instance.drawDate || (instance.drawnAt || now).slice(0, 10),
     };
 
     this.instances.unshift(normalized);
@@ -142,9 +156,7 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     return { ...normalized };
   }
 
-  /**
-   * 接受生活奇遇：SEALED -> ACTIVE（已进入 COMPLETED / COLLECTED 时不回退）
-   */
+  /** SEALED -> ACTIVE（接受今日小事） */
   async acceptTask(instanceId: string): Promise<UserCardInstance | undefined> {
     await this.init();
     const instance = this.instances.find((i) => i.instanceId === instanceId);
@@ -155,6 +167,13 @@ class CollectionRepositoryImpl implements ICollectionRepository {
       instance.acceptedAt = instance.acceptedAt || new Date().toISOString();
       instance.deferredAt = undefined;
       await this.persist();
+      const card = await CardRepository.getCardById(instance.cardId);
+      await AnalyticsService.track('task_accepted', {
+        cardId: instance.cardId,
+        cardCode: card?.cardCode || '',
+        seriesId: card?.seriesId || '',
+        eventCategory: card?.eventCategory || 'self',
+      });
     } else if (instance.status === 'ACTIVE' && instance.deferredAt) {
       instance.deferredAt = undefined;
       await this.persist();
@@ -162,9 +181,7 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     return { ...instance };
   }
 
-  /**
-   * 暂存 / 稍后再做：零惩罚、不回退状态，仅标记暂存时间便于安静退回
-   */
+  /** 暂时搁置（零惩罚，保留待办随时回来） */
   async deferTask(instanceId: string): Promise<UserCardInstance | undefined> {
     await this.init();
     const instance = this.instances.find((i) => i.instanceId === instanceId);
@@ -173,81 +190,75 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     if (instance.status === 'SEALED' || instance.status === 'ACTIVE') {
       instance.deferredAt = new Date().toISOString();
       await this.persist();
+      const card = await CardRepository.getCardById(instance.cardId);
+      await AnalyticsService.track('task_deferred', {
+        cardId: instance.cardId,
+        cardCode: card?.cardCode || '',
+        seriesId: card?.seriesId || '',
+      });
     }
     return { ...instance };
   }
 
-  /**
-   * 安全换一个任务（仅对未收藏的 SEALED / ACTIVE 生效，零惩罚且锁定新卡版本号）
-   */
-  async swapInstanceCard(
-    instanceId: string,
-    nextCard: CardDefinition
-  ): Promise<UserCardInstance | undefined> {
-    await this.init();
-    const instance = this.instances.find((i) => i.instanceId === instanceId);
-    if (!instance) return undefined;
-    if (instance.status === 'COLLECTED' || instance.status === 'COMPLETED') {
-      return { ...instance };
-    }
-
-    instance.cardId = nextCard.id;
-    instance.cardVersion = nextCard.assetVersion ?? 1;
-    instance.status = 'SEALED';
-    instance.acceptedAt = undefined;
-    instance.deferredAt = undefined;
-    await this.persist();
-    return { ...instance };
-  }
-
-  /**
-   * 标记任务已完成：SEALED | ACTIVE -> COMPLETED（等待可选记忆或直接收藏，绝不降级已收藏卡）
-   */
-  async markTaskCompleted(instanceId: string): Promise<UserCardInstance | undefined> {
+  /** 无惩罚跳过今日小事（不扣分、不重抽换卡、明天再开启新的一抽） */
+  async skipTask(instanceId: string): Promise<UserCardInstance | undefined> {
     await this.init();
     const instance = this.instances.find((i) => i.instanceId === instanceId);
     if (!instance) return undefined;
 
     if (instance.status === 'SEALED' || instance.status === 'ACTIVE') {
-      instance.status = 'COMPLETED';
-      instance.completedAt = instance.completedAt || new Date().toISOString();
+      instance.status = 'SKIPPED';
+      instance.skippedAt = new Date().toISOString();
       instance.deferredAt = undefined;
       await this.persist();
+      const card = await CardRepository.getCardById(instance.cardId);
+      await AnalyticsService.track('task_skipped', {
+        cardId: instance.cardId,
+        cardCode: card?.cardCode || '',
+        seriesId: card?.seriesId || '',
+      });
     }
     return { ...instance };
   }
 
-  consumeLastUnsealSettlement(): UnsealSettlementResult | null {
-    const val = this.lastSettlement;
-    this.lastSettlement = null;
-    return val;
+  /** SEALED | ACTIVE -> UNLOCKED_MEMORY（完成体验，进入可选记忆阶段） */
+  async unlockMemory(instanceId: string): Promise<UserCardInstance | undefined> {
+    await this.init();
+    const instance = this.instances.find((i) => i.instanceId === instanceId);
+    if (!instance) return undefined;
+
+    if (instance.status === 'SEALED' || instance.status === 'ACTIVE') {
+      const now = new Date().toISOString();
+      instance.status = 'UNLOCKED_MEMORY';
+      instance.unlockedMemoryAt = instance.unlockedMemoryAt || now;
+      instance.completedAt = instance.completedAt || now;
+      instance.deferredAt = undefined;
+      await this.persist();
+      const card = await CardRepository.getCardById(instance.cardId);
+      await AnalyticsService.track('task_completed', {
+        cardId: instance.cardId,
+        cardCode: card?.cardCode || '',
+        seriesId: card?.seriesId || '',
+        eventCategory: card?.eventCategory || 'self',
+      });
+    }
+    return { ...instance };
   }
 
-  private async settleFirstTimeUnseal(instance: UserCardInstance): Promise<void> {
-    if (instance.xpAwarded) return;
-    try {
-      const allCards = await CardRepository.getAllCards();
-      const card = allCards.find((c) => c.id === instance.cardId);
-      const settlement = await AchievementService.settleCardUnseal(
-        instance,
-        card,
-        allCards,
-        this.instances
-      );
-      instance.xpAwarded = true;
-      this.lastSettlement = settlement;
-    } catch {
-      // 成就结算失败不应阻塞卡片收藏
-      instance.xpAwarded = true;
-    }
+  /** 兼容旧方法别名 */
+  async markTaskCompleted(instanceId: string): Promise<UserCardInstance | undefined> {
+    return this.unlockMemory(instanceId);
+  }
+
+  consumeNewlyUnlockedSeries(): SeriesDefinition | null {
+    return this.newlyUnlockedSeriesQueue.shift() || null;
   }
 
   /**
-   * 正式收进卡册（幂等）：
-   * - 状态流转至 COLLECTED；
-   * - 首次收藏分配个人唯一序号 personalSerialNumber；
-   * - 可选记忆写入独立 MemoryRepository（无文字无图同样合法）；
-   * - 首次收藏自动点亮下一块拼图碎片并结算成就经验，重复调用零副作用。
+   * 正式收进卡册（严格幂等）：
+   * - 流转至 COLLECTED 并分配个人序号；
+   * - 可选记忆写入独立 MemoryRepository（无图无字同样完整入册）；
+   * - 自动检测是否刚好集齐某 6 张小系列，从而解锁专属 3D 手办展台奖励！
    */
   async collectInstance(
     instanceId: string,
@@ -257,10 +268,19 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     const instance = this.instances.find((i) => i.instanceId === instanceId);
     if (!instance) return undefined;
 
+    const allSeries = await CardRepository.getAllSeries();
+    const cardDef = await CardRepository.getCardById(instance.cardId);
+    const prevUnlockedIds = new Set(
+      (await this.getSeriesProgressList(allSeries))
+        .filter((s) => s.isUnlocked3D)
+        .map((s) => s.series.id)
+    );
+
     const now = new Date().toISOString();
     const wasAlreadyCollected = instance.status === 'COLLECTED';
 
     instance.status = 'COLLECTED';
+    instance.unlockedMemoryAt = instance.unlockedMemoryAt || now;
     instance.completedAt = instance.completedAt || now;
     instance.collectedAt = instance.collectedAt || now;
     instance.deferredAt = undefined;
@@ -269,133 +289,212 @@ class CollectionRepositoryImpl implements ICollectionRepository {
       instance.personalSerialNumber = this.getNextSerialNumber();
     }
 
-    // 可选写入独立 MemoryRepository（绝不写入假默认文案）
     if (
       options &&
-      (options.memoryText !== undefined || options.memoryPhotoUri !== undefined)
+      (options.memoryText !== undefined ||
+        options.memoryPhotoUri !== undefined ||
+        options.locationText !== undefined)
     ) {
-      await MemoryRepository.upsertMemory(instance.instanceId, {
+      const savedMem = await MemoryRepository.upsertMemory(instance.instanceId, {
         text: options.memoryText,
         photoUri: options.memoryPhotoUri,
+        locationText: options.locationText,
+      });
+      await AnalyticsService.track('memory_saved', {
+        cardId: instance.cardId,
+        cardCode: cardDef?.cardCode || '',
+        memoryStatus: deriveMemoryStatus(savedMem),
+      });
+    } else if (!wasAlreadyCollected) {
+      await AnalyticsService.track('memory_saved', {
+        cardId: instance.cardId,
+        cardCode: cardDef?.cardCode || '',
+        memoryStatus: 'NONE',
       });
     }
 
-    // 首次收藏点亮拼图碎片（V1.0 §2.8 & C4）
-    if (!instance.puzzleAwarded) {
-      instance.puzzleAwarded = true;
-      try {
-        await TaskRepository.awardNextPuzzlePiece();
-      } catch {
-        // ignore puzzle storage failure
+    await this.persist();
+
+    // 检测是否触发系列毕业（集齐 6 张解锁专属 3D 手办展台）
+    if (!wasAlreadyCollected) {
+      const nextProgress = await this.getSeriesProgressList(allSeries);
+      for (const snap of nextProgress) {
+        if (snap.isUnlocked3D && !prevUnlockedIds.has(snap.series.id)) {
+          this.newlyUnlockedSeriesQueue.push(snap.series);
+          await AnalyticsService.track('series_3d_unlocked', {
+            seriesId: snap.series.id,
+            collectedCount: snap.collectedCount,
+            totalCount: snap.totalCount,
+          });
+        }
       }
     }
 
-    if (!wasAlreadyCollected || !instance.xpAwarded) {
-      await this.settleFirstTimeUnseal(instance);
-    }
+    return { ...instance };
+  }
 
+  /**
+   * 实体闪卡意向探针（V2.0 §13.4 低成本验证实体付费意愿）
+   */
+  async togglePhysicalCardInterest(
+    instanceId: string
+  ): Promise<UserCardInstance | undefined> {
+    await this.init();
+    const instance = this.instances.find((i) => i.instanceId === instanceId);
+    if (!instance) return undefined;
+    instance.physicalCardInterested = !instance.physicalCardInterested;
+    await this.persist();
+    const card = await CardRepository.getCardById(instance.cardId);
+    await AnalyticsService.track('physical_card_interest', {
+      cardId: instance.cardId,
+      cardCode: card?.cardCode || '',
+      editionType: card?.editionType || 'daily',
+      ipId: card?.ipId || 'none',
+      interested: Boolean(instance.physicalCardInterested),
+    });
+    return { ...instance };
+  }
+
+  async toggleFavorite(instanceId: string): Promise<UserCardInstance | undefined> {
+    await this.init();
+    const instance = this.instances.find((i) => i.instanceId === instanceId);
+    if (!instance) return undefined;
+    instance.isFavorite = !instance.isFavorite;
     await this.persist();
     return { ...instance };
   }
 
-  async completeTask(
-    instanceId: string,
-    memoryText?: string,
-    memoryPhotoUri?: string
-  ): Promise<UserCardInstance | undefined> {
-    const hasMemoryInput =
-      memoryText !== undefined || memoryPhotoUri !== undefined;
-    return this.collectInstance(
-      instanceId,
-      hasMemoryInput
-        ? {
-            memoryText,
-            memoryPhotoUri,
-          }
-        : undefined
-    );
-  }
-
-  async getLatestSealedOrActiveInstance(): Promise<UserCardInstance | undefined> {
+  async getSeriesProgressList(
+    seriesList: SeriesDefinition[]
+  ): Promise<SeriesProgressSnapshot[]> {
     await this.init();
-    const found = this.instances.find(
-      (i) =>
-        i.status === 'SEALED' ||
-        i.status === 'ACTIVE' ||
-        i.status === 'COMPLETED'
+    const collectedCardIds = new Set(
+      this.instances
+        .filter((i) => i.status === 'COLLECTED')
+        .map((i) => i.cardId)
     );
-    return found ? { ...found } : undefined;
+    return seriesList.map((series) => {
+      const matched = series.cardIds.filter((cid) => collectedCardIds.has(cid));
+      const total = Math.max(1, series.cardIds.length);
+      return {
+        series,
+        collectedCardIds: matched,
+        collectedCount: matched.length,
+        totalCount: series.cardIds.length,
+        progressRatio: Math.min(1, matched.length / total),
+        isUnlocked3D: series.cardIds.length > 0 && matched.length >= series.cardIds.length,
+      };
+    });
   }
 
   /**
-   * 获取首页展柜应当展示的今日焦点卡片（无论处于 SEALED / ACTIVE / COMPLETED / COLLECTED 均保持驻留）
+   * 获取首页展台今日焦点实例：
+   * 1. 若今日已抽卡，优先返回今日那张卡（无论处于 SEALED / ACTIVE / UNLOCKED_MEMORY / COLLECTED / SKIPPED）；
+   * 2. 若今日尚未抽卡，返回 undefined（首页呈现未拆今日卡包，允许自然日每日一抽）。
    */
-  async getTodayShowcaseInstance(
+  async getTodayInstance(
     todayInstanceId?: string | null,
-    todayIsoDate?: string
+    todayIsoDate: string = getTodayIsoDate()
   ): Promise<UserCardInstance | undefined> {
     await this.init();
     if (todayInstanceId) {
       const exact = this.instances.find((i) => i.instanceId === todayInstanceId);
       if (exact) return { ...exact };
     }
-    if (todayIsoDate) {
-      const drawnToday = this.instances.find((i) => {
-        const ts = i.drawnAt || i.obtainedAt;
-        return typeof ts === 'string' && ts.slice(0, 10) === todayIsoDate;
-      });
-      if (drawnToday) return { ...drawnToday };
-    }
-    const pending = this.instances.find(
-      (i) =>
-        i.status === 'SEALED' ||
-        i.status === 'ACTIVE' ||
-        i.status === 'COMPLETED'
-    );
-    return pending ? { ...pending } : undefined;
+    const drawnToday = this.instances.find((i) => {
+      const d = i.drawDate || (i.drawnAt || i.obtainedAt || '').slice(0, 10);
+      return d === todayIsoDate;
+    });
+    return drawnToday ? { ...drawnToday } : undefined;
   }
 
-  async getActiveTaskInstance(): Promise<UserCardInstance | undefined> {
-    return this.getLatestSealedOrActiveInstance();
-  }
-
-  async unsealInstance(
-    instanceId: string,
-    _memoryOption?: string,
-    memoryText?: string
-  ): Promise<UserCardInstance | undefined> {
-    return this.collectInstance(
-      instanceId,
-      memoryText !== undefined ? { memoryText } : undefined
-    );
-  }
-
-  async toggleFavorite(instanceId: string): Promise<UserCardInstance | undefined> {
+  /** 获取之前搁置未完成的历史待体验实例（供今日页次级轻提示查看，不阻断今日新抽） */
+  async getPendingInstances(excludeInstanceId?: string): Promise<UserCardInstance[]> {
     await this.init();
-    const instance = this.instances.find((i) => i.instanceId === instanceId);
-    if (instance) {
-      instance.isFavorite = !instance.isFavorite;
-      await this.persist();
-      return { ...instance };
-    }
-    return undefined;
+    return this.instances
+      .filter(
+        (i) =>
+          i.instanceId !== excludeInstanceId &&
+          (i.status === 'SEALED' ||
+            i.status === 'ACTIVE' ||
+            i.status === 'UNLOCKED_MEMORY')
+      )
+      .map((i) => ({ ...i }));
   }
 
   /**
-   * 安全重置用户收集卡片状态（清空实例与独立记忆，恢复初始演示状态，绝不抹除用户系统偏好）
+   * 仅由设置页显式触发的演示模式：载入 1 个完整集齐的 6 张 Series 01 蓝莓系列 + 2 张其他系列藏卡，
+   * 方便评审卡册、翻背记忆与 3D 蓝莓手办毕业奖励展台（不消耗今日抽卡机会）。
    */
-  async resetProgression(): Promise<void> {
-    this.instances = INITIAL_USER_INSTANCES.map((i) => ({ ...i }));
-    this.lastSettlement = null;
-    await MemoryRepository.resetAll();
-    await MemoryRepository.migrateFromLegacyInstances(this.instances);
-    this.normalizeInstances();
+  async loadDemoShowcaseSnapshot(): Promise<void> {
+    await this.init();
+    const seriesList = await CardRepository.getAllSeries();
+    const s1 = seriesList[0];
+    const s2 = seriesList[1];
+    if (!s1) return;
+
+    await this.resetProgression();
+    const demoNotes = [
+      '关掉台灯听完整首歌，居然把拖了两周的计划写完了开头。',
+      '泡了杯热乌龙拉伸三分钟，肩颈终于不像一块铁板。',
+      '克制住没反驳对方，先说了句你说得对，气氛意外轻松很多。',
+      '在窗边站了五分钟，对面楼居然还有七盏灯亮着。',
+      '给自己买了一支一直舍不得买的钢笔，今天也算好好照顾老己。',
+      '放下手机纯发呆十分钟，脑子像重启过一样清爽。',
+    ];
+
+    const demoIds = [...s1.cardIds, ...(s2 ? s2.cardIds.slice(0, 2) : [])];
+    const now = Date.now();
+    const created: UserCardInstance[] = [];
+
+    for (let i = 0; i < demoIds.length; i++) {
+      const cardId = demoIds[i];
+      const dt = new Date(now - (demoIds.length - i + 1) * 86400000);
+      const iso = dt.toISOString();
+      const dateStr = iso.slice(0, 10);
+      const instId = `LPI-DEMO-${String(i + 1).padStart(3, '0')}`;
+      created.unshift({
+        instanceId: instId,
+        cardId,
+        cardVersion: 1,
+        drawDate: dateStr,
+        status: 'COLLECTED',
+        obtainedAt: iso,
+        drawnAt: iso,
+        acceptedAt: iso,
+        unlockedMemoryAt: iso,
+        completedAt: iso,
+        collectedAt: iso,
+        personalSerialNumber: i + 1,
+        sourceType: 'demo_seed',
+      });
+      if (demoNotes[i]) {
+        await MemoryRepository.upsertMemory(instId, {
+          text: demoNotes[i],
+          locationText: i === 0 ? '书桌台灯下' : i === 3 ? '窗边' : undefined,
+        });
+      }
+    }
+
+    this.instances = created;
     this.initialized = true;
     await this.persist();
-    await Promise.all([
-      AchievementService.resetProgression(),
-      PackRepository.resetProgression(),
-    ]);
+  }
+
+  async resetProgression(): Promise<void> {
+    this.instances = [];
+    this.newlyUnlockedSeriesQueue = [];
+    this.initialized = true;
+    await MemoryRepository.resetAll();
+    await PackRepository.resetProgression();
+    try {
+      await Promise.all([
+        AsyncStorage.removeItem(INSTANCES_STORAGE_KEY),
+        AsyncStorage.removeItem('lifepack_user_card_instances_v1'),
+      ]);
+    } catch {
+      // ignore
+    }
   }
 
   async reloadFromStorage(): Promise<void> {
@@ -404,9 +503,12 @@ class CollectionRepositoryImpl implements ICollectionRepository {
     await this.init();
   }
 
-  private async persist() {
+  private async persist(): Promise<void> {
     try {
-      await AsyncStorage.setItem(INSTANCES_STORAGE_KEY, JSON.stringify(this.instances));
+      await AsyncStorage.setItem(
+        INSTANCES_STORAGE_KEY,
+        JSON.stringify(this.instances)
+      );
     } catch {
       // ignore
     }

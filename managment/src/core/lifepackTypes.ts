@@ -75,6 +75,10 @@ export interface TaskContent {
   fallbackPlan?: string;
   completionTitle: string;
   completionMessage: string;
+  /** V2.1 网感补刀副标题（搞怪或真诚，绝不说教） */
+  roastSubtitle?: string;
+  /** V2.1 完成后 IP 专属情绪回响（取代 XP 结算） */
+  completionEcho?: string;
   blessingTexts?: string[];
   recordPrompt?: string;
   recordOptions?: RecordOption[];
@@ -201,6 +205,10 @@ export interface CardDefinition {
   productionSpec?: CardProductionSpec;
   status: ProductionStatus;
   editorialStatus?: EditorialStatus;
+  /** V2.1 二元版本：日常事件卡 vs 时节限定卡（去等级化） */
+  editionType?: 'daily' | 'seasonal';
+  eventCategory?: 'food' | 'travel' | 'night' | 'emotion' | 'self' | 'social';
+  seasonalLabel?: string;
   assetVersion?: number;
   version: number;
   contextMatch?: CardContextMatch;

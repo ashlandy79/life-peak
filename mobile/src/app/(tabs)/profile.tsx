@@ -1,600 +1,691 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  Switch,
   TouchableOpacity,
-  Alert,
+  RefreshControl,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { MOCK_USER } from '../../data/mockUser';
-import { DoodleCat, DoodleSparkle } from '../../components/DoodleDeco';
-import { SettingsRepository, DEFAULT_USER_SETTINGS } from '../../services/SettingsRepository';
-import { CollectionRepository } from '../../services/CollectionRepository';
+import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { CardRepository } from '../../services/CardRepository';
-import { TaskRepository } from '../../services/TaskRepository';
+import { CollectionRepository } from '../../services/CollectionRepository';
 import { MemoryRepository } from '../../services/MemoryRepository';
 import {
-  AchievementService,
-  type AchievementSnapshot,
-  type EquippedRimId,
-} from '../../services/AchievementService';
-import { AchievementCabinetModal } from '../../components/AchievementCabinetModal';
-import {
-  LetterToPlayersModal,
-  hasUnreadPlayerLetter,
-  markPlayerLetterRead,
-} from '../../components/LetterToPlayersModal';
-import type { PolaroidThemeId } from '../../config/achievements';
-import { DESTINY_DRAFT_PACK_ID } from '../../data/mockPacks';
-import { useTheme } from '../../theme/ThemeContext';
-import { FullscreenThemeBackground } from '../../components/FullscreenThemeBackground';
-import { componentSizes, typography } from '../../theme/tokens';
-import { showNotice } from '../../services/NoticeService';
-import { ActivityHeatmapCard } from '../../components/ActivityHeatmapCard';
-import { DailyAtmosphereSheet } from '../../components/DailyAtmosphereSheet';
-import type { DailyJournalEntry } from '../../services/DailyJournalService';
-import { getTodayIsoDate } from '../../services/ContextDrawEngine';
-import type { UserCardInstance } from '../../types/card';
+  PhotoJournalRepository,
+  type PhotoJournalEntry,
+} from '../../services/PhotoJournalRepository';
+import { getTodayIsoDate } from '../../services/PackRepository';
+import { SplashState } from '../../services/SplashState';
+import { MOCK_USER } from '../../data/mockUser';
+import { IP_PROFILES } from '../../utils/cardDimensions';
+import { CardDefinition, UserCardInstance } from '../../types/card';
+import type { MemoryRecord } from '../../types/memory';
+import { StaticCardView } from '../../components/StaticCardView';
+import { RetroShareQrModal } from '../../components/RetroShareQrModal';
+import { LetterToPlayersModal } from '../../components/LetterToPlayersModal';
+import { MicroSound } from '../../services/MicroSoundService';
 
+const LING_AVATAR = require('../../../assets/spirit/ling_spirit.jpg');
+
+interface DaySlotInfo {
+  dateKey: string;
+  monthShort: string;
+  dayNum: number;
+  dowShort: string;
+  isToday: boolean;
+}
+
+interface WeekGroup {
+  weekNumber: number;
+  label: string;
+  days: DaySlotInfo[];
+}
+
+const MONTH_SHORTS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DOW_SHORTS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function toLocalDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getIsoWeekNumber(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+function buildRecentWeeks(todayKey: string): WeekGroup[] {
+  const now = new Date();
+  const dayOfWeek = now.getDay(); // 0=Sun..6=Sat
+  const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const mondayThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+
+  const buildWeek = (startMonday: Date, offsetIdx: number): WeekGroup => {
+    const days: DaySlotInfo[] = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(
+        startMonday.getFullYear(),
+        startMonday.getMonth(),
+        startMonday.getDate() + i
+      );
+      const key = toLocalDateKey(d);
+      days.push({
+        dateKey: key,
+        monthShort: MONTH_SHORTS[d.getMonth()],
+        dayNum: d.getDate(),
+        dowShort: DOW_SHORTS[d.getDay()],
+        isToday: key === todayKey,
+      });
+    }
+    const wkNum = getIsoWeekNumber(startMonday);
+    return {
+      weekNumber: wkNum,
+      label: offsetIdx === 0 ? `Week ${wkNum} · 本周` : `Week ${wkNum} · 上周`,
+      days,
+    };
+  };
+
+  const mondayPrevWeek = new Date(
+    mondayThisWeek.getFullYear(),
+    mondayThisWeek.getMonth(),
+    mondayThisWeek.getDate() - 7
+  );
+
+  return [buildWeek(mondayThisWeek, 0), buildWeek(mondayPrevWeek, 1)];
+}
+
+/**
+ * LIFE PACK V4.0「我的」档案页（1:1 复刻素材库 Retro 排版 + 3D Share 名片 + 日期下方真实记录墙）：
+ * - 顶部：Retro 衬线体账号头 + 圆形「灵」头像 + 真实足迹元信息 + 3 颗描边药丸按钮（含 3D 透视 Share Profile 名片）；
+ * - 中部：Retro 按周日期条（本周 / 上周），选中任意日期后，日期下方完整呈现当天拍的拍立得照片、收集/抽到的卡牌、写过的文案；
+ * - 底部：四位 IP 角色档案与玩家来信入口。
+ */
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
-  const isDesktop = windowWidth >= 960;
-  const { colors, isDark, themeMode, setThemeMode } = useTheme();
+  const { width: winWidth } = useWindowDimensions();
+  const isDesktop = winWidth >= 900;
 
-  const [reduceMotion, setReduceMotion] = useState(DEFAULT_USER_SETTINGS.reduceMotion);
-  const [hapticsEnabled, setHapticsEnabled] = useState(DEFAULT_USER_SETTINGS.hapticsEnabled);
-  const [soundEnabled, setSoundEnabled] = useState(DEFAULT_USER_SETTINGS.soundEnabled);
+  const todayKey = useMemo(() => getTodayIsoDate(), []);
+  const weeks = useMemo(() => buildRecentWeeks(todayKey), [todayKey]);
 
-  // 动态真实用户统计与探险成就档案
-  const [collectedCount, setCollectedCount] = useState<number>(0);
-  const [completedTaskCount, setCompletedTaskCount] = useState<number>(0);
-  const [memoryCount, setMemoryCount] = useState<number>(0);
-  const [userInstances, setUserInstances] = useState<UserCardInstance[]>([]);
-  const [achievementSnapshot, setAchievementSnapshot] = useState<AchievementSnapshot | null>(null);
-  const [cabinetVisible, setCabinetVisible] = useState(false);
-  const [letterVisible, setLetterVisible] = useState(false);
-  const [hasUnreadLetter, setHasUnreadLetter] = useState(false);
-  const [calendarSheetOpen, setCalendarSheetOpen] = useState(false);
-  const [calendarEditDate, setCalendarEditDate] = useState<string>(getTodayIsoDate());
-  const [calendarEditEntry, setCalendarEditEntry] = useState<DailyJournalEntry | null>(null);
-  const [calendarAutoFocus, setCalendarAutoFocus] = useState(false);
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const [instances, setInstances] = useState<UserCardInstance[]>([]);
+  const [cards, setCards] = useState<CardDefinition[]>([]);
+  const [memories, setMemories] = useState<MemoryRecord[]>([]);
+  const [photos, setPhotos] = useState<PhotoJournalEntry[]>([]);
+  const [completedSeriesCount, setCompletedSeriesCount] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // 加载持久化设置
-  useEffect(() => {
-    let mounted = true;
-    SettingsRepository.getSettings().then((s) => {
-      if (!mounted) return;
-      setReduceMotion(s.reduceMotion);
-      setHapticsEnabled(s.hapticsEnabled);
-      setSoundEnabled(s.soundEnabled);
-    });
+  const [shareOpen, setShareOpen] = useState(false);
+  const [showLetterModal, setShowLetterModal] = useState(false);
 
-    const unsubscribe = SettingsRepository.subscribe((s) => {
-      if (!mounted) return;
-      setReduceMotion(s.reduceMotion);
-      setHapticsEnabled(s.hapticsEnabled);
-      setSoundEnabled(s.soundEnabled);
-    });
-
-    return () => {
-      mounted = false;
-      unsubscribe();
-    };
-  }, []);
-
-  // 页面聚焦时刷新真实收集、任务统计与探险成就档案
-  const refreshStats = useCallback(async () => {
+  const loadData = useCallback(async () => {
     try {
-      const [instances, tasks, cards, memories] = await Promise.all([
+      const [allInsts, allCards, allSeries, allMemories, allPhotos] = await Promise.all([
         CollectionRepository.getUserCardInstances(),
-        TaskRepository.getDailyTasks(),
         CardRepository.getAllCards(),
+        CardRepository.getAllSeries(),
         MemoryRepository.getAllMemories(),
+        PhotoJournalRepository.getAllEntries(),
       ]);
-
-      const realCollected = instances.filter((i) => i && i.status === 'COLLECTED').length;
-      const realTasks = tasks.filter((t) => t && t.status === 'COMPLETED').length;
-      const realMemories = memories.length;
-
-      setCollectedCount(realCollected);
-      setCompletedTaskCount(realTasks);
-      setMemoryCount(realMemories);
-      setUserInstances(Array.isArray(instances) ? instances : []);
-
-      const snapshot = await AchievementService.getSnapshot(cards, instances);
-      setAchievementSnapshot(snapshot);
-      const unread = await hasUnreadPlayerLetter();
-      setHasUnreadLetter(unread);
-    } catch {
-      // ignore
+      const progressList = await CollectionRepository.getSeriesProgressList(allSeries);
+      setInstances(allInsts);
+      setCards(allCards);
+      setMemories(allMemories);
+      setPhotos(allPhotos);
+      setCompletedSeriesCount(progressList.filter((s) => s.isUnlocked3D).length);
+    } catch (err) {
+      console.error('[ProfileScreen] load failed:', err);
     }
   }, []);
-
-  const handleClaimAchievement = async (achievementId: string) => {
-    const res = await AchievementService.claimReward(achievementId);
-    await refreshStats();
-    if (res.ok) {
-      showNotice({
-        title: '已领取成就奖励',
-        subtitle: res.rewardText || '奖励已发放',
-        tone: 'achievement',
-        icon: '🏆',
-      });
-    }
-  };
-
-  const handleSelectRim = async (rim: EquippedRimId) => {
-    await AchievementService.setEquippedCosmetics({ rim });
-    await refreshStats();
-  };
-
-  const handleSelectBackTheme = async (backTheme: PolaroidThemeId) => {
-    await AchievementService.setEquippedCosmetics({ backTheme });
-    await refreshStats();
-  };
 
   useFocusEffect(
     useCallback(() => {
-      void refreshStats();
-    }, [refreshStats])
+      void loadData();
+    }, [loadData])
   );
 
-  const handleToggleReduceMotion = async (val: boolean) => {
-    setReduceMotion(val);
-    await SettingsRepository.updateSettings({ reduceMotion: val });
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
   };
 
-  const handleToggleHaptics = async (val: boolean) => {
-    setHapticsEnabled(val);
-    await SettingsRepository.updateSettings({ hapticsEnabled: val });
-  };
+  const cardMap = useMemo(() => {
+    const map = new Map<string, CardDefinition>();
+    for (const c of cards) map.set(c.id, c);
+    return map;
+  }, [cards]);
 
-  const handleToggleSound = async (val: boolean) => {
-    setSoundEnabled(val);
-    await SettingsRepository.updateSettings({ soundEnabled: val });
-  };
+  const memoryByInstance = useMemo(() => {
+    const map = new Map<string, MemoryRecord>();
+    for (const m of memories) map.set(m.instanceId, m);
+    return map;
+  }, [memories]);
 
-  const handleResetData = () => {
-    Alert.alert(
-      '重置本地体验数据',
-      '确认清空本地任务进度与已收集卡片状态，并恢复初始演示状态吗？\n（系统偏好设置与连接配置将被完好保留）',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '确定重置',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await Promise.all([
-                CollectionRepository.resetProgression(),
-                TaskRepository.resetProgression(),
-              ]);
-              await refreshStats();
-              Alert.alert('已重置', '本地任务与卡片进度已重置回初始状态，您的偏好设置已保留。');
-            } catch (err: any) {
-              Alert.alert('重置异常', err?.message || '重置过程中发生错误');
-            }
-          },
-        },
-      ]
+  const collectedUniqueCount = useMemo(() => {
+    return new Set(
+      instances.filter((i) => i.status === 'COLLECTED').map((i) => i.cardId)
+    ).size;
+  }, [instances]);
+
+  // 按日期聚合所有真实数据：照片、卡牌、文案
+  const recordsByDate = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        photos: PhotoJournalEntry[];
+        cards: { instance: UserCardInstance; card: CardDefinition }[];
+        notes: { id: string; source: string; text: string; time?: string }[];
+      }
+    >();
+
+    const ensure = (dateKey: string) => {
+      let bucket = map.get(dateKey);
+      if (!bucket) {
+        bucket = { photos: [], cards: [], notes: [] };
+        map.set(dateKey, bucket);
+      }
+      return bucket;
+    };
+
+    for (const p of photos) {
+      const bucket = ensure(p.dateKey);
+      bucket.photos.push(p);
+      if (p.caption && p.caption.trim()) {
+        bucket.notes.push({
+          id: `photo-note-${p.id}`,
+          source: '拍立得随记',
+          text: p.caption.trim(),
+          time: p.timeLabel,
+        });
+      }
+    }
+
+    for (const inst of instances) {
+      const dateKey =
+        (inst.collectedAt && inst.collectedAt.slice(0, 10)) ||
+        inst.drawDate ||
+        (inst.drawnAt && inst.drawnAt.slice(0, 10));
+      if (!dateKey) continue;
+      const def = cardMap.get(inst.cardId);
+      const bucket = ensure(dateKey);
+      if (def) {
+        bucket.cards.push({ instance: inst, card: def });
+      }
+      const mem = memoryByInstance.get(inst.instanceId);
+      if (mem && mem.text && mem.text.trim()) {
+        bucket.notes.push({
+          id: `card-note-${mem.id}`,
+          source: def ? `卡背记忆 · ${def.title}` : '卡背记忆',
+          text: mem.text.trim(),
+        });
+      }
+    }
+
+    return map;
+  }, [photos, instances, cardMap, memoryByInstance]);
+
+  const activeDayRecords = useMemo(() => {
+    return (
+      recordsByDate.get(selectedDateKey) || {
+        photos: [],
+        cards: [],
+        notes: [],
+      }
     );
-  };
+  }, [recordsByDate, selectedDateKey]);
 
-  const cardBg = isDark ? 'rgba(17, 19, 27, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+  const activeDaysTotal = recordsByDate.size;
+  const formattedSelectedDate = useMemo(() => {
+    const parts = selectedDateKey.split('-');
+    if (parts.length !== 3) return selectedDateKey;
+    const isToday = selectedDateKey === todayKey;
+    return `${Number(parts[1])}月${Number(parts[2])}日${isToday ? ' · 今天' : ''}`;
+  }, [selectedDateKey, todayKey]);
+
+  const renderWeekStrip = (week: WeekGroup, muted?: boolean) => (
+    <View
+      key={week.weekNumber}
+      style={[styles.weekBlock, muted && styles.weekBlockMuted]}
+    >
+      <View style={styles.weekHeader}>
+        <Text style={styles.weekLabel}>{week.label}</Text>
+        <Text style={styles.weekMore}>•••</Text>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.daysStrip}
+      >
+        {week.days.map((d) => {
+          const dayRec = recordsByDate.get(d.dateKey);
+          const hasPhoto = Boolean(dayRec && dayRec.photos.length > 0);
+          const hasCard = Boolean(dayRec && dayRec.cards.length > 0);
+          const hasNote = Boolean(dayRec && dayRec.notes.length > 0);
+          const selected = d.dateKey === selectedDateKey;
+          const coverPhoto = dayRec?.photos[0]?.photoUri;
+
+          return (
+            <TouchableOpacity
+              key={d.dateKey}
+              activeOpacity={0.85}
+              onPress={() => {
+                MicroSound.tick();
+                setSelectedDateKey(d.dateKey);
+              }}
+              style={[
+                styles.daySlot,
+                selected && styles.daySlotSelected,
+              ]}
+            >
+              {coverPhoto ? (
+                <>
+                  <Image
+                    source={{ uri: coverPhoto }}
+                    style={styles.daySlotBgPhoto}
+                    contentFit="cover"
+                  />
+                  <View style={styles.daySlotPhotoScrim} />
+                </>
+              ) : null}
+              <Text
+                style={[
+                  styles.dayMon,
+                  (selected || coverPhoto) && styles.dayTextBright,
+                ]}
+              >
+                {d.monthShort}
+              </Text>
+              <Text
+                style={[
+                  styles.dayNum,
+                  (selected || coverPhoto) && styles.dayNumBright,
+                ]}
+              >
+                {d.dayNum}
+              </Text>
+              <Text
+                style={[
+                  styles.dayDow,
+                  (selected || coverPhoto) && styles.dayTextBright,
+                ]}
+              >
+                {d.isToday ? 'Today' : d.dowShort}
+              </Text>
+
+              {(hasPhoto || hasCard || hasNote) && (
+                <View style={styles.dayDotsRow}>
+                  {hasPhoto && <View style={[styles.recDot, { backgroundColor: '#F59E0B' }]} />}
+                  {hasCard && <View style={[styles.recDot, { backgroundColor: '#10B981' }]} />}
+                  {hasNote && <View style={[styles.recDot, { backgroundColor: '#A78BFA' }]} />}
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
 
   return (
     <View style={styles.screen}>
-      {/* 独立全屏双主题背景 */}
-      <FullscreenThemeBackground />
-
-      {(() => {
-        const profileCardNode = (
-          <View style={[styles.profileCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-            <Image source={MOCK_USER.avatar} style={[styles.avatar, { borderColor: colors.border }]} contentFit="cover" />
-            <View style={styles.profileInfo}>
-              <View style={styles.nameRow}>
-                <Text style={[styles.nickname, { color: colors.textPrimary }]}>{MOCK_USER.nickname}</Text>
-                <DoodleCat size={18} color={colors.textPrimary} />
-              </View>
-              <Text style={[styles.bio, { color: colors.textSecondary }]}>{MOCK_USER.bio}</Text>
-              <Text style={[styles.joinDate, { color: colors.textSecondary }]}>加入于 {MOCK_USER.joinedDate}</Text>
+      {/* 主内容区：开启 3D Share QR 时与 Retro 一致虚化微缩 */}
+      <View
+        style={[
+          styles.profileLayer,
+          shareOpen && Platform.OS === 'web'
+            ? ({
+                filter: 'blur(18px) brightness(0.62)',
+                transform: [{ scale: 0.975 }],
+                transition:
+                  'filter 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.22, 1, 0.36, 1)',
+              } as any)
+            : Platform.OS === 'web'
+            ? ({
+                transition:
+                  'filter 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.22, 1, 0.36, 1)',
+              } as any)
+            : null,
+        ]}
+      >
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: Math.max(insets.top, 16) + 8 },
+            isDesktop && styles.desktopContent,
+          ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#FFFFFF"
+            />
+          }
+        >
+          {/* ==========================================================
+              RETRO 头部：衬线 Handle + 真实签名 + 圆形头像
+              ========================================================== */}
+          <View style={styles.profileTop}>
+            <View style={styles.profileTitles}>
+              <Text style={styles.profileHandle}>life.pack</Text>
+              <Text style={styles.profileRealname}>
+                {MOCK_USER.nickname} · {MOCK_USER.bio}
+              </Text>
+            </View>
+            <View style={styles.avatarRing}>
+              <Image
+                source={LING_AVATAR}
+                style={styles.profileAvatar}
+                contentFit="cover"
+              />
             </View>
           </View>
-        );
 
-        const statsCardNode = (
-          <View style={[styles.statsCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-            <View style={styles.statItem}>
-              <Text style={[styles.statNumber, { color: colors.gold }]}>{collectedCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>已正式入册</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statNumber, { color: colors.gold }]}>{completedTaskCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>完成小事</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statNumber, { color: colors.gold }]}>{memoryCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>留存手账</Text>
-            </View>
-          </View>
-        );
-
-        const heatmapNode = (
-          <ActivityHeatmapCard
-            instances={userInstances}
-            onPressFillGap={() => router.push('/pack/opening' as any)}
-            onOpenDateEditor={(isoDate, autoFocus, entry) => {
-              setCalendarEditDate(isoDate);
-              setCalendarEditEntry(entry || null);
-              setCalendarAutoFocus(autoFocus);
-              setCalendarSheetOpen(true);
-            }}
-          />
-        );
-
-        const explorerCardNode = achievementSnapshot ? (
-          <View style={[styles.explorerCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-            <View style={styles.explorerTopRow}>
-              <View>
-                <Text style={[styles.explorerEyebrow, { color: isDark ? colors.holoBlue : colors.brand }]}>
-                  EXPLORER LEVEL · 奇遇成就系统
-                </Text>
-                <Text style={[styles.explorerLevelTitle, { color: colors.textPrimary }]}>
-                  {achievementSnapshot.levelInfo.badgeEmoji} Lv.{achievementSnapshot.levelInfo.level}{' '}
-                  {achievementSnapshot.levelInfo.title}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={[
-                  styles.cabinetBtn,
-                  {
-                    backgroundColor:
-                      achievementSnapshot.unclaimedCount > 0
-                        ? colors.gold
-                        : isDark
-                        ? 'rgba(56, 189, 248, 0.16)'
-                        : 'rgba(36, 68, 92, 0.1)',
-                    borderColor:
-                      achievementSnapshot.unclaimedCount > 0
-                        ? colors.gold
-                        : isDark
-                        ? colors.holoBlue
-                        : colors.brand,
-                  },
-                ]}
-                onPress={() => setCabinetVisible(true)}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.cabinetBtnText,
-                    {
-                      color:
-                        achievementSnapshot.unclaimedCount > 0
-                          ? '#08090D'
-                          : isDark
-                          ? colors.holoBlue
-                          : colors.brand,
-                    },
-                  ]}
-                >
-                  {achievementSnapshot.unclaimedCount > 0
-                    ? `🏆 领奖励 (${achievementSnapshot.unclaimedCount})`
-                    : '🏆 奇遇成就馆 →'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.xpBarRow}>
-              <View style={[styles.xpTrack, { backgroundColor: colors.border }]}>
-                <View
-                  style={[
-                    styles.xpFill,
-                    {
-                      width: `${achievementSnapshot.levelInfo.progressPercent}%`,
-                      backgroundColor: isDark ? colors.holoBlue : colors.gold,
-                    },
-                  ]}
+          {/* Retro 风格元信息行 */}
+          <View style={styles.profileMeta}>
+            <View style={styles.metaRow}>
+              <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+                <Rect
+                  x="2.2"
+                  y="3.2"
+                  width="13.6"
+                  height="12.2"
+                  rx="2"
+                  stroke="#DEDEE0"
+                  strokeWidth="1.5"
                 />
-              </View>
-              <Text style={[styles.xpNumText, { color: colors.gold }]}>
-                {achievementSnapshot.levelInfo.nextLevelXp
-                  ? `${achievementSnapshot.levelInfo.totalXp}/${achievementSnapshot.levelInfo.nextLevelXp} XP`
-                  : `${achievementSnapshot.levelInfo.totalXp} XP`}
+                <Path
+                  d="M2.2 6.8H15.8M6 2V4.4M12 2V4.4"
+                  stroke="#DEDEE0"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <Circle cx="6.2" cy="10" r="0.85" fill="#DEDEE0" />
+                <Circle cx="9" cy="10" r="0.85" fill="#DEDEE0" />
+                <Circle cx="11.8" cy="10" r="0.85" fill="#DEDEE0" />
+                <Circle cx="6.2" cy="12.6" r="0.85" fill="#DEDEE0" />
+                <Circle cx="9" cy="12.6" r="0.85" fill="#DEDEE0" />
+              </Svg>
+              <Text style={styles.metaText}>
+                已记录天数：{activeDaysTotal} 天 · 已收藏卡牌 {collectedUniqueCount}/24
               </Text>
             </View>
 
-            <View style={styles.achPreviewRow}>
-              {achievementSnapshot.achievements.slice(0, 3).map((item) => (
-                <TouchableOpacity
-                  key={item.definition.id}
-                  style={[
-                    styles.achMiniChip,
-                    {
-                      borderColor: item.unlocked ? colors.gold : colors.border,
-                      backgroundColor: isDark
-                        ? 'rgba(255, 255, 255, 0.04)'
-                        : 'rgba(13, 16, 23, 0.03)',
-                    },
-                  ]}
-                  onPress={() => setCabinetVisible(true)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.achMiniIcon}>{item.definition.icon}</Text>
-                  <Text style={[styles.achMiniTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                    {item.definition.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.achMiniStatus,
-                      { color: item.unlocked ? colors.gold : colors.textSecondary },
-                    ]}
-                  >
-                    {item.unlocked ? (item.claimed ? '已领取' : '可领取!') : `${item.currentValue}/${item.targetValue}`}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+            <View style={styles.metaRow}>
+              <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+                <Circle cx="9" cy="9" r="6.8" stroke="#DEDEE0" strokeWidth="1.5" />
+                <Path
+                  d="M12.2 5.8L5.4 8.6L8.2 9.8L9.4 12.6L12.2 5.8Z"
+                  fill="#DEDEE0"
+                />
+              </Svg>
+              <Text style={styles.metaText}>
+                拍立得 {photos.length} 张 · 记忆文案 {memories.length} 篇 · 3D 手办 {completedSeriesCount} 尊
+              </Text>
             </View>
           </View>
-        ) : null;
 
-        const settingsGroupNode = (
-          <>
-            <Text style={[styles.sectionHeader, isDesktop && { marginTop: 0 }, { color: colors.textPrimary }]}>偏好设置</Text>
-            <View style={[styles.settingsGroup, { backgroundColor: cardBg, borderColor: colors.border }]}>
-              {/* 主题选择器 (白天/黑夜快捷切换) */}
-              <View style={styles.settingItem}>
-                <View>
-                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>视觉主题</Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>白天手账清新风 / 黑夜深邃星空风</Text>
-                </View>
-                <View style={styles.themeToggleRow}>
-                  {(
-                    [
-                      { key: 'day', label: '浅色' },
-                      { key: 'night', label: '暗色' },
-                      { key: 'system', label: '系统' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = themeMode === opt.key;
-                    return (
-                      <TouchableOpacity
-                        key={opt.key}
-                        style={[
-                          styles.themeTabBtn,
-                          active && [
-                            styles.themeTabBtnActive,
-                            {
-                              backgroundColor: colors.textPrimary,
-                              borderColor: colors.textPrimary,
-                            },
-                          ],
-                        ]}
-                        onPress={() => setThemeMode(opt.key)}
-                        activeOpacity={0.75}
-                      >
-                        <Text
-                          style={[
-                            styles.themeTabText,
-                            active
-                              ? { color: colors.surface }
-                              : { color: colors.textSecondary },
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
-
-              <View style={styles.settingItem}>
-                <View>
-                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>减少动态效果</Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>开启后开包动效和卡片翻转将简化</Text>
-                </View>
-                <Switch
-                  value={reduceMotion}
-                  onValueChange={handleToggleReduceMotion}
-                  trackColor={{ false: colors.border, true: colors.brand }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
-
-              <View style={styles.settingItem}>
-                <View>
-                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>触感震动反馈</Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>撕开封口与完成任务时的轻触微震</Text>
-                </View>
-                <Switch
-                  value={hapticsEnabled}
-                  onValueChange={handleToggleHaptics}
-                  trackColor={{ false: colors.border, true: colors.brand }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
-
-              <View style={styles.settingItem}>
-                <View>
-                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>音效反馈</Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>卡包撕开声与清脆入册声效</Text>
-                </View>
-                <Switch
-                  value={soundEnabled}
-                  onValueChange={handleToggleSound}
-                  trackColor={{ false: colors.border, true: colors.brand }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              <View style={[styles.settingDivider, { backgroundColor: colors.border }]} />
-
-              <TouchableOpacity
-                style={styles.settingItem}
-                activeOpacity={0.75}
-                onPress={() => router.push('/settings' as any)}
-              >
-                <View>
-                  <Text style={[styles.settingTitle, { color: colors.textPrimary }]}>
-                    完整设置、画质降级与隐私说明
-                  </Text>
-                  <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
-                    渲染档位、每日小事开关与个人记忆隐私承诺
-                  </Text>
-                </View>
-                <Text style={{ color: colors.textSecondary, fontSize: 18, fontWeight: '700' }}>›</Text>
-              </TouchableOpacity>
-            </View>
-          </>
-        );
-
-        const aboutGroupNode = (
-          <>
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>关于 LIFE PACK</Text>
+          {/* Retro 三按钮药丸操作栏：重看开屏 | 分享名片 (Share Profile) | 设置 */}
+          <View style={styles.profileActions}>
             <TouchableOpacity
-              style={[
-                styles.infoCard,
-                {
-                  backgroundColor: cardBg,
-                  borderColor: hasUnreadLetter ? colors.gold : colors.border,
-                  marginBottom: 12,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                },
-              ]}
+              style={styles.pillBtn}
               activeOpacity={0.82}
               onPress={() => {
-                setLetterVisible(true);
-                setHasUnreadLetter(false);
-                void markPlayerLetterRead();
+                MicroSound.tick();
+                SplashState.openReplay();
               }}
             >
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>
-                    💌 给玩家的一封信（v1.2 更新日志）
-                  </Text>
-                  {hasUnreadLetter && <View style={styles.unreadDot} />}
-                </View>
-                <Text style={[styles.infoText, { color: colors.textSecondary, marginTop: 3 }]}>
-                  主理人碎碎念、4 位 IP 彩蛋与官方小红书 / B站传送门
-                </Text>
-              </View>
-              <Text style={{ color: colors.gold, fontSize: 16, fontWeight: '800' }}>→</Text>
+              <Text style={styles.pillBtnText}>重看开屏</Text>
             </TouchableOpacity>
 
-            <View style={[styles.infoCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-              <View style={styles.infoTitleRow}>
-                <DoodleSparkle size={18} color={colors.gold} />
-                <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>把生活，收藏成卡片</Text>
-              </View>
-              <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-                不做打卡压力，不做连续签到惩罚。我们相信每一个微小瞬间的体验才是核心。只要你愿意，随时拆开一个卡包，去生活中遇见一段轻盈的奇遇。
+            <TouchableOpacity
+              style={[styles.pillBtn, styles.pillBtnShare]}
+              activeOpacity={0.82}
+              onPress={() => {
+                MicroSound.tick();
+                setShareOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="分享名片"
+            >
+              <Text style={styles.pillBtnText}>分享名片</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.pillBtnIcon}
+              activeOpacity={0.82}
+              onPress={() => {
+                MicroSound.tick();
+                router.push('/settings' as any);
+              }}
+              accessibilityLabel="设置"
+            >
+              <Svg width={20} height={20} viewBox="0 0 22 22" fill="none">
+                <Circle cx="11" cy="11" r="3" stroke="#FFFFFF" strokeWidth="1.7" />
+                <Path
+                  d="M17.8 13.8a1.5 1.5 0 0 0 .3 1.65l.06.06a1.8 1.8 0 1 1-2.55 2.55l-.06-.06a1.5 1.5 0 0 0-1.65-.3 1.5 1.5 0 0 0-.9 1.38V19.2a1.8 1.8 0 1 1-3.6 0v-.1a1.5 1.5 0 0 0-.95-1.37 1.5 1.5 0 0 0-1.65.3l-.06.06a1.8 1.8 0 1 1-2.55-2.55l.06-.06a1.5 1.5 0 0 0 .3-1.65 1.5 1.5 0 0 0-1.37-.9H2.8a1.8 1.8 0 1 1 0-3.6h.1a1.5 1.5 0 0 0 1.37-.95 1.5 1.5 0 0 0-.3-1.65l-.06-.06a1.8 1.8 0 1 1 2.55-2.55l.06.06a1.5 1.5 0 0 0 1.65.3h.07A1.5 1.5 0 0 0 9.1 2.9v-.1a1.8 1.8 0 1 1 3.6 0v.1a1.5 1.5 0 0 0 .9 1.37 1.5 1.5 0 0 0 1.65-.3l.06-.06a1.8 1.8 0 1 1 2.55 2.55l-.06.06a1.5 1.5 0 0 0-.3 1.65v.07a1.5 1.5 0 0 0 1.37.9h.1a1.8 1.8 0 1 1 0 3.6h-.1a1.5 1.5 0 0 0-1.37.95z"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.profileDivider} />
+
+          {/* ==========================================================
+              本周日期条（Retro Week Strip）
+              ========================================================== */}
+          {renderWeekStrip(weeks[0], false)}
+
+          {/* ==========================================================
+              日期下方：选中当日的真实记录面板（当天拍的照片 / 收集的卡牌 / 写过的文案）
+              ========================================================== */}
+          <View style={styles.dayDetailPanel}>
+            <View style={styles.dayDetailHead}>
+              <Text style={styles.dayDetailTitle}>{formattedSelectedDate}</Text>
+              <Text style={styles.dayDetailCounts}>
+                {`${activeDayRecords.photos.length} 照片 · ${activeDayRecords.cards.length} 卡牌 · ${activeDayRecords.notes.length} 文案`}
               </Text>
             </View>
 
-            {/* Reset button: 规范次按钮高度 46 px, 圆角 23 px */}
-            <TouchableOpacity
-              style={[
-                styles.resetButton,
-                {
-                  backgroundColor: isDark ? 'rgba(16, 38, 64, 0.75)' : 'rgba(255, 253, 247, 0.85)',
-                  borderColor: colors.border,
-                },
-              ]}
-              onPress={handleResetData}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.resetText, { color: colors.textSecondary }]}>清空本地演示数据</Text>
-            </TouchableOpacity>
-          </>
-        );
-
-        return (
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={[
-              styles.scrollContent,
-              {
-                paddingTop: Math.max(insets.top, isDesktop ? 28 : 16),
-                paddingHorizontal: componentSizes.pageHorizontalPadding, // 20 px
-              },
-            ]}
-            showsVerticalScrollIndicator={false}
-          >
-            {isDesktop ? (
-              <View style={styles.desktopGrid}>
-                <View style={styles.desktopCol}>
-                  {profileCardNode}
-                  {statsCardNode}
-                  {heatmapNode}
-                  {explorerCardNode}
-                </View>
-                <View style={styles.desktopCol}>
-                  {settingsGroupNode}
-                  {aboutGroupNode}
+            {activeDayRecords.photos.length === 0 &&
+            activeDayRecords.cards.length === 0 &&
+            activeDayRecords.notes.length === 0 ? (
+              <View style={styles.dayEmptyBox}>
+                <Text style={styles.dayEmptyText}>
+                  这一天还没有留下记录。去拆一包今日小事，或用拍立得定格此刻吧。
+                </Text>
+                <View style={styles.dayEmptyBtns}>
+                  <TouchableOpacity
+                    style={styles.miniActionBtn}
+                    onPress={() => router.navigate('/(tabs)/camera' as any)}
+                  >
+                    <Text style={styles.miniActionBtnText}>去拍一张拍立得</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.miniActionBtn}
+                    onPress={() => router.navigate('/(tabs)' as any)}
+                  >
+                    <Text style={styles.miniActionBtnText}>回今日拆包</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             ) : (
-              <>
-                {profileCardNode}
-                {statsCardNode}
-                {heatmapNode}
-                {explorerCardNode}
-                {settingsGroupNode}
-                {aboutGroupNode}
-              </>
+              <View style={styles.dayRecordsStack}>
+                {/* 1. 当天拍的照片 */}
+                {activeDayRecords.photos.length > 0 && (
+                  <View style={styles.recBlock}>
+                    <View style={styles.recBlockHeader}>
+                      <View style={[styles.recDotLarge, { backgroundColor: '#F59E0B' }]} />
+                      <Text style={styles.recBlockTitle}>
+                        当天拍的照片 ({activeDayRecords.photos.length})
+                      </Text>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.photoRow}
+                    >
+                      {activeDayRecords.photos.map((photo) => (
+                        <TouchableOpacity
+                          key={photo.id}
+                          style={styles.polaroidMini}
+                          activeOpacity={0.86}
+                          onPress={() => router.navigate('/(tabs)/camera' as any)}
+                        >
+                          <Image
+                            source={{ uri: photo.photoUri }}
+                            style={styles.polaroidMiniImg}
+                            contentFit="cover"
+                          />
+                          <Text style={styles.polaroidMiniTime} numberOfLines={1}>
+                            {photo.caption || photo.timeLabel}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {/* 2. 当天收集 / 抽到的卡牌 */}
+                {activeDayRecords.cards.length > 0 && (
+                  <View style={styles.recBlock}>
+                    <View style={styles.recBlockHeader}>
+                      <View style={[styles.recDotLarge, { backgroundColor: '#10B981' }]} />
+                      <Text style={styles.recBlockTitle}>
+                        当天收集的卡牌 ({activeDayRecords.cards.length})
+                      </Text>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.cardsRow}
+                    >
+                      {activeDayRecords.cards.map(({ instance, card }) => (
+                        <TouchableOpacity
+                          key={instance.instanceId}
+                          style={styles.miniCardWrap}
+                          activeOpacity={0.88}
+                          onPress={() =>
+                            router.push(`/card/${instance.instanceId}?from=album` as any)
+                          }
+                        >
+                          <StaticCardView
+                            card={card}
+                            width={92}
+                            height={126}
+                            isSealed={
+                              instance.status === 'SEALED' ||
+                              instance.status === 'ACTIVE'
+                            }
+                          />
+                          <Text style={styles.miniCardTitle} numberOfLines={1}>
+                            {card.title}
+                          </Text>
+                          <Text style={styles.miniCardStatus}>
+                            {instance.status === 'COLLECTED' ? '已启封 ✦' : '进行中'}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {/* 3. 当天写过的文案 */}
+                {activeDayRecords.notes.length > 0 && (
+                  <View style={styles.recBlock}>
+                    <View style={styles.recBlockHeader}>
+                      <View style={[styles.recDotLarge, { backgroundColor: '#A78BFA' }]} />
+                      <Text style={styles.recBlockTitle}>
+                        当天写过的文案 ({activeDayRecords.notes.length})
+                      </Text>
+                    </View>
+                    <View style={styles.notesStack}>
+                      {activeDayRecords.notes.map((n) => (
+                        <View key={n.id} style={styles.noteCard}>
+                          <Text style={styles.noteBody}>“{n.text}”</Text>
+                          <Text style={styles.noteSource}>
+                            {n.source}
+                            {n.time ? ` · ${n.time}` : ''}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+              </View>
             )}
-          </ScrollView>
-        );
-      })()}
+          </View>
 
-      <AchievementCabinetModal
-        visible={cabinetVisible}
-        snapshot={achievementSnapshot}
-        onClose={() => setCabinetVisible(false)}
-        onClaimReward={handleClaimAchievement}
-        onSelectRim={handleSelectRim}
-        onSelectBackTheme={handleSelectBackTheme}
-        onOpenDraftPack={() => {
-          setCabinetVisible(false);
-          router.push(`/pack/opening?packId=${DESTINY_DRAFT_PACK_ID}` as any);
-        }}
+          {/* 上周日期条 */}
+          {renderWeekStrip(weeks[1], true)}
+
+          {/* 精简版四位 IP 与玩家来信入口 */}
+          <View style={styles.ipSection}>
+            <View style={styles.weekHeader}>
+              <Text style={styles.weekLabel}>系列手办主角</Text>
+              <TouchableOpacity onPress={() => setShowLetterModal(true)}>
+                <Text style={styles.letterLink}>致认真生活的你 ›</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.ipStrip}
+            >
+              {IP_PROFILES.map((ip) => (
+                <View key={ip.id} style={styles.ipCard}>
+                  <Image
+                    source={ip.stickerAsset}
+                    style={styles.ipAvatar}
+                    contentFit="contain"
+                  />
+                  <Text style={styles.ipName}>{ip.name}</Text>
+                  <Text style={[styles.ipRole, { color: ip.accentColor }]} numberOfLines={1}>
+                    {ip.roleBadge}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </ScrollView>
+      </View>
+
+      {/* Retro 3D Perspective Share Profile QR Card Overlay */}
+      <RetroShareQrModal
+        visible={shareOpen}
+        handle="@LIFE.PACK"
+        subtitleLines={['LIFE PACK — REAL', 'MOMENTS ARCHIVE']}
+        qrPayload={`https://lifepack.app/u/collector?cards=${collectedUniqueCount}&photos=${photos.length}`}
+        statsFooter={`${collectedUniqueCount} CARDS · ${photos.length} PHOTOS`}
+        onClose={() => setShareOpen(false)}
       />
 
-      <LetterToPlayersModal
-        visible={letterVisible}
-        onClose={() => setLetterVisible(false)}
-      />
-
-      {/* 源自参考视频 03 + 04：五周贴纸月历点击空格/已记日期弹出的不压暗补写面板 */}
-      <DailyAtmosphereSheet
-        sheetId="profile-calendar-gap-sheet"
-        visible={calendarSheetOpen}
-        isoDate={calendarEditDate}
-        entry={calendarEditEntry}
-        autoFocusInput={calendarAutoFocus}
-        onClose={() => setCalendarSheetOpen(false)}
-        onUpdated={(saved) => setCalendarEditEntry(saved)}
-      />
+      {showLetterModal && (
+        <LetterToPlayersModal
+          visible={true}
+          onClose={() => setShowLetterModal(false)}
+        />
+      )}
     </View>
   );
 }
@@ -602,275 +693,377 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    overflow: 'hidden',
-    position: 'relative',
+    backgroundColor: '#000000',
+  },
+  profileLayer: {
+    flex: 1,
   },
   scroll: {
     flex: 1,
-    zIndex: 10,
   },
   scrollContent: {
-    paddingBottom: 118,
+    paddingHorizontal: 22,
+    paddingBottom: 120,
   },
-  desktopGrid: {
+  desktopContent: {
+    maxWidth: 480,
     width: '100%',
-    maxWidth: 1080,
     alignSelf: 'center',
+  },
+  profileTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 28,
-  },
-  desktopCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: componentSizes.panelRadius, // 22 px
-    padding: 18,
-    borderWidth: 1.2,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 3,
-    marginBottom: 16,
-  },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 2,
-    marginRight: 16,
-  },
-  profileInfo: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  nickname: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  bio: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: 6,
-  },
-  joinDate: {
-    fontSize: 11,
-  },
-  statsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    borderRadius: componentSizes.panelRadius, // 22 px
-    paddingVertical: 14,
-    borderWidth: 1.2,
-    marginBottom: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statNumber: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  statLabel: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  statDivider: {
-    width: 1,
-    height: 24,
-  },
-  sectionHeader: {
-    fontSize: typography.sectionTitle.fontSize, // 18 px
-    fontWeight: '600',
-    lineHeight: typography.sectionTitle.lineHeight,
-    marginBottom: 10,
-    marginLeft: 4,
-  },
-  settingsGroup: {
-    borderRadius: componentSizes.panelRadius, // 22 px
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderWidth: 1.2,
-    marginBottom: 24,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  settingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    marginBottom: 18,
+    gap: 14,
   },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 2,
+  profileTitles: {
+    flex: 1,
   },
-  settingDesc: {
-    fontSize: 12,
+  profileHandle: {
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontSize: 40,
+    fontWeight: '800',
+    lineHeight: 42,
+    letterSpacing: -0.9,
+    color: '#FFFFFF',
   },
-  themeToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  profileRealname: {
+    marginTop: 7,
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#7C7C80',
   },
-  themeTabBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
+  avatarRing: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.18)',
+    overflow: 'hidden',
+    backgroundColor: '#161619',
   },
-  themeTabBtnActive: {
-    borderWidth: 1.2,
+  profileAvatar: {
+    width: '100%',
+    height: '100%',
   },
-  themeTabText: {
-    fontSize: 12,
-    fontWeight: '700',
+  profileMeta: {
+    gap: 10,
+    marginBottom: 20,
   },
-  settingDivider: {
-    height: 1,
-  },
-  infoCard: {
-    borderRadius: componentSizes.panelRadius, // 22 px
-    padding: 16,
-    borderWidth: 1.2,
-    marginBottom: 24,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  infoTitleRow: {
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 8,
   },
-  infoTitle: {
+  metaText: {
     fontSize: 14,
-    fontWeight: '700',
+    color: '#ECECEE',
+    fontWeight: '400',
   },
-  infoText: {
-    fontSize: 13,
-    lineHeight: 20,
+  profileActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 22,
   },
-  resetButton: {
-    height: componentSizes.buttonSecondaryHeight, // 严格规范 46 px
-    borderRadius: componentSizes.buttonSecondaryRadius, // 严格规范 23 px
+  pillBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1.4,
+    borderColor: 'rgba(255,255,255,0.44)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.2,
   },
-  resetText: {
-    fontSize: 14,
+  pillBtnShare: {
+    borderColor: 'rgba(255,255,255,0.68)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  pillBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
     fontWeight: '600',
+    letterSpacing: -0.1,
   },
-  explorerCard: {
-    borderRadius: componentSizes.panelRadius,
-    padding: 16,
-    borderWidth: 1.2,
-    marginBottom: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
+  pillBtnIcon: {
+    width: 54,
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1.4,
+    borderColor: 'rgba(255,255,255,0.44)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  explorerTopRow: {
+  profileDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    marginBottom: 18,
+  },
+  weekBlock: {
+    marginBottom: 16,
+  },
+  weekBlockMuted: {
+    opacity: 0.72,
+    marginTop: 8,
+  },
+  weekHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
     marginBottom: 10,
   },
-  explorerEyebrow: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.1,
+  weekLabel: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#F0F0F2',
   },
-  explorerLevelTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  cabinetBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  cabinetBtnText: {
+  weekMore: {
     fontSize: 12,
-    fontWeight: '800',
+    letterSpacing: 1.5,
+    color: '#8E8E93',
   },
-  xpBarRow: {
+  daysStrip: {
+    gap: 6,
+    paddingRight: 10,
+  },
+  daySlot: {
+    width: 78,
+    height: 118,
+    borderRadius: 14,
+    backgroundColor: '#1B1B1D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  daySlotSelected: {
+    borderColor: '#FFFFFF',
+    backgroundColor: '#26262A',
+  },
+  daySlotBgPhoto: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0.45,
+  },
+  daySlotPhotoScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  dayMon: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#636368',
+  },
+  dayNum: {
+    fontSize: 26,
+    fontWeight: '700',
+    lineHeight: 28,
+    color: '#7A7A82',
+    fontVariant: ['tabular-nums'],
+  },
+  dayDow: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#636368',
+  },
+  dayTextBright: {
+    color: 'rgba(255,255,255,0.88)',
+  },
+  dayNumBright: {
+    color: '#FFFFFF',
+  },
+  dayDotsRow: {
+    flexDirection: 'row',
+    gap: 4,
+    marginTop: 4,
+  },
+  recDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
+  /* Selected Day Records Panel directly underneath dates */
+  dayDetailPanel: {
+    borderRadius: 18,
+    backgroundColor: '#141416',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    padding: 15,
+    marginBottom: 14,
+    gap: 14,
+  },
+  dayDetailHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  xpTrack: {
-    flex: 1,
-    height: 7,
-    borderRadius: 4,
-    overflow: 'hidden',
+  dayDetailTitle: {
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontWeight: '700',
   },
-  xpFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  xpNumText: {
+  dayDetailCounts: {
+    color: '#8E8E95',
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
-  achPreviewRow: {
+  dayEmptyBox: {
+    paddingVertical: 10,
+    gap: 12,
+  },
+  dayEmptyText: {
+    color: '#8A8A92',
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  dayEmptyBtns: {
     flexDirection: 'row',
     gap: 8,
   },
-  achMiniChip: {
-    flex: 1,
-    borderRadius: 14,
+  miniActionBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#242428',
     borderWidth: 1,
-    padding: 8,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  miniActionBtnText: {
+    color: '#F4F4F6',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dayRecordsStack: {
+    gap: 14,
+  },
+  recBlock: {
+    gap: 9,
+  },
+  recBlockHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 7,
   },
-  achMiniIcon: {
-    fontSize: 18,
-    marginBottom: 3,
+  recDotLarge: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
-  achMiniTitle: {
-    fontSize: 11,
+  recBlockTitle: {
+    color: '#D8D8DE',
+    fontSize: 12.5,
     fontWeight: '700',
   },
-  achMiniStatus: {
+  photoRow: {
+    gap: 10,
+  },
+  polaroidMini: {
+    width: 102,
+    backgroundColor: '#FAFAFA',
+    padding: 5,
+    paddingBottom: 9,
+    borderRadius: 6,
+    gap: 5,
+  },
+  polaroidMiniImg: {
+    width: 92,
+    height: 92,
+    borderRadius: 3,
+    backgroundColor: '#E5E7EB',
+  },
+  polaroidMiniTime: {
+    color: '#27272A',
+    fontSize: 10.5,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  cardsRow: {
+    gap: 12,
+  },
+  miniCardWrap: {
+    alignItems: 'center',
+    width: 96,
+    gap: 4,
+  },
+  miniCardTitle: {
+    color: '#F4F4F6',
+    fontSize: 11.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  miniCardStatus: {
+    color: '#10B981',
     fontSize: 10,
-    fontWeight: '700',
-    marginTop: 2,
+    fontWeight: '600',
   },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#EF4444',
+  notesStack: {
+    gap: 8,
+  },
+  noteCard: {
+    borderRadius: 12,
+    backgroundColor: '#1E1E22',
+    padding: 12,
+    gap: 5,
+    borderLeftWidth: 3,
+    borderLeftColor: '#A78BFA',
+  },
+  noteBody: {
+    color: '#F2F2F5',
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+  noteSource: {
+    color: '#8E8E95',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  ipSection: {
+    marginTop: 8,
+  },
+  letterLink: {
+    color: '#A1A1AA',
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  ipStrip: {
+    gap: 10,
+  },
+  ipCard: {
+    width: 114,
+    borderRadius: 16,
+    backgroundColor: '#161619',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    padding: 11,
+    alignItems: 'center',
+    gap: 4,
+  },
+  ipAvatar: {
+    width: 50,
+    height: 50,
+  },
+  ipName: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  ipRole: {
+    fontSize: 10.5,
+    fontWeight: '600',
   },
 });

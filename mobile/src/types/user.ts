@@ -8,7 +8,10 @@ export interface UserSettings {
   hapticsEnabled: boolean;
   themeMode: ThemeMode;
   renderQuality: RenderQualityMode;
-  showDailyMicroTasks: boolean;
+  /** 可选安全护栏：开启后抽卡避开需要消费的事件（默认关闭） */
+  zeroBudgetOnly: boolean;
+  /** 可选安全护栏：开启后抽卡避开需要陌生人互动的事件（默认关闭） */
+  avoidStrangers: boolean;
 }
 
 export interface UserProfile {
@@ -17,8 +20,4 @@ export interface UserProfile {
   bio: string;
   avatar: any;
   joinedDate: string;
-  totalCollectedCards: number;
-  totalCompletedTasks: number;
-  totalMemoryEntries: number;
-  settings: UserSettings;
 }

@@ -100,6 +100,7 @@ export const ElasticIndicator: React.FC<ElasticIndicatorProps> = ({
         },
         animStyle,
         style,
+        Platform.OS === 'web' ? ({ pointerEvents: 'none' } as any) : null,
         Platform.OS === 'web' && iridescent
           ? ({ className: 'elastic-iridescent' } as any)
           : null,
